@@ -478,6 +478,9 @@ def _check(spec, target=None):
     findings = list(spec.readme[2])
     target = target or next_stage(spec.stage)
     label = spec.repo.rel(spec.dir)
+    if spec.dir in spec.repo.ignored_spec_dirs:
+        findings.append(fail(f'{label}: git ignores this spec folder, so it is never committed and a reviewer return or PR '
+                             f'cannot reach it; run `git add -f {label}` (see `git check-ignore -v {label}/README.md`)'))
     if target is None:
         return findings + [('OK', f'{label}: {spec.stage} has no next stage')]
     if target not in GATES:

@@ -217,12 +217,20 @@ class Repo:
         return result.stdout if result.returncode == 0 else None
 
     @cached_property
+    def ignored_spec_dirs(self):
+        """Spec folders whose README.md git ignores through a rule on docs/'s content (a global `docs/*`, say): on disk, never committed."""
+        listing = self._z('ls-files', '-z', '--others', '--ignored', '--exclude-standard') if self.is_git else None
+        found = {(self.root / rel).parent for rel in listing or [] if SPEC_README.search(rel)}
+        # a folder ignored as a whole (build output, vendored code) is not ours; only a visible `docs/` with ignored content is
+        return {d for d in found if self.git('check-ignore', '-q', '--no-index', '--', self.rel(d.parent.parent)).returncode == 1}
+
+    @cached_property
     def spec_dirs_cached(self):
-        dirs = {(self.root / rel).parent for rel in self.files if SPEC_README.search(rel)}
+        dirs = {(self.root / rel).parent for rel in self.files if SPEC_README.search(rel)} | self.ignored_spec_dirs
         return sorted((d for d in dirs if (d / 'README.md').is_file()), key=lambda d: self.rel(d))
 
     def spec_dirs(self):
-        """Spec folders (with a README.md) under any `docs/specs/` in the repository, ignored files excluded."""
+        """Spec folders (with a README.md) under any `docs/specs/` in the repository, git-ignored ones included (a gate fails them)."""
         return list(self.spec_dirs_cached)
 
 
