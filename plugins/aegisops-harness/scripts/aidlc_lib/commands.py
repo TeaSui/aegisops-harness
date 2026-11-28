@@ -240,11 +240,31 @@ def _tick(plan, task_id):
     return True
 
 
+def _clear_reports(config):
+    """Delete the old JUnit reports before a run: a build tool that finds its outputs unchanged (Gradle's UP-TO-DATE or
+    FROM-CACHE) writes no new report, and the run could not be tied to a test. Only git-ignored reports (build output) are deleted."""
+    if not config['junit']:
+        return
+    found = [p for p in globlib.glob(os.path.join(str(config['dir']), config['junit']), recursive=True)
+             if os.path.isfile(p) and not os.path.islink(p)]
+    try:  # only what git ignores: a tracked report is code to the fingerprint
+        listed = subprocess.run(['git', 'check-ignore', '-z', '--stdin'], cwd=config['dir'], capture_output=True, text=True,
+                                input='\0'.join(found), timeout=60).stdout.split('\0') if found else []
+    except (OSError, subprocess.SubprocessError):
+        return
+    for path in set(listed) & set(found):
+        try:
+            os.unlink(path)
+        except OSError:
+            pass
+
+
 def run_pinned(spec, config, timeout):
     """Run the pinned verify command once in the config's folder: (ledger text of the event, findings, payload).
     Nothing is written; the caller logs the event (`aidlc verify`) or uses it as it is (`aidlc ci`)."""
     root = spec.repo.root
     before = Repo(root).fingerprint
+    _clear_reports(config)
     started = time.time()
     code, tail = run_command(config['cmd'], config['dir'], timeout)
     repo = Repo(root)
@@ -413,6 +433,7 @@ def revert_check(spec, config, timeout):
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(data)
         # No bytecode: a same-size edit within one second would leave a stale __pycache__ that outlives the restore.
+        _clear_reports(config)
         code, _ = run_command(config['cmd'], config['dir'], timeout, env={'PYTHONDONTWRITEBYTECODE': '1'})
         if config['junit']:
             junit, _, _ = _junit_results(config['junit'], started, spec, repo, config['dir'])

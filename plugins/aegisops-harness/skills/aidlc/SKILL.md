@@ -15,7 +15,7 @@ disable-model-invocation: true
 
 ## Run the stages
 
-Read the stage's file and follow it to its end, then go straight to the next row. No pause and no question between stages.
+Read the stage's file and follow it to its end, then go straight to the next row. No pause and no question between stages. Every numbered section of a stage file belongs to the stage (contract, security pass, blind check, one approval); skip one only where its own text says "only when" and the condition is false.
 
 | Spec stage | Read and follow | Ends at |
 |---|---|---|
