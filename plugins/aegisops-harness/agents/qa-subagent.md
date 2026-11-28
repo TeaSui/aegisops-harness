@@ -82,8 +82,8 @@ tests <passed/failed/skipped, coverage>; lint; types; build; contract gate — w
 |---|---|---|---|---|
 | RFD-1 | test | T1 | src/refunds/api.test.ts:40 "RFD-1 rejects over-capture" | pass |
 Criteria no test proves: <ID + criterion | none>
-### Findings (Critical / High / Medium / Low, file:line, confidence)
-### Security controls (each: verified | violated | n/a)
+### Findings (Critical / High / Medium / Low, file:line, confidence) — number them QA-F1, QA-F2…; never S<n> or Q<n>, which are the code reviewers' IDs
+### Security controls (each: verified | violated | n/a; label them SEC-1, SEC-2… after the spec's rule numbers, never S<n>)
 ### Live checks (or "not applicable: <reason>")
 base URL and config source; smoke pass/total; perf requests, rps, avg/p95/p99, errors; security vector → ✓/✗; stress concurrency, duration, refused, timeouts; script paths
 ### Docs

@@ -416,7 +416,7 @@ def verdict_kind(text):
 
 def parse_return(text, label):
     """(return, findings) for one stored reviewer return: frontmatter (agent, axis, fingerprint, sha256, recorded) and
-    the reviewer's words. `findings`: (ID, severity) of every S<n>/Q<n> line; `verdict`: the first Verdict: line."""
+    the reviewer's words. `findings`: (ID, severity) of every S<n>/Q<n> line (a QA return: those under its Findings heading); `verdict`: the first Verdict: line."""
     meta, start = parse_frontmatter(text)
     body = '\n'.join(text.split('\n')[start:])
     item = {'agent': (meta or {}).get('agent', ''), 'axis': (meta or {}).get('axis', ''),
@@ -428,9 +428,14 @@ def parse_return(text, label):
     if hashlib.sha256(body.encode('utf-8')).hexdigest() != meta.get('sha256'):
         problems.append(fail(f'{label}: was changed after it was recorded (the text no longer matches its sha256): '
                              'a return is the reviewer\'s account, not the implementer\'s'))
+    section = ''
     for line in body.split('\n'):
+        heading = re.match(r'^#{1,6}\s+(.*)$', line)
+        if heading:
+            section = heading.group(1).strip().lower()
         found = RETURNED_FINDING.match(line)
-        if found:
+        # the QA report numbers other things S1.. too (security controls): only its Findings section holds findings
+        if found and (item['axis'] != 'qa' or section.startswith('findings')):
             item['findings'].append((found.group(1), (found.group(2) or '').strip().lower()))
         verdict = VERDICT.match(line)
         if verdict and item['verdict'] is None:
