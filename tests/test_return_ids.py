@@ -21,9 +21,9 @@ class ReturnIdsTest(unittest.TestCase):
         item, problems = aidlc.parse_return(stored('qa', self.QA), 'r.md')
         self.assertEqual((item['findings'], problems), ([], []))
 
-    def test_a_qa_finding_under_findings_still_counts(self):
-        item, _ = aidlc.parse_return(stored('qa', '### Findings\n- [ ] S1 (must): broken\nVerdict: NO-GO — x\n'), 'r.md')
-        self.assertEqual(item['findings'], [('S1', 'must')])
+    def test_a_qa_return_never_owns_reviewer_ids_even_under_findings(self):
+        item, _ = aidlc.parse_return(stored('qa', '### Findings\n- [ ] Q1 (Low): x\n- S2 (must): y\nVerdict: GO\n'), 'r.md')
+        self.assertEqual(item['findings'], [])
 
     def test_reviewer_returns_are_read_as_before(self):
         item, _ = aidlc.parse_return(stored('spec', '- [ ] S1 (must): a\n### Other\n- [ ] S2 (nit): b\n'), 'r.md')
