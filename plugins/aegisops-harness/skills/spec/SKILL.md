@@ -9,8 +9,11 @@ disable-model-invocation: true
 
 `aidlc` = `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/aidlc.py"`; run it yourself. Format: `${CLAUDE_PLUGIN_ROOT}/references/aidlc.md` §2 (`spec.md`, README frontmatter). Open questions: §0 (files, then Rovo, then a recorded assumption). Input: `$ARGUMENTS`, else the request in the conversation.
 
+## 0. Contract first
+Before the folder or the spec: list every interface the request provides or consumes (an HTTP/RPC API, an event or topic, a shared schema). For each, look for its contract in the repository, the sources the request links and Rovo (`references/aidlc.md` §0). Every one found is copied into `contracts/` with its origin. Any without a source: ask the user for it once, batched, and stop until it arrives (`references/aidlc.md` §0 "Missing contract"); never assume an endpoint, path, topic or field, and never continue on "assume something" or a refusal, even when the input delegates every decision.
+
 ## 1. Folder
-Stable kebab-case slug; a 2-6 letter key unused by other specs (`aidlc status`). `aidlc init <feature> --key <KEY>` (a folder path when the spec does not belong in the repository's own `docs/specs/`). README frontmatter: `scope`, `affects`, `contract: none|external`, `security: required` (or `not-applicable — <reason>` when the trust-boundary check in `${CLAUDE_PLUGIN_ROOT}/rules/workflow-routing.md` is all NO).
+Stable kebab-case slug; a 2-6 letter key unused by other specs (`aidlc status`). `aidlc init <feature> --key <KEY>` (a folder path when the spec does not belong in the repository's own `docs/specs/`). README frontmatter: `scope`, `affects`, `contract: none|external`, `contract_origin: <Rovo page ids, repository path or "provided by <user> in the request">` for `external`, `security: required` (or `not-applicable — <reason>` when the trust-boundary check in `${CLAUDE_PLUGIN_ROOT}/rules/workflow-routing.md` is all NO).
 
 ## 2. spec.md
 - **Pasted spec in the to-spec template:** save it verbatim as `spec.md`; change only what the `accepted` gate rejects (say each change in one line). Do not re-derive it into other files and do not re-ask what it decides.

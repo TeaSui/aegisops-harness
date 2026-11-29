@@ -56,6 +56,8 @@ class CheckContractTest(unittest.TestCase):
         self.tmp.cleanup()
 
     def readme(self, **meta):
+        if meta.get('contract') == 'external':
+            meta.setdefault('contract_origin', 'confluence 123')
         lines = ['---'] + [f'{k}: {v}' for k, v in meta.items()] + ['---', '# feat']
         (self.spec / 'README.md').write_text('\n'.join(lines))
 
@@ -259,6 +261,14 @@ class CheckContractTest(unittest.TestCase):
         (self.spec / 'contracts' / 'e.schema.json').write_text(json.dumps({'type': 'object'}))
         self.assertTrue(any('no example' in m for m in self.failed(self.run_gate())))
         (self.spec / 'contracts' / 'e.schema.json').write_text(json.dumps({'type': 'object', 'examples': [{'id': '1'}]}))
+        self.assertEqual(self.failed(self.run_gate()), [])
+
+
+    def test_contract_without_a_source_fails_and_the_question_gate_lets_the_ask_through(self):
+        self.readme(contract='external', contract_origin='assumed from the ticket')
+        self.contract(full({'/u': {'get': op()}}))
+        self.assertTrue(any('contract_origin' in m for m in self.failed(self.run_gate())))
+        self.readme(contract='external')
         self.assertEqual(self.failed(self.run_gate()), [])
 
 

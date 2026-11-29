@@ -43,6 +43,8 @@ class ContractGateTest(unittest.TestCase):
 
     def spec_readme(self, **meta):
         meta = {'status': 'accepted', **meta}
+        if meta.get('contract') == 'external':
+            meta.setdefault('contract_origin', 'confluence 123')
         (self.spec / 'README.md').write_text('---\n' + '\n'.join(f'{k}: {v}' for k, v in meta.items()) + '\n---\n')
 
     def contract(self, doc):

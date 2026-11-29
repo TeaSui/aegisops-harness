@@ -9,7 +9,9 @@ A question about business rules, domain terms, existing behaviour, limits, owner
 1. **Files:** the spec, `GLOSSARY.md`, ADRs, contracts, the code and its tests, git history.
 2. **Atlassian Rovo MCP** (the Atlassian server, whatever its prefix, e.g. `mcp__plugin_operations_atlassian__*`): `search` (Rovo search over Confluence and Jira) with the glossary term, the feature name and any Jira key, then `fetch` / `getConfluencePage` / `getJiraIssue` on the best hits; `searchConfluenceUsingCql` / `searchJiraIssuesUsingJql` to narrow. Record what settled it (page title + URL, or issue key): in `spec.md` Further Notes under `Sources:`, or in the ruling. Sources disagree → the newer and more specific one wins; record the conflict.
 3. **Recorded assumption:** still open → take the most reasonable answer and continue; at the spec stage write it into spec.md (story or decision, listed for the approval), later `aidlc ruling … --why "<no source; reasoning>"`.
-4. **Ask the user** only after step 2 ran for that question, when no safe default exists and the answer is one of: accepting a security or compliance risk, money movement or regulatory behaviour with no source, an irreversible or production action, sources that contradict each other on observable behaviour. One batched question per stage, each with your recommended answer. A missing contract, endpoint or integration detail with a configurable default (a connector with the path in config, confirmed before release) is step 3, not 4.
+4. **Ask the user** only after step 2 ran for that question, when no safe default exists and the answer is one of: accepting a security or compliance risk, money movement or regulatory behaviour with no source, an irreversible or production action, sources that contradict each other on observable behaviour. One batched question per stage, each with your recommended answer. **A contract is never step 3:** the HTTP/RPC API, event or shared schema a feature provides or consumes must come from a source (a file in the repository, a Rovo page, or what the user provided). If steps 1–2 find none, stop and ask the user for it (below); an assumed endpoint, path, topic or field is not allowed.
+
+**Missing contract (every mode, delegated input included):** ask the user once, naming each interface that has no source (the call or event, who owns it) and what is needed (OpenAPI/Postman for an API, AsyncAPI or JSON Schema with an example for an event, or the page that holds it). The user must supply it or say where it is; a refusal or "assume something" does not unblock the spec, which stays at `proposed` and the run stops BLOCKED with that question. `hooks/question-gate.py` lets this question through. The contract's origin goes in the README as `contract_origin:`.
 
 **Delegated input** (`do not ask`, `not available for questions`, `end to end`, or a spec with `Status: ready-for-agent`): there is no step 4. Take the recommended option, record it (spec.md `Assumptions:`, or `aidlc ruling`) with the decision starting `RISK-ACCEPTANCE NEEDED:` when it accepts a security or compliance risk, and list those first in the final report. The only stops are the ones `/aegisops-harness:aidlc` names (merge and deploy need words for it).
 
@@ -57,6 +59,7 @@ key: RFD                # 2-6 capital letters, unique per repository; story n is
 branch: feat/refunds    # written by `aidlc advance building`
 security: required      # or: not-applicable — <reason>
 contract: external      # or: none (layout §4)
+contract_origin: confluence 4515692604  # external only: where the contract came from (never an assumption)
 accepted_by: <name> (<date>)   # written by `aidlc approve`; or: <name> (delegated in request)
 updated: 2026-11-19
 ---

@@ -22,6 +22,7 @@ COMMAND = re.compile(r'<command-name>/?aegisops-harness:([\w-]+)</command-name>'
 ARGS = re.compile(r'<command-args>(.*?)</command-args>', re.S)
 DELEGATED = re.compile(r"\b(?:do not|don't|dont|never) ask\b|\bnot available for questions\b|\bwithout asking\b"
                        r"|\bno questions\b|\bend[ -]to[ -]end\b|^\s*Status:\s*ready-for-agent\s*$", re.I | re.M)
+CONTRACT_Q = re.compile(r'\bcontracts?\b|OpenAPI|AsyncAPI|Postman|JSON Schema', re.I)
 ROVO = re.compile(r'atlassian|rovo|confluence|jira', re.I)
 
 
@@ -75,6 +76,8 @@ def main():
     if not found or found[0] not in COMMANDS:
         return 0
     command, args, uuid, rovo = found
+    if CONTRACT_Q.search(json.dumps(payload.get('tool_input') or {})):
+        return 0  # a missing contract is always the user's to supply (references/aidlc.md §0)
     if DELEGATED.search(args):
         sys.stderr.write(
             f'question-gate: /aegisops-harness:{command} was started with every decision delegated ("do not ask", '

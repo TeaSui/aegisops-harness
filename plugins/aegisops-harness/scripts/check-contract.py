@@ -318,6 +318,10 @@ def run(spec_dir, base_arg=None, repo_arg=None):
     files = sorted(p for p in contracts.rglob('*') if p.is_file()) if contracts.is_dir() else []
     if not files:
         return [('FAIL', f'{spec_dir}: contract is external but contracts/ is missing or empty')]
+    origin = meta.get('contract_origin', '')
+    if not origin or re.search(r'\b(assum\w*|guess\w*|unknown|tbd|none|n/a)\b', origin, re.I):
+        findings.append(('FAIL', f'{spec_dir}: README contract_origin is missing or an assumption: a contract needs a source (Rovo page, '
+                                 'repository path, or provided by the user); ask the user for it and stop until it arrives'))
     root = repo_root(spec_dir, repo_arg)
     base_doc = None
     base_path = pathlib.Path(base_arg) if base_arg else None

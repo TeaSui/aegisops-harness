@@ -32,10 +32,10 @@ class QuestionGateTest(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
-    def ask(self, entries, session='s1', tool_name='AskUserQuestion', env=None):
+    def ask(self, entries, session='s1', tool_name='AskUserQuestion', env=None, questions=None):
         transcript = self.base / 'transcript.jsonl'
         transcript.write_text('\n'.join(json.dumps(e) for e in entries) + '\n')
-        payload = {'session_id': session, 'tool_name': tool_name, 'tool_input': {'questions': []},
+        payload = {'session_id': session, 'tool_name': tool_name, 'tool_input': {'questions': questions or []},
                    'transcript_path': str(transcript)}
         result = subprocess.run([sys.executable, str(GATE)], input=json.dumps(payload), capture_output=True,
                                 text=True, env=dict(self.env, **(env or {})))
@@ -53,6 +53,12 @@ class QuestionGateTest(unittest.TestCase):
                 code, err = self.ask(entries)
                 self.assertEqual(code, 2, args)
                 self.assertIn('RISK-ACCEPTANCE NEEDED', err)
+
+    def test_a_missing_contract_question_passes_even_when_delegated(self):
+        entries = [command('aidlc', 'Build this. End to end, do not ask.', 'u1')]
+        asked = [{'question': 'The digital-profile REST contract has no source: please provide the OpenAPI or its page.'}]
+        self.assertEqual(self.ask(entries, questions=asked)[0], 0)
+        self.assertEqual(self.ask(entries, questions=[{'question': 'Which colour?'}])[0], 2)
 
     def test_first_question_before_rovo_is_sent_back_once_per_command(self):
         entries = [command('aidlc', 'I approve all your assumptions: Login', 'u1'), tool('Read')]

@@ -199,6 +199,8 @@ class Base(unittest.TestCase):
 
     # stage builders ------------------------------------------------------------------------------------------
     def accepted_ready(self, approve=True, **meta):
+        if meta.get('contract') == 'external':
+                meta.setdefault('contract_origin', 'confluence 123')
         """approve=False leaves the spec without an `approve` event (README still names somebody)."""
         self.readme(**meta)
         self.spec_file('requirements.md', REQS)
@@ -1240,6 +1242,8 @@ class SpecTemplateLifecycleTest(Base):
     """spec.md (the to-spec template) + tickets.md through every gate."""
 
     def accepted_ready(self, approve=True, **meta):
+        if meta.get('contract') == 'external':
+                meta.setdefault('contract_origin', 'confluence 123')
         self.readme(**meta)
         self.spec_file('spec.md', SPEC_MD)
         if approve:
