@@ -427,6 +427,11 @@ class AcceptedGateTest(Base):
         good = {'paths': {'/r': {'post': {'operationId': 'refund',
                                           'responses': {'201': {'description': 'ok'}, '400': {'description': 'x', **err}}}}}}
         self.spec_file('contracts/api.json', json.dumps(good))
+        self.assertFails(aidlc.check(self.spec, 'accepted'), 'Postman')
+        coll = {'info': {'name': 'c', 'schema': 'https://schema.getpostman.com/json/collection/v2.1.0/collection.json'}, 'item': [
+            {'name': 'refund', 'request': {'method': 'POST', 'url': {'path': ['r']}},
+             'event': [{'listen': 'test', 'script': {'exec': ['pm.test("s", () => 1);']}}]}]}
+        self.spec_file('contracts/api.postman_collection.json', json.dumps(coll))
         self.assertPasses(aidlc.check(self.spec, 'accepted'))
 
 
