@@ -15,6 +15,8 @@ Checks (stdlib only; YAML is parsed with PyYAML when installed, else with ruby, 
     {error:{code,message}} envelope or a *Error* component, every local $ref resolves
   - compatibility vs the authoritative source for operations present in both: removed success response,
     removed/retyped response property, new required request property or parameter => breaking
+  - every HTTP operation is covered by a Postman collection v2.1 (`*.postman_collection.json` in contracts/): one request per
+    method+path, with a test script asserting the status code; AsyncAPI/event contracts need an example payload per message
 Exit 0 = pass (warnings allowed), 1 = findings, 2 = usage error. It checks structure, not design quality.
 """
 import argparse
@@ -210,6 +212,66 @@ def repo_root(spec_dir, given):
     return pathlib.Path(top.stdout.strip()) if top.returncode == 0 and top.stdout.strip() else spec_dir
 
 
+def postman_requests(doc):
+    """(method, path-with-{params}, has_test) for every request in a Postman collection v2.1."""
+    out = []
+
+    def walk(items):
+        for item in items or []:
+            if 'item' in item:
+                walk(item['item'])
+            req = item.get('request')
+            if isinstance(req, dict):
+                url = req.get('url')
+                parts = url.get('path') if isinstance(url, dict) else str(url or '').split('//')[-1].split('/', 1)[-1].split('/')
+                path = '/' + '/'.join(str(x) for x in (parts or []) if x != '')
+                path = re.sub(r'(:\w+|\{\{\w+\}\})', '{}', path.split('?')[0])
+                tests = any(e.get('listen') == 'test' and ''.join((e.get('script') or {}).get('exec') or []).strip()
+                            for e in item.get('event') or [])
+                out.append(((req.get('method') or 'GET').lower(), path, tests))
+    walk(doc.get('item'))
+    return out
+
+
+def check_postman(spec_dir, openapi_ops, files, findings):
+    """Every operation of the spec's OpenAPI contracts needs a request with a test in a Postman collection."""
+    collections = [p for p in files if p.name.endswith('.postman_collection.json')]
+    if not collections:
+        findings.append(('FAIL', 'HTTP contract has no Postman collection: add contracts/<name>.postman_collection.json '
+                                 '(v2.1, one request per operation, a test per request)'))
+        return
+    covered = set()
+    for path in collections:
+        try:
+            doc = json.loads(path.read_text())
+        except ValueError as err:
+            findings.append(('FAIL', f'{path.name}: does not parse ({err})'))
+            continue
+        if 'schema' not in (doc.get('info') or {}) or 'v2.1' not in doc['info']['schema']:
+            findings.append(('FAIL', f'{path.name}: info.schema must be the Postman collection v2.1 schema'))
+        for method, route, tests in postman_requests(doc):
+            if not tests:
+                findings.append(('FAIL', f'{path.name}: {method.upper()} {route} has no test script'))
+            covered.add((method, re.sub(r'\{[^}]*\}', '{}', route)))
+    for method, route in sorted(openapi_ops):
+        if (method, re.sub(r'\{[^}]*\}', '{}', route)) not in covered:
+            findings.append(('FAIL', f'Postman collection has no request for {method.upper()} {route}'))
+
+
+def check_asyncapi(doc, label, findings):
+    messages = ((doc.get('components') or {}).get('messages') or {})
+    for channel in (doc.get('channels') or {}).values():
+        for op in ('publish', 'subscribe'):
+            if isinstance(channel, dict) and isinstance(channel.get(op), dict) and isinstance(channel[op].get('message'), dict):
+                messages.setdefault(f'{op}:{id(channel)}', channel[op]['message'])
+    if not messages:
+        findings.append(('FAIL', f'{label}: AsyncAPI document defines no messages'))
+    for name, message in messages.items():
+        if isinstance(message, dict) and not (message.get('examples') or message.get('payload', {}).get('examples')
+                                             if isinstance(message.get('payload'), dict) else message.get('examples')):
+            findings.append(('FAIL', f'{label}: message {name} has no example payload'))
+
+
 def run(spec_dir, base_arg=None, repo_arg=None):
     spec_dir = pathlib.Path(spec_dir)
     findings = []
@@ -236,8 +298,11 @@ def run(spec_dir, base_arg=None, repo_arg=None):
                 findings.append(('WARN', f'{base_path}: {warn}'))
         except (ValueError, OSError) as err:
             findings.append(('FAIL', f'{base_path}: authoritative contract does not parse ({err})'))
+    http_ops = {}
     for path in files:
         label = str(path.relative_to(spec_dir))
+        if path.name.endswith('.postman_collection.json'):
+            continue
         if path.stat().st_size == 0:
             findings.append(('FAIL', f'{label}: empty file'))
             continue
@@ -256,8 +321,11 @@ def run(spec_dir, base_arg=None, repo_arg=None):
         if not isinstance(doc, dict):
             findings.append(('FAIL', f'{label}: not a mapping'))
             continue
-        if 'paths' in doc or 'openapi' in doc or 'components' in doc:
+        if 'asyncapi' in doc:
+            check_asyncapi(doc, label, findings)
+        elif 'paths' in doc or 'openapi' in doc or 'components' in doc:
             check_openapi(doc, label, findings)
+            http_ops.update(operations(doc))
             if isinstance(base_doc, dict):
                 for problem in breaking(doc, base_doc):
                     level = 'WARN' if meta.get('breaking') == 'approved' else 'FAIL'
@@ -265,6 +333,8 @@ def run(spec_dir, base_arg=None, repo_arg=None):
                                      + (' (approved)' if level == 'WARN' else '')))
         else:
             findings.append(('OK', f'{label}: JSON/YAML contract parsed (no OpenAPI structure to check)'))
+    if http_ops:
+        check_postman(spec_dir, http_ops, files, findings)
     if not any(level == 'FAIL' for level, _ in findings):
         findings.append(('OK', f'{spec_dir}: contract gate passed'
                          + (' WITH WARNINGS: some files were not parsed in depth' if unparsed else '')))

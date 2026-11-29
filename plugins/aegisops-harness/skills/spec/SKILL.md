@@ -21,7 +21,13 @@ Stable kebab-case slug; a 2-6 letter key unused by other specs (`aidlc status`).
 Trust boundary → Read `${CLAUDE_PLUGIN_ROOT}/skills/fintech-security/SKILL.md`, dispatch `aegisops-harness:security-engineer-subagent` on the draft spec, and put its returned assets, threats and numbered controls under `### Security` in Implementation Decisions (a pasted spec's own Security section is kept and extended, not replaced). It runs while you finish the rest.
 
 ## 4. Contract
-External contract change (HTTP/RPC API, event, shared schema; tighter validation on an existing endpoint is not one) → `contracts/` and `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/check-contract.py" <spec-dir>` until it passes.
+`contract: external` whenever the feature provides **or consumes** an interface across a service boundary: an HTTP/RPC API it exposes or calls (a REST fallback, a client of another service), an event it publishes or consumes, a shared schema. `contract: none` only when no interface is added, called or changed (tighter validation on an existing endpoint is not one); say why in one line in the README.
+
+Then write `contracts/`, and `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/check-contract.py" <spec-dir>` must pass:
+- **HTTP/RPC API:** one OpenAPI 3 file (operationId, success and error responses in the `{error:{code,message}}` envelope), **plus a complete Postman collection v2.1** `<name>.postman_collection.json`: one request for every operation (method, path), a happy path and each documented error/status case, a `test` script asserting the status code and the response shape, variables for base URL and auth. An API the repository only consumes still gets both: document the provider's operations as the repository uses them, with the retry and timeout behaviour.
+- **Event (published or consumed):** an AsyncAPI document or JSON Schema per event with its channel/topic, key, headers, and an example payload for every message (success, failed and redelivery variants where the rules differ).
+- **Other shared schema:** the schema file with an example.
+Take names and fields from the sources (Rovo contract pages); a field no source settles is an assumption in spec.md.
 
 ## 5. Blind check
 Only for a spec you wrote that was not grilled with the user: dispatch one fresh `general-purpose` agent with `${CLAUDE_PLUGIN_ROOT}/skills/spec/checker-prompt.md` (absolute spec folder, first guess number 1). It appends guesses to `spec-check.md`. Close each in spec.md: `— resolved: <where>` (Rovo first for business answers) or `— accepted risk: <why>`. No second run.

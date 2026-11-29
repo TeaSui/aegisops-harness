@@ -47,6 +47,11 @@ class ContractGateTest(unittest.TestCase):
 
     def contract(self, doc):
         (self.spec / 'contracts' / 'api.json').write_text(json.dumps(doc))
+        coll = {'info': {'name': 'c', 'schema': 'https://schema.getpostman.com/json/collection/v2.1.0/collection.json'}, 'item': [
+            {'name': r, 'request': {'method': m.upper(), 'url': {'path': [x for x in r.split('/') if x]}},
+             'event': [{'listen': 'test', 'script': {'exec': ['pm.test("s", () => 1);']}}]}
+            for r, item in doc['paths'].items() for m in item]}
+        (self.spec / 'contracts' / 'api.postman_collection.json').write_text(json.dumps(coll))
 
     def hook(self, script, payload, env=None):
         full = {'session_id': 's1', 'cwd': str(self.repo), **payload}
