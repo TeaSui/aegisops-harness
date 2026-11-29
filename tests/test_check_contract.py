@@ -235,5 +235,32 @@ class CheckContractTest(unittest.TestCase):
         self.assertFalse(any(l == 'FAIL' for l, _ in self.run_gate()))
 
 
+    def test_generated_postman_is_deterministic_and_passes(self):
+        import hashlib
+        gen_spec = importlib.util.spec_from_file_location('gen_postman', SCRIPT.parent / 'gen-postman.py')
+        gen = importlib.util.module_from_spec(gen_spec)
+        gen_spec.loader.exec_module(gen)
+        self.readme(contract='external')
+        self.contract(full({'/u/{id}': {'get': op()}}), name='api.openapi.json', with_postman=False)
+        out = self.spec / 'contracts' / 'api.postman_collection.json'
+        self.assertEqual(gen.main([str(self.spec / 'contracts' / 'api.openapi.json')]), 0)
+        first = out.read_text()
+        gen.main([str(self.spec / 'contracts' / 'api.openapi.json')])
+        self.assertEqual(first, out.read_text())
+        self.assertEqual(self.failed(self.run_gate()), [])
+        self.contract(full({'/u/{id}': {'get': op(), 'delete': op('del')}}), name='api.openapi.json', with_postman=False)
+        self.assertTrue(any('stale' in m for m in self.failed(self.run_gate())))
+
+    def test_spec_mentioning_events_needs_an_event_contract_with_examples(self):
+        self.readme(contract='external')
+        (self.spec / 'spec.md').write_text('Consume the result from the MSK topic.')
+        self.contract(full({'/u': {'get': op()}}))
+        self.assertTrue(any('no event contract' in m for m in self.failed(self.run_gate())))
+        (self.spec / 'contracts' / 'e.schema.json').write_text(json.dumps({'type': 'object'}))
+        self.assertTrue(any('no example' in m for m in self.failed(self.run_gate())))
+        (self.spec / 'contracts' / 'e.schema.json').write_text(json.dumps({'type': 'object', 'examples': [{'id': '1'}]}))
+        self.assertEqual(self.failed(self.run_gate()), [])
+
+
 if __name__ == '__main__':
     unittest.main()
