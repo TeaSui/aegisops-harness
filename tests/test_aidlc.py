@@ -320,7 +320,7 @@ class DocContractTest(Base):
         root = PLUGIN
         aidlc = (root / 'skills' / 'aidlc' / 'SKILL.md').read_text()
         for needle in ('Two stops: the spec and the plan', '(Recommended)', 'Approve spec <slug> as written?',
-                       'Approve plan <slug> as written?', 'no other question'):
+                       'Approve plan <slug> as written?', 'no other question', '99% sure', '## Confidence'):
             self.assertIn(needle, aidlc)
         for stage in ('spec', 'plan'):
             self.assertIn('AskUserQuestion', (root / 'skills' / stage / 'SKILL.md').read_text())
