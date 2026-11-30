@@ -296,5 +296,18 @@ class CheckContractTest(unittest.TestCase):
         self.assertRegex(coll['info']['description'], r'digest [0-9a-f]{4}(-[0-9a-f]{4}){3}$')
 
 
+    def test_a_ref_to_an_empty_schema_resolves_and_a_missing_one_does_not(self):
+        self.readme(contract='external')
+        doc = full({'/u': {'get': op()}})
+        doc['paths']['/u']['get']['responses']['200']['content']['application/json']['schema'] = {
+            '$ref': '#/components/schemas/Any'}
+        doc['components'] = {'schemas': {'Any': {}}}
+        self.contract(doc)
+        self.assertEqual(self.failed(self.run_gate()), [])
+        doc['components'] = {'schemas': {}}
+        self.contract(doc)
+        self.assertTrue(any('unresolved $ref' in m for m in self.failed(self.run_gate())))
+
+
 if __name__ == '__main__':
     unittest.main()

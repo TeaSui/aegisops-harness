@@ -85,6 +85,17 @@ def resolve(doc, node, depth=0):
     return node
 
 
+def ref_exists(doc, ref):
+    """True when a local `$ref` names a key that is there, even when its value is empty (`Any: {}`)."""
+    cur = doc
+    for part in ref[2:].split('/'):
+        key = part.replace('~1', '/').replace('~0', '~')
+        if not isinstance(cur, dict) or key not in cur:
+            return False
+        cur = cur[key]
+    return True
+
+
 def refs(node):
     if isinstance(node, dict):
         for key, value in node.items():
@@ -169,7 +180,7 @@ def check_openapi(doc, label, findings):
         if not errors or not any(is_error_response(doc, r) for r in errors):
             findings.append(('FAIL', f'{where}: no error response using the {{error:{{code,message}}}} envelope'))
     for ref in set(refs(doc)):
-        if ref.startswith('#/') and not resolve(doc, {'$ref': ref}):
+        if ref.startswith('#/') and not ref_exists(doc, ref):
             findings.append(('FAIL', f'{label}: unresolved $ref {ref}'))
 
 
