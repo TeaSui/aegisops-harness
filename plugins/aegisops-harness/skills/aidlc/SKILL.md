@@ -32,5 +32,11 @@ Read the stage's file, follow it to its end, go straight to the next row:
 
 A gate that fails is not a stop: fix what it names and rerun. Open questions are asked before the spec is written; what stays unanswered is an `Assumption:` line in spec.md Context; rulings go under Decided in PROGRESS.md.
 
+## States and PROGRESS.md
+
+Stages: `proposed → accepted → planned → building → verified → reviewed → shipped`; `aidlc status` shows them, `aidlc check <f> --to <stage>` names what a gate lacks. Only `aidlc advance` moves README `status:`. `advance <f> <stage> --back --reason "…"` goes back (to `accepted` or earlier it clears `plan_approved_by`, to `proposed` also `approved_by`). Side states: `abandoned --reason`, `superseded` (README `superseded_by:`).
+
+PROGRESS.md is the handoff for a fresh session; update it at the end of each stage: `## Decided` (rulings: `Ruling: <what> — why: <evidence> — if wrong: <cost>`), `## Done`, `## Next`.
+
 ## Report
 Stage reached, PR link, assumptions and rulings, open risks, the Learn answers, next command.

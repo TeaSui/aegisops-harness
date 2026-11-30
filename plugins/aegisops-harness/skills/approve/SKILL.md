@@ -7,7 +7,7 @@ disable-model-invocation: true
 
 # Approve
 
-The user typed this command: that is their approval of what `$ARGUMENTS` names, as it is now. Nothing else approves except the user's own answer `Approve ...` to the approval question of the spec or plan stop (`Approve spec|plan <slug> as written?`): not an "ok" in chat, not your reading of the conversation.
+The user typed this command: that is their approval of what `$ARGUMENTS` names, as it is now. Nothing else approves except the user's own answer `Approve ...` to the approval question of the spec or plan stop (`Approve spec|plan <slug> as written?`): not an "ok" in chat, not your reading of the conversation. The hook refuses `aidlc approve` to the model otherwise; `--delegated` only when the request handed the decisions over.
 
 1. No slug, or one `aidlc status` does not know → list the specs at `proposed` (spec) or `accepted` (`--plan`) and stop.
 2. `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/aidlc.py" approve <slug> [--plan]` now, before other commands: `hooks/ship-gate.py` lets it through because the user's command is the latest in the session.

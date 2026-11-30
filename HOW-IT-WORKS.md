@@ -26,7 +26,7 @@ stop and ask: 3 failed attempts · data deletion or migration · code contradict
 | Hooks and local gates | `hooks/`, `aidlc check` | the default path: a session that forgets or takes the short way. They read files the session can write, so they are a guard rail, not a control |
 | CI on a protected branch | `aidlc ci` as a required status check, plus a required review by a person | a session that writes its own evidence: it cannot write CI's result or the base branch's config |
 
-Setup for the last row, once per repository: `aidlc config init` (pins the verify command in `.aidlc.json`), the `aidlc-gate` action in CI, branch protection that requires it (`references/aidlc.md` §4, §5, Trust model).
+Setup for the last row, once per repository: `aidlc config init` (pins the verify command in `.aidlc.json`), the `aidlc-gate` action in CI, branch protection that requires it (README, Enforce it in CI).
 
 ## Situation → command → what it loads
 
@@ -99,4 +99,4 @@ Setup for the last row, once per repository: `aidlc config init` (pins the verif
 | Learn | five questions answered in ship.md; an escaped defect becomes a regression test. |
 | PROGRESS.md | decided / done / next: where a fresh session resumes. |
 
-Exact rules: `references/aidlc.md` (lifecycle formats and gates), `skills/session-bootstrap/SKILL.md`.
+Exact rules: each stage skill carries its own format; `aidlc check <spec>` names what a gate lacks; `skills/session-bootstrap/SKILL.md`.

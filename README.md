@@ -98,7 +98,11 @@ Once per repository, by a person:
    ```
 3. **Require it.** Branch protection: the gate job as a required status check, a required review, and CODEOWNERS on `.aidlc.json`, `docs/specs/` and the scripts and workflow the gate runs. `aidlc ci` judges the specs bound to the branch; a change that unbinds a spec gets the suite only, so read the diff of `docs/specs/`.
 
-The job summary lists what it cannot check (who is said to have approved and reviewed, every waiver). Details and the limits of each layer: `references/aidlc.md` §4 and §5.
+### What `aidlc ci` does, and what it trusts
+
+`aidlc ci` reads the base branch's `.aidlc.json`, runs the revert check and the suite on the head, and evaluates every spec bound to the branch (at least `--require`, default `reviewed`). The job summary lists what it cannot check (who is said to have approved and reviewed, every waiver). Make it a required status check, pinned to a tag.
+
+Trust model: prompts advise, and hooks guard the default path (a session that forgets, not one that forges). Only `aidlc ci` as a required check on a protected branch, with CODEOWNERS on `.aidlc.json`, `docs/specs/` and the scripts, enforces; the approve guard stops the model recording a human approval, but not a hand edit of the README.
 
 ## 🤖 Agents
 

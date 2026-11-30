@@ -7,7 +7,7 @@ disable-model-invocation: true
 
 # Stage 1: spec
 
-`aidlc` = `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/aidlc.py"`. Format: `${CLAUDE_PLUGIN_ROOT}/references/aidlc.md` §2. Input: `$ARGUMENTS`, else the request in the conversation. A spec answers what we build, what must not break, what done looks like, in one to three pages, with no technology choices, file paths or code (except what a contract fixes).
+`aidlc` = `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/aidlc.py"`. Input: `$ARGUMENTS`, else the request in the conversation. A spec answers what we build, what must not break, what done looks like, in one to three pages, with no technology choices, file paths or code (except what a contract fixes).
 
 1. **Contract first.** List every interface the request provides or consumes (HTTP/RPC API, event, shared schema) and find each one's contract in the repository, the linked sources or Atlassian Rovo (search, then fetch). Copy what you find into `contracts/` with its origin. One with no source: ask the user once and stop until it arrives; never assume an endpoint, path, topic or field.
 2. **Folder.** `aidlc init <feature> --key <KEY>` (kebab-case slug, 2-6 capitals unused by other specs). README: `contract: external` (plus `contract_origin:`) when an interface crosses a service boundary, else `none` with a one-line reason; `security: required`, or `not-applicable — <reason>` when no trust boundary is touched (PII, auth, money, a new external surface or vendor, a security dependency or secret path).
@@ -17,3 +17,46 @@ disable-model-invocation: true
 6. **Approval stop.** One `AskUserQuestion` batch (`skills/aidlc/SKILL.md`, Stops): a question for each concern with the recommended option first, then `Approve spec <feature> as written?`. Apply the user's choices to spec.md, then `aidlc approve <feature>` (the user's `Approve` answer or their typed `/aegisops-harness:approve <feature>` lets it through; you cannot record it otherwise). Delegated input or `Status: ready-for-agent`: `aidlc approve <feature> --delegated`. Then `aidlc advance <feature> accepted`; fix what the gate lists. A later edit of an approved spec goes back through approval.
 
 Write PROGRESS.md (Decided / Done / Next). Next: `/aegisops-harness:plan`.
+
+## Format
+
+Spec folder: `README.md` (state), `spec.md`, `plan.md`, `tasks.md`, `PROGRESS.md`, `review.md`, `ship.md`; `contracts/` for `contract: external`; `risks.md`, `rollback.md`, `adr.md` are optional. `tickets.md` and the old User Stories template still pass (WARN). README frontmatter:
+
+```yaml
+---
+status: proposed
+key: RFD                # 2-6 capitals, unique per repository; criterion n is RFD-n
+branch: feat/refunds    # written by `aidlc advance building`
+security: required      # or: not-applicable — <reason>
+contract: none          # or: external (then contract_origin: where it came from)
+approved_by: <name> (<date>)        # `aidlc approve`; or: <name> (delegated in request)
+plan_approved_by: <name> (<date>)   # `aidlc approve --plan`
+---
+```
+
+```markdown
+# SPEC: Refunds
+
+## Goal
+A support agent refunds a captured payment in full, once, so the customer gets the money back.
+
+## Context
+- Assumption: one currency per payment (source: payments README)
+
+## Constraints
+- A refund never exceeds the captured amount.
+
+### Security
+Assets: payment amount. Threats: replayed refund, over-refund.
+1. A refund carries an idempotency key. 2. Amount <= captured.
+
+## Acceptance Criteria
+- [ ] RFD-1: A full refund of a captured payment returns REFUNDED once; test_refund_full.
+- [ ] RFD-2: An amount above the capture is rejected; test_refund_over_capture.
+- [ ] RFD-3: A refund is visible within 1 minute. (Verify: check — k6 run load/refund-visibility.js)
+
+## Non-Goals
+- Partial refunds.
+```
+
+`## Contracts` (only for `contract: external`): each interface once with its source, the API's result rules in one place. Criteria: `- [ ] KEY-n: …` or a numbered list (item n is KEY-n), each testable alone and naming its test or check; one may end `(Verify: check|manual|none — <reason>)`, default `test`. Security controls: a `### Security` subsection under Constraints. PROGRESS.md: `## Decided` (rulings: `Ruling: <what> — why: <evidence> — if wrong: <cost>`), `## Done`, `## Next`.

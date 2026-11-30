@@ -6,7 +6,7 @@ disable-model-invocation: true
 
 # Stage 6: ship
 
-`aidlc` = `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/aidlc.py"`, `pr` = `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/pr.py"` (GitHub through `gh`, Bitbucket Cloud through its API; `pr auth` says whether this session can open PRs). Format: `${CLAUDE_PLUGIN_ROOT}/references/aidlc.md` §1-2. Merge and deploy only on the user's words ("merge", "release", "deploy"); otherwise stop after step 5.
+`aidlc` = `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/aidlc.py"`, `pr` = `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/pr.py"` (GitHub through `gh`, Bitbucket Cloud through its API; `pr auth` says whether this session can open PRs). Merge and deploy only on the user's words ("merge", "release", "deploy"); otherwise stop after step 5.
 
 ## 1. Spec stage
 1. **PR.** Spec at `reviewed`. Push, `pr create --title … --body-file <file>` (body: summary, links to spec and `review.md`, assumptions and rulings (spec Context, PROGRESS.md), anything for a human to read first). `pr create` failing (push refused, no credentials) is BLOCKED: quote the error, name the fix, hand over the description.
@@ -23,3 +23,26 @@ Push the branch and `pr create`; the body lists the root cause, the regression t
 
 ## Report
 Spec stage, PR link, CI, GO/NO-GO and why, post-release results, the Learn answers, open decisions.
+
+## Format
+
+```markdown
+---
+decision: GO
+version: 1.4.0          # or: n/a — <reason>
+---
+## Checks
+- CI: green
+
+## Rollback
+Revert the merge commit; no migration.
+
+## Post-release verification
+Smoke test the refund endpoint.
+
+## Learn
+- Spec accurate? Plan missed trade-offs? Wrong done-checks?
+- Rule, skill or test worth capturing? What next?
+```
+
+`aidlc advance <f> shipped` needs `decision: GO`, Rollback, Post-release verification and Learn filled, CI green according to the provider (`pr checks`), and the `version:` in `CHANGELOG.md`. `hooks/ship-gate.py` blocks a merge on a spec-bound branch until `shipped` passes.

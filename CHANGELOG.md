@@ -11,6 +11,10 @@ The two docs commands are back.
 ### Changed
 - They speak the lean lifecycle: the spec folder is `spec.md`, `plan.md`, `tasks.md`, `PROGRESS.md`, `review.md`, `ship.md`; approvals are `approved_by` and `plan_approved_by`. There is no `implemented` stage and no `aidlc trace`, so the promote step writes README `## Traceability` by hand from each criterion's task and test, sets `source_revision` and `docs_promoted`, adds a line to `PROGRESS.md` Done, and the spec stays `shipped`.
 
+### Removed
+- **`references/aidlc.md`** (8.7 KB). Each stage skill now carries its own format (`spec`: README frontmatter and spec.md; `plan`: plan.md and tasks.md; `review`: review.md; `ship`: ship.md; `verify`: `.aidlc.json`; `aidlc`: states, side states, `--back`, PROGRESS.md), so a stage loads only what it needs. The README holds the `aidlc ci` paragraph and the trust model. The gate table is gone: `aidlc status` and `aidlc check <spec>` print what a gate lacks.
+- Dead code: `REQ_ID`, `FIELD`, `BULLET`, `TASK_FILES` and `utc_now` in `scripts/aidlc_lib/core.py`; `opens_pull_request` in `hooks/invocations.py` (and its tests).
+
 ## 8.0.1 — 2026-12-01
 
 `/aegisops-harness:aidlc` stops in two places only, the spec and the plan, and each stop gives choices instead of free-text questions.

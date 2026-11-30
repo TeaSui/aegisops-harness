@@ -715,7 +715,7 @@ Spec: `spec.md`. Plan: `plan.md`, tasks: `tasks.md`. Handoff for a fresh session
 """
 SPEC_SKELETON = """# SPEC: {slug}
 
-<!-- Template: references/aidlc.md. Criterion n is requirement {key}-n; tests reference it as {key}-n.
+<!-- Template: skills/spec/SKILL.md. Criterion n is requirement {key}-n; tests reference it as {key}-n.
      One to three pages. No technology choices, file paths or code except what a contract fixes. -->
 
 ## Goal

@@ -44,13 +44,10 @@ SIDE = ('superseded', 'abandoned')
 # Files that are not code: docs, specs, changelogs, licences (a change to them is not an uncommitted code change).
 NOT_CODE = re.compile(r'^docs/|(^|/)docs/specs/|\.md$|(^|/)(CHANGELOG|LICENSE)[^/]*$', re.I)
 KEY = re.compile(r'^[A-Z]{2,6}$')
-REQ_ID = re.compile(r'^([A-Z][A-Z0-9]*)-(\d+)$')
 TASK_ID = re.compile(r'^T\d+$')
 SLUG = re.compile(r'^[a-z0-9]+(?:-[a-z0-9]+)*$')
 HEADING = re.compile(r'^(#{1,6})\s+(.*?)\s*$')
 CHECKBOX = re.compile(r'^([-*+])\s+\[([ xX])\]\s+(.*)$')
-FIELD = re.compile(r'^\s+[-*+]\s+([A-Za-z][\w-]*)\s*:\s*(.*)$')
-BULLET = re.compile(r'^\s*(?:[-*+]|\d+[.)])\s+(.*\S)')
 DASH = r'\s*(?:—|–|--|-|:)?\s*'
 VERIFY = re.compile(r'^(test|check|manual|none)\b' + DASH + r'(.*)$', re.I)
 STORY_VERIFY = re.compile(r'\s*[\[(]?\bverify\s*:\s*([^\])]*?)[\])]?\s*$', re.I)
@@ -61,7 +58,6 @@ PLAN_SECTIONS = ('approach', 'trade-offs', 'files affected', 'sequencing')
 CRITERION = re.compile(r'^(?:[-*+]\s+\[[ xX]\]\s+|\d+[.)]\s+)(.*\S)')
 CRITERION_ID = re.compile(r'^[*_`]*([A-Za-z][A-Za-z0-9]*)-(\d+)[*_`]*\s*:\s*(.*\S)')
 SECURITY_DECISION = re.compile(r'^\s*(?:#{3,6}\s+|[-*+]\s+\*\*|\*\*)security\b', re.I)
-TASK_FILES = ('tasks.md', 'tickets.md')  # tickets.md is the 8.0.0 name, read when tasks.md is absent
 TICKET_FIELD = re.compile(r'^[*_]*(blocked[ -]by|covers|status|test|files|owner|what to build|exit)[*_]*\s*:[*_]*\s*(.*)$',
                           re.I)
 NOT_APPLICABLE = re.compile(r'^not-applicable\b' + DASH + r'(.*)$', re.I)
@@ -115,10 +111,6 @@ def unique(findings):
 
 def today():
     return datetime.date.today().isoformat()
-
-
-def utc_now():
-    return datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
 
 
 # ---------------------------------------------------------------------------------------------------- text helpers

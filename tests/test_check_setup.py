@@ -176,8 +176,8 @@ class PluginIntegrityTest(unittest.TestCase):
         self.assertIn('skills/plan/lonely.md is named by no other file', errors)
 
     def test_a_package_over_its_budget_fails(self):
-        (self.root / 'references' / 'aidlc.md').write_text(
-            (self.root / 'references' / 'aidlc.md').read_text() + '\n' + 'x' * (900 * 1024))
+        big = self.root / 'references' / 'documentation-layout.md'
+        big.write_text(big.read_text() + '\n' + 'x' * (900 * 1024))
         errors = ' '.join(self.check()['errors'])
         self.assertIn('package budget', errors)
         self.assertIn('KB', errors)
