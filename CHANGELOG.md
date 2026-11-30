@@ -29,6 +29,9 @@ A lean lifecycle: spec → plan → build → verify → review → ship, with t
 - **`PROGRESS.md`** (Decided / Done / Next) created by `aidlc init`, for resuming in a fresh session.
 - Stop-and-ask rules (three failed attempts at one cause, data deletion or a migration, a contradiction with the spec) and the path gate (migrations, auth, payments, infra, CI files, destructive SQL) in the bootstrap and the stage skills.
 
+### Fixed
+- The generated Postman collection stamps a short dash-grouped digest of the OpenAPI instead of a full sha256: gitleaks flagged the 64-hex string as a secret and blocked committing the contract (found in 7.1.0).
+
 ## 7.1.0 — 2026-11-30
 
 Interfaces get a source and a deterministic test collection; the spec stage no longer assumes a contract.

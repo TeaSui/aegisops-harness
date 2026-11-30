@@ -285,5 +285,16 @@ class CheckContractTest(unittest.TestCase):
         self.assertIn('id', [v['key'] for v in coll['variable']])
 
 
+    def test_generated_stamp_is_not_a_hex_secret(self):
+        import re
+        gen_spec = importlib.util.spec_from_file_location('gen_postman3', SCRIPT.parent / 'gen-postman.py')
+        gen = importlib.util.module_from_spec(gen_spec)
+        gen_spec.loader.exec_module(gen)
+        (self.spec / 'contracts' / 'a.openapi.json').write_text(json.dumps(full({'/u': {'get': op()}})))
+        coll = gen.build(self.spec / 'contracts' / 'a.openapi.json')
+        self.assertNotRegex(coll['info']['description'], r'[0-9a-f]{32}')
+        self.assertRegex(coll['info']['description'], r'digest [0-9a-f]{4}(-[0-9a-f]{4}){3}$')
+
+
 if __name__ == '__main__':
     unittest.main()
