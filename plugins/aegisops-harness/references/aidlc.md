@@ -16,7 +16,7 @@ README `status:` holds the stage; only `aidlc advance` moves it, when the target
 | `planned` | `accepted` holds; `plan.md` has Approach, Trade-offs, Files Affected, Sequencing filled; `tasks.md` parses, no cycle, every criterion covered (except `Verify: none`); `plan_approved_by:` set. WARN: a task with more than 3 files across layers or more than one "and" |
 | `building` | README `branch:` = the current branch, not the default branch |
 | `verified` | `planned` holds; every task `Status: done`, checks ticked; every `Verify: test` criterion named by a test file; a pinned command exists. `advance ... verified` runs the revert check and the pinned suite and needs both green, plus a passing JUnit test per `Verify: test` criterion |
-| `reviewed` | `verified` holds; `review.md`: four checklist items pass (security may be `n.a.` with a reason), no open blocker, closed findings say `fixed:`, `cleared:` or `deferred:` (owner decision, needs `resolved:` to ship), `Verdict: APPROVE`, at most 2 rounds |
+| `reviewed` | `verified` holds; `review.md`: four checklist items pass (security may be `n.a.` with a reason), no open blocker, closed findings say `fixed:`, `cleared:` or `deferred:` (owner decision; `resolved:` to ship), `Verdict: APPROVE`, at most 2 rounds |
 | `shipped` | `reviewed` holds; `ship.md`: `decision: GO`, Rollback, Post-release verification and Learn filled; CI green according to the provider (`scripts/pr.py checks`); `version:` in `CHANGELOG.md` |
 
 `hooks/ship-gate.py` blocks a merge on a spec-bound branch until `shipped` passes; `aidlc ci` recomputes the proof (section 4).
