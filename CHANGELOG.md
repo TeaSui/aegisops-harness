@@ -1,5 +1,13 @@
 # Changelog
 
+## 8.0.1 — 2026-12-01
+
+`/aegisops-harness:aidlc` stops in two places only, the spec and the plan, and each stop gives choices instead of free-text questions.
+
+### Changed
+- **One batch per stop.** At the spec and at the plan the session asks once (`AskUserQuestion`): a question per concern with the recommended option first, then `Approve spec|plan <slug> as written?`. It drafts with the recommended answers before asking, applies the other choices, and then runs to `ship` with no further question. Open questions are no longer asked before the spec is drafted; each becomes a `Assumption: ... (added)` and a concern in the batch.
+- **The user's answer is the approval.** `aidlc approve` is let through by the hook when the user answered `Approve ...` to that question (once per answer, state per session), or typed `/aegisops-harness:approve <slug> [--plan]` as before. Delegated input is unchanged.
+
 ## 8.0.0 — 2026-11-30
 
 A lean lifecycle: spec → plan → build → verify → review → ship, with the evidence machinery cut to what a pull request head can recompute. The plugin goes from 75 tracked files / 488 KB (122 files / 1.14 MB on disk) to 38 files and 291 KB; `references/aidlc.md` from 28 KB to 8.5 KB.

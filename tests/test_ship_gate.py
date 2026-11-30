@@ -256,6 +256,59 @@ class ApproveGuardTest(ShipGateTest):
         self.assertEqual(self.approve(AIDLC + ' approve payouts', entries).returncode, 2)  # another spec than typed
         self.assertEqual(self.approve(AIDLC + ' approve refunds', entries + [typed('build', 'refunds')]).returncode, 2)
 
+    @staticmethod
+    def answered(question, answer, call='q1', tool='AskUserQuestion'):
+        """The two transcript entries of one question: the model's call and the user's answer (the tool result)."""
+        text = (f'Your questions have been answered: "{question}"="{answer}". '
+                'You can now continue with these answers in mind.')
+        return [{'type': 'assistant', 'message': {'role': 'assistant', 'content': [
+                    {'type': 'tool_use', 'id': call, 'name': tool, 'input': {}}]}},
+                {'type': 'user', 'message': {'role': 'user', 'content': [
+                    {'type': 'tool_result', 'tool_use_id': call, 'content': text}]}}]
+
+    def test_the_users_answer_to_the_approval_question_authorises_it_once(self):
+        start = typed('aidlc', 'Add refunds to the wallet.')
+        spec = self.answered('Approve spec refunds as written?', 'Approve spec as written (Recommended)', 'q1')
+        self.assertEqual(self.approve(AIDLC + ' approve refunds', [start, *spec]).returncode, 0)
+        # the same answer is spent: a later approval of the same spec needs a new one
+        self.assertEqual(self.approve(AIDLC + ' approve refunds', [start, *spec]).returncode, 2)
+        again = self.answered('Approve spec refunds as written?', 'Approve spec as written', 'q2')
+        self.assertEqual(self.approve(AIDLC + ' approve refunds', [start, *spec, *again]).returncode, 0)
+        # another spec, a plan from a spec answer, and a "change" answer are not approvals
+        fresh = self.answered('Approve spec payouts as written?', 'Approve spec as written (Recommended)', 'q3')
+        self.assertEqual(self.approve(AIDLC + ' approve refunds', [start, *fresh]).returncode, 2)
+        self.assertEqual(self.approve(AIDLC + ' approve payouts --plan', [start, *fresh]).returncode, 2)
+        change = self.answered('Approve spec orders as written?', 'Change something first', 'q4')
+        self.assertEqual(self.approve(AIDLC + ' approve orders', [start, *change]).returncode, 2)
+        plan = self.answered('Approve plan orders as written?', 'Approve plan as written (Recommended)', 'q5')
+        self.assertEqual(self.approve(AIDLC + ' approve orders --plan', [start, *plan]).returncode, 0)
+
+    def test_only_an_ask_user_question_result_counts_and_the_slug_must_match_exactly(self):
+        start = typed('aidlc', 'Add pay.')
+        # the same text echoed by another tool (a file, a command, a web page) is not the user
+        echoed = self.answered('Approve spec pay as written?', 'Approve spec as written', 'e1', tool='Bash')
+        self.assertEqual(self.approve(AIDLC + ' approve pay', [start, *echoed]).returncode, 2)
+        # the user approved pay-v2, which is another spec than pay
+        other = self.answered('Approve spec pay-v2 as written?', 'Approve spec as written (Recommended)', 'e2')
+        self.assertEqual(self.approve(AIDLC + ' approve pay', [start, *other]).returncode, 2)
+        self.assertEqual(self.approve(AIDLC + ' approve pay-v2', [start, *other]).returncode, 0)
+        punctuated = self.answered('Approve spec refunds: the refund flow, as written?', 'Approve spec as written', 'e3')
+        self.assertEqual(self.approve(AIDLC + ' approve refunds', [start, *punctuated]).returncode, 0)
+
+    def test_an_approval_that_cannot_be_marked_spent_is_not_granted(self):
+        start = typed('aidlc', 'Add pay.')
+        asked = self.answered('Approve spec pay as written?', 'Approve spec as written (Recommended)', 'u1')
+        transcript = self.repo.parent / 'transcript.jsonl'
+        transcript.write_text('\n'.join(json.dumps(e) for e in [start, *asked]) + '\n')
+        blocked_home = self.repo.parent / 'home-is-a-file'
+        blocked_home.write_text('x')  # HOME/.claude cannot be created below a file
+        payload = {'session_id': 's9', 'cwd': str(self.repo), 'tool_name': 'Bash', 'transcript_path': str(transcript),
+                   'tool_input': {'command': AIDLC + ' approve pay'}}
+        clean = {k: v for k, v in os.environ.items() if not k.startswith('AEGISOPS_HARNESS_')}
+        result = subprocess.run([sys.executable, str(HOOK)], input=json.dumps(payload), capture_output=True, text=True,
+                                timeout=60, env={**clean, **GIT_ENV, 'HOME': str(blocked_home), 'AIDLC_GH': str(self.gh)})
+        self.assertEqual(result.returncode, 2)
+
     def test_a_plan_approval_is_its_own_typed_command(self):
         self.assertEqual(self.approve(AIDLC + ' approve refunds --plan', [typed('approve', 'refunds')]).returncode, 2)
         self.assertEqual(self.approve(AIDLC + ' approve refunds --plan', [typed('approve', 'refunds --plan')]).returncode, 0)

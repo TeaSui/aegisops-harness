@@ -18,7 +18,8 @@ AEGISOPS_HARNESS_SHIP_GATE=off. Spec: references/aidlc.md.
 
 Also the approve guard: `aidlc approve <spec> [--plan]` records a person's approval, so it passes only when the user's
 latest AegisOps-Harness command in the session transcript is `/aegisops-harness:approve` for that spec (with `--plan`
-for a plan). `--delegated` passes only when the latest work command's text hands the decisions over. A guard rail for
+for a plan), or when the user answered "Approve spec|plan <slug> ..." with an "Approve ..." option (each answer once).
+`--delegated` passes only when the latest work command's text hands the decisions over. A guard rail for
 the default path, not a lock: `aidlc ci` behind branch protection enforces. Off with AEGISOPS_HARNESS_APPROVE_GUARD=off.
 """
 import importlib.util
@@ -74,6 +75,62 @@ def typed_commands(transcript):
     return found
 
 
+ANSWER = re.compile(r'"Approve (spec|plan) ([\w./-]+)[^"]*"\s*=\s*"Approve\b')
+
+
+def _text(body):
+    return body if isinstance(body, str) else '\n'.join(str(p.get('text', '')) for p in body or [] if isinstance(p, dict))
+
+
+def answered_approval(transcript, slug, plan, session):
+    """True once for each answer in which the user chose "Approve ..." to the question "Approve spec|plan <slug> ...".
+    Only the result of an AskUserQuestion call counts (the text of any other tool result, a file or a web page is not the
+    user), the slug must match exactly, and an answer is spent when used (state per session; unwritable state refuses)."""
+    kind = 'plan' if plan else 'spec'
+    try:
+        lines = pathlib.Path(transcript).read_text(errors='replace').splitlines()
+    except (OSError, TypeError, ValueError):
+        return False
+    entries = []
+    for line in lines:
+        try:
+            entries.append(json.loads(line))
+        except ValueError:
+            entries.append(None)
+    asked = set()  # ids of the AskUserQuestion calls the model made
+    for entry in entries:
+        content = (entry.get('message') or {}).get('content') if isinstance(entry, dict) and entry.get('type') == 'assistant' else None
+        for part in content if isinstance(content, list) else []:
+            if isinstance(part, dict) and part.get('type') == 'tool_use' and part.get('name') == 'AskUserQuestion':
+                asked.add(part.get('id'))
+    latest = -1
+    for number, entry in enumerate(entries):
+        content = (entry.get('message') or {}).get('content') if isinstance(entry, dict) and entry.get('type') == 'user' else None
+        for part in content if isinstance(content, list) else []:
+            if not isinstance(part, dict) or part.get('type') != 'tool_result' or part.get('tool_use_id') not in asked:
+                continue
+            for match in ANSWER.finditer(_text(part.get('content'))):
+                if match.group(1) == kind and pathlib.PurePosixPath(match.group(2).rstrip('/')).name == slug:
+                    latest = number
+    if latest < 0:
+        return False
+    state = pathlib.Path.home() / '.claude' / 'state' / 'aegisops-harness' / 'approve' / (re.sub(r'\W', '_', session or 'none') + '.json')
+    try:
+        spent = json.loads(state.read_text())
+    except (OSError, ValueError):
+        spent = {}
+    if latest <= spent.get(f'{slug}:{kind}', -1):
+        return False
+    try:
+        state.parent.mkdir(parents=True, exist_ok=True)
+        temp = state.with_suffix('.tmp')
+        temp.write_text(json.dumps({**spent, f'{slug}:{kind}': latest}))
+        os.replace(temp, state)
+    except OSError:
+        return False  # an approval that cannot be marked spent is not granted
+    return True
+
+
 def approve_calls(command):
     """[argument list] of every `aidlc.py approve ...` in a shell command, read as the other gates read it."""
     try:
@@ -96,7 +153,7 @@ def approve_calls(command):
     return calls
 
 
-def approve_refusal(arguments, transcript):
+def approve_refusal(arguments, transcript, session=''):
     """Why this `aidlc approve` may not run in the session, or None when it may."""
     skip, slug = False, ''
     for word in arguments:
@@ -107,7 +164,8 @@ def approve_refusal(arguments, transcript):
         elif not word.startswith('-'):
             slug = pathlib.PurePosixPath(word.rstrip('/')).name
             break
-    ask = f'ask the user to type /aegisops-harness:approve {slug or "<slug>"}' + (' --plan' if '--plan' in arguments else '')
+    ask = (f'ask the user "Approve {"plan" if "--plan" in arguments else "spec"} {slug or "<slug>"} as written?" '
+           f'(AskUserQuestion, option "Approve ...") or to type /aegisops-harness:approve {slug or "<slug>"}' + (' --plan' if '--plan' in arguments else ''))
     commands = typed_commands(transcript or '')
     if '--delegated' in arguments:
         work = [args for name, args in commands if name in WORK]
@@ -121,6 +179,8 @@ def approve_refusal(arguments, transcript):
     latest = commands[-1] if commands else None
     if latest and latest[0] == 'approve' and slug and slug in re.split(r'[\s/]+', latest[1].strip()) \
             and ('--plan' in arguments) == ('--plan' in latest[1].split()):
+        return None
+    if slug and answered_approval(transcript, slug, '--plan' in arguments, session):
         return None
     return (f'approve-guard: an approval is the user\'s act. Present the {"plan" if "--plan" in arguments else "spec"}, '
             f'then {ask} (typed by them it lets this through; they can also run `aidlc approve` in their own terminal). '
@@ -270,7 +330,7 @@ def main():
         return 0
     if payload.get('tool_name') == 'Bash' and os.environ.get('AEGISOPS_HARNESS_APPROVE_GUARD', '').lower() != 'off':
         for arguments in approve_calls(str((payload.get('tool_input') or {}).get('command', ''))):
-            refusal = approve_refusal(arguments, payload.get('transcript_path'))
+            refusal = approve_refusal(arguments, payload.get('transcript_path'), payload.get('session_id') or '')
             if refusal:
                 return deny([refusal])
     if os.environ.get('AEGISOPS_HARNESS_SHIP_GATE', '').lower() == 'off':
