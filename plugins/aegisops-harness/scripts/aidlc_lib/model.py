@@ -25,7 +25,7 @@ def repo_root(path):
 class Repo:
     """A repository root with cached file listing, fingerprint and test-file contents.
 
-    fast=True (status for the session-start snapshot) skips gh and the contract gate; only cheap git runs.
+    fast=True (`aidlc status --fast`) skips gh and the contract gate; only cheap git runs.
     base: the ref the repository config is read from and the branch is compared with (CI passes the PR's base ref);
     default: the default branch."""
 

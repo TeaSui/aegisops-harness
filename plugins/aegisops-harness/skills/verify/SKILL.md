@@ -1,8 +1,7 @@
 ---
 name: verify
-description: "Stage 4 of the backend lifecycle — prove the built change works now: aidlc advance verified runs the pinned suite and the revert check itself and traces every acceptance criterion to a passing test. Also the evidence rules for any done, fixed or passing claim."
+description: "Stage 4: run the pinned suite and the revert check, trace each criterion to a passing test. Runs only when the user asked for the verify stage or /aegisops-harness:aidlc runs it."
 argument-hint: "[spec slug]"
-disable-model-invocation: true
 ---
 
 # Stage 4: verify

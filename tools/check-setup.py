@@ -61,9 +61,9 @@ def project_warnings(project):
     return top, warnings
 
 
-# What an install pays for: every file here is copied to every user, and the bootstrap is injected into every session.
+# What an install pays for: every file here is copied to every user.
 # Raise a number in the change that needs it, with the reason in the changelog.
-BUDGET = {'files': 60, 'kb': 500, 'bootstrap_bytes': 3000}
+BUDGET = {'files': 60, 'kb': 500}
 TEXT_SUFFIXES = {'.md', '.py', '.sh', '.json', '.mjs', '.cjs', '.js', '.html', ''}
 
 
@@ -296,12 +296,6 @@ def main():
     for path, rel in scanned_files(root):
         for name in re.findall(r'(?<![\w-])aegisops-harness:([a-z0-9][a-z0-9-]*[a-z0-9])', path.read_text(errors='replace')):
             referenced.add((name, rel))
-    # No passive activation: the model may never load an AegisOps-Harness skill or command on its own.
-    for path in list(skills) + list(commands):
-        head = path.read_text(errors='replace')[:1500]
-        if not re.search(r'^disable-model-invocation:\s*true\s*$', head, re.M):
-            errors.append('%s: needs disable-model-invocation: true (AegisOps-Harness runs only from slash commands)'
-                          % path.relative_to(root).as_posix())
     agent_names = {p.stem for p in agents}
     for name, rel in sorted(referenced):
         if name not in invocable | agent_names and name != 'aegisops-harness':
@@ -321,30 +315,9 @@ def main():
                     errors.append('%s:%d: agent %s must be named aegisops-harness:%s (plugin agents are namespaced)'
                                   % (rel, number, match[1], match[1]))
 
-    # SessionStart hook contract
-    hook = root / 'hooks/session-start'
-    try:
-        # A scratch HOME: the hook prunes old gate state in the user state directory, which a check must never touch.
-        import tempfile
-        with tempfile.TemporaryDirectory() as home:
-            result = subprocess.run(['/bin/bash', str(hook)], input='{}', capture_output=True, text=True, timeout=5,
-                                    cwd=root, env={**os.environ, 'HOME': home})
-        payload = json.loads(result.stdout)
-        context = payload['hookSpecificOutput']
-        if result.returncode or context['hookEventName'] != 'SessionStart' or not isinstance(context['additionalContext'], str):
-            errors.append('SessionStart output contract failed.')
-        if len(result.stdout.encode('utf-8')) > 49152:
-            errors.append('SessionStart exceeded the 48 KiB output budget.')
-        if 'systemMessage' in payload:
-            warnings.append(payload['systemMessage'])
-    except (ValueError, KeyError, OSError, subprocess.TimeoutExpired):
-        errors.append('SessionStart could not emit valid bounded JSON within five seconds.')
-
     print(json.dumps({'status': 'PASS' if not errors else 'FAIL', 'version': plugin.get('version'),
                       'agents': len(agents), 'skills': len(skills), 'commands': len(commands),
                       'bundled_references_checked': checked, 'project': str(project) if project else None,
-                      # Always-on cost: the bootstrap injected into every session (rules/ is only read on demand).
-                      'bootstrap_bytes': (root / 'skills/session-bootstrap/SKILL.md').stat().st_size,
                       'errors': errors, 'warnings': warnings,
                       'limits': 'Structure only; no model/API run or behavioral review.'}, indent=2))
     return 1 if errors else 0

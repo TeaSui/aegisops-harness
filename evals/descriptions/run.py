@@ -4,8 +4,9 @@
 Deterministic and free. Per file:
   - frontmatter present and valid YAML (the same Ruby YAML check as tools/check-setup.py; skipped with a warning
     when Ruby is missing), a `description`, and for skills a `name` equal to the folder name;
-  - `disable-model-invocation: true` (AegisOps-Harness runs only from slash commands; the description is menu text, not a
-    trigger), with a warning when it still reads like a model trigger ("when the user says …");
+  - commands carry `disable-model-invocation: true` (the two docs commands read a whole service and stay user-started);
+    skills are model-invocable, so a skill description is one short line, with a warning when it reads like a model
+    trigger ("when the user says …");
   - its length is within bounds (too short cannot carry triggers; too long is truncated in the skill listing).
 Across files, a collision check: TF-IDF cosine similarity between every pair of descriptions (stdlib implementation).
 Pairs above the threshold are collisions; accepted ones live in allowlist.json with a reason. Exit 1 on any lint
@@ -24,6 +25,7 @@ import sys
 HERE = pathlib.Path(__file__).resolve().parent
 ROOT = HERE.parent.parent / 'plugins' / 'aegisops-harness'
 MIN_LEN = 80
+MAX_WORDS = 34         # skill descriptions sit in every session's context
 MAX_LEN = 1024          # the Agent Skills limit for `description`
 WARN_LEN = 700          # long descriptions crowd the skill listing every session pays for
 THRESHOLD = 0.25
@@ -33,7 +35,7 @@ TRIGGER = re.compile(r'\b(use|load|run|invoke)\b(?:\s+[\w/-]+){0,3}?\s+(when|whe
 STOPWORDS = frozenset('''a an and are as at be before by can do does for from has have how i if in into is it its
 of on or that the their them then this to use used uses using when whenever which with without you your not no
 only each any all also one so than what who will while via per e g eg etc aegisops harness follows routing tiers hook gates
-triggers'''.split())
+triggers asked user run runs aidlc stage'''.split())  # + the sentence every stage description must carry
 TOKEN = re.compile(r'[a-z][a-z0-9+#.-]*[a-z0-9+#]|[a-z]')
 
 
@@ -114,8 +116,12 @@ def lint(root, items, check_setup=None):
             errors.append('%s: description is %d chars (max %d)' % (rel, len(flat), MAX_LEN))
         elif len(flat) > WARN_LEN:
             warnings.append('%s: description is %d chars (over %d)' % (rel, len(flat), WARN_LEN))
-        if not re.search(r'(?m)^disable-model-invocation:\s*true\s*$', block):
-            errors.append(rel + ': needs disable-model-invocation: true (AegisOps-Harness runs only from slash commands)')
+        if kind == 'command' and not re.search(r'(?m)^disable-model-invocation:\s*true\s*$', block):
+            errors.append(rel + ': needs disable-model-invocation: true (the docs commands stay user-started)')
+        if kind == 'skill' and re.search(r'(?m)^disable-model-invocation:', block):
+            errors.append(rel + ': a skill must be model-invocable (remove disable-model-invocation)')
+        if kind == 'skill' and len(flat.split()) > MAX_WORDS:
+            errors.append('%s: description is %d words (max %d)' % (rel, len(flat.split()), MAX_WORDS))
         if TRIGGER.search(flat) and re.search(r'\b(user says|user asks|when the user)\b', flat, re.I):
             warnings.append(rel + ': description reads as a model trigger; say what it does and which command runs it')
         descriptions[name] = flat

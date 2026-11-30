@@ -13,21 +13,7 @@
         "systematic-debugging",
         "test-driven-development"
       ],
-      "reason": "chained on purpose for bug fixes (the router emits both): systematic-debugging finds the root cause, test-driven-development governs the failing test before the production edit"
-    },
-    {
-      "pair": [
-        "aidlc",
-        "spec"
-      ],
-      "reason": "aidlc runs every stage and starts with spec; both take a request or a pasted to-spec spec. aidlc says whole lifecycle and resume by slug; spec says stage 1 and ends at accepted."
-    },
-    {
-      "pair": [
-        "aidlc",
-        "approve"
-      ],
-      "reason": "aidlc runs every stage and stops for the spec and the plan; approve is what records the user's approval at those stops. aidlc says whole lifecycle; approve says record your approval of a slug."
+      "reason": "chained on purpose for bug fixes (fix and build invoke both): systematic-debugging finds the root cause, test-driven-development governs the failing test before the production edit"
     }
   ]
 }

@@ -1,7 +1,6 @@
 ---
 name: test-driven-development
-description: Red-green-refactor before any production code — the new test run and shown failing for the expected reason, then made to pass; prose and config changes get proportionate structural checks. Read by /aegisops-harness:build and /aegisops-harness:fix.
-disable-model-invocation: true
+description: "Red-green-refactor before any production code: run the new test, see it fail for the expected reason, then make it pass. Invoked by build and fix."
 user-invocable: false
 ---
 

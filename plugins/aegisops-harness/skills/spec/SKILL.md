@@ -1,8 +1,7 @@
 ---
 name: spec
-description: Stage 1 of the backend lifecycle — turn a request or a pasted spec into docs/specs/<feature>/spec.md (goal, context, constraints incl. security, testable acceptance criteria, non-goals), get the approval and advance to accepted.
+description: "Stage 1: write docs/specs/<feature>/spec.md (goal, criteria, security constraints) and get it accepted. Runs only when the user asked for the spec stage or /aegisops-harness:aidlc runs it."
 argument-hint: "[feature request | pasted spec]"
-disable-model-invocation: true
 ---
 
 # Stage 1: spec

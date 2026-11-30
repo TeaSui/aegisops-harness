@@ -34,7 +34,7 @@ Rare. If you must restate, add a provenance marker so drift is detectable: `sync
 
 ## Reachability
 
-`references/` is never auto-loaded. Every file in them must be named from the session bootstrap, a skill or command, an agent, or a hook message (as `${CLAUDE_PLUGIN_ROOT}/…` in agents, commands and `SKILL.md`; plugin-root-relative inside `references/`). Prefer one hop; a `rules/` stub that only points to a reference is a smell. `python3 tools/check-setup.py` verifies that every `aegisops-harness:<name>` and bundled path resolves.
+`references/` is never auto-loaded. Every file in them must be named from a skill or command, an agent, or a hook message (as `${CLAUDE_PLUGIN_ROOT}/…` in agents, commands and `SKILL.md`; plugin-root-relative inside `references/`). Prefer one hop; a `rules/` stub that only points to a reference is a smell. `python3 tools/check-setup.py` verifies that every `aegisops-harness:<name>` and bundled path resolves.
 
 ## This repository runs its own lifecycle
 

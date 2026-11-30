@@ -1,5 +1,17 @@
 # Changelog
 
+## 8.2.0 — 2026-12-02
+
+Skills are called directly; the session bootstrap is gone.
+
+### Breaking
+- **Skills are model-invocable.** `disable-model-invocation: true` is removed from every skill, so the model can invoke one with the Skill tool and every skill's one-line description is in each session. The two docs commands (`generate-service-docs`, `upgrade-service-docs`) keep the flag and stay user-started. `check-setup.py` and the description lint no longer fail a model-invocable skill (the lint now fails a skill that still has the flag).
+- **`session-bootstrap` and the SessionStart hook are removed** (`skills/session-bootstrap/`, `hooks/session-start`, its `hooks.json` entry, the bootstrap budget and the session-start checks). Its rules live where they are enforced: approvals in `hooks/ship-gate.py` and `approve`; TDD in `hooks/tdd-gate.py` and `build`; stop-and-ask and the path gate in `aidlc` and `build`; state files in `aidlc` and `spec`; one agent by default in `build`; the regression test in `fix`; evidence (output or `file:line`) in `review`; a block says why in the hook messages. The open-spec snapshot at session start is dropped; `aidlc status` shows it on request.
+
+### Changed
+- **`aidlc` invokes each stage with the Skill tool** (`aegisops-harness:spec`, `plan`, `build`, `verify`, `review`, `ship`) instead of reading the stage's SKILL.md; `build` and `fix` do the same for `test-driven-development`, `systematic-debugging`, `verify`, `review` and `ship`. Paths to `references/` and `scripts/` are unchanged.
+- **Descriptions are one line (about 30 words).** Each stage skill says it runs only when the user asked for that stage or `/aegisops-harness:aidlc` runs it; `approve` says the model never invokes it.
+
 ## 8.1.2 — 2026-12-01
 
 A run you can watch.

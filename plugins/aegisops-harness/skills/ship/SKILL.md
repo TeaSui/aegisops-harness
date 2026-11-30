@@ -1,7 +1,6 @@
 ---
 name: ship
-description: Stage 6 of the backend lifecycle (run by /aegisops-harness:aidlc) — for a spec at reviewed, open the PR, wait for CI, changelog, ship.md with GO/NO-GO, rollback, post-release verification and the Learn step, advance to shipped, merge on request. §2 delivers /aegisops-harness:fix work.
-disable-model-invocation: true
+description: "Stage 6: open the PR, wait for CI, write ship.md with GO/NO-GO and Learn; merge on request. Runs only when the user asked for the ship stage or /aegisops-harness:aidlc runs it."
 ---
 
 # Stage 6: ship

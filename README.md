@@ -4,7 +4,7 @@
 
 [How it works (one page)](HOW-IT-WORKS.md) · [Changelog](CHANGELOG.md) (the version is in `plugins/aegisops-harness/.claude-plugin/plugin.json`) · MIT
 
-No workflow starts until you run one of its commands. No keyword in a prompt starts one and the model cannot load an AegisOps-Harness skill on its own (every skill has `disable-model-invocation: true`, and `check-setup.py` fails if one does not). Inside a command each stage is a fixed file and every stage ends at an `aidlc` gate. The hook gates (secret scan, TDD reminder, contract gate, ship gate with the approve guard) are on in every session.
+A workflow starts when you run one of its commands. The skills are model-invocable (their one-line descriptions are in every session): `aidlc` invokes each stage with the Skill tool, the stage skills say they run only when you asked for that stage or `aidlc` runs it, and the two docs commands stay user-started. Every stage ends at an `aidlc` gate. The hook gates (secret scan, TDD reminder, contract gate, ship gate with the approve guard) are on in every session.
 
 **What enforces what.** Prompts advise. Hooks and local gates are a guard rail for the default path: they read files the session itself can write. Enforcement is `aidlc ci` as a required status check on a protected branch: it re-runs the pinned suite on the pull request head, proves the suite goes red without the change, and trusts no stored log. See [Enforce it in CI](#-enforce-it-in-ci).
 
@@ -114,7 +114,7 @@ Trust model: prompts advise, and hooks guard the default path (a session that fo
 ## ✅ Validating changes
 
 ```bash
-python3 tools/check-setup.py                                            # manifests, frontmatter, references, no model-invocable skill, map freshness, version drift
+python3 tools/check-setup.py                                            # manifests, frontmatter, references, map freshness, version drift
 python3 -m unittest discover -s tests          # gitleaks on PATH runs the secret-gate tests too
 python3 plugins/aegisops-harness/scripts/aidlc.py ci --base origin/main # this repository's own lifecycle gate (.aidlc.json)
 python3 tools/map.py                                                    # regenerate HOW-IT-WORKS.md after changing skills, agents or hooks

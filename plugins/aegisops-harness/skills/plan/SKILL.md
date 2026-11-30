@@ -1,7 +1,6 @@
 ---
 name: plan
-description: Stage 2 of the backend lifecycle — plan.md (approach, trade-offs, files affected, sequencing) and tasks.md (atomic tasks with an objective done check each) beside the spec; the plan gets its own approval, then planned.
-disable-model-invocation: true
+description: "Stage 2: write plan.md (approach, trade-offs) and tasks.md for an accepted spec. Runs only when the user asked for the plan stage or /aegisops-harness:aidlc runs it."
 ---
 
 # Stage 2: plan

@@ -349,7 +349,6 @@ class DocContractTest(Base):
             self.assertNotIn(gone, layout.replace('(Problem Statement, User Stories, `tickets.md`)', ''))
         self.assertIn('docs_promoted', upgrade)
         self.assertIn('upgrade-service-docs', (root / 'skills' / 'ship' / 'SKILL.md').read_text())
-        self.assertIn('upgrade-service-docs', (root / 'skills' / 'session-bootstrap' / 'SKILL.md').read_text())
 
     def test_the_shared_reference_is_gone_and_each_stage_carries_its_own_format(self):
         self.assertFalse((PLUGIN / 'references' / 'aidlc.md').exists())

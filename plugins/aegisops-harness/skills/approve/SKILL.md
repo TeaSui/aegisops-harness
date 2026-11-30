@@ -1,8 +1,7 @@
 ---
 name: approve
-description: Record your approval of a spec (/aegisops-harness:approve <slug>) or of its plan (--plan). Only a command the user types can record it.
+description: Record the user's sign-off on a spec, or with --plan on its plan. Runs only on the user's own /aegisops-harness:approve; the model never invokes it.
 argument-hint: "<spec slug> [--plan]"
-disable-model-invocation: true
 ---
 
 # Approve
