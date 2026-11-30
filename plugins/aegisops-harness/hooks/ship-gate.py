@@ -14,7 +14,7 @@ A full-workflow change is bound to its branch by `aidlc advance <spec> building`
 - a PR number that cannot be resolved to its branch (no gh, as in a cloud session) is judged by the checked-out branch.
 Branches with no bound spec (fast path, chores) are not gated. Blocks only on real findings; an infrastructure error
 (gh unavailable, engine unreadable, branch not fetched) lets the merge through with a note. Off with
-AEGISOPS_HARNESS_SHIP_GATE=off. Spec: references/aidlc.md.
+AEGISOPS_HARNESS_SHIP_GATE=off. Spec: `aidlc check <spec>`.
 
 Also the approve guard: `aidlc approve <spec> [--plan]` records a person's approval, so it passes only when the user's
 latest AegisOps-Harness command in the session transcript is `/aegisops-harness:approve` for that spec (with `--plan`

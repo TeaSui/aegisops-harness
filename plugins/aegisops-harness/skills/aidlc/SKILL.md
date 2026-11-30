@@ -25,12 +25,18 @@ Read the stage's file, follow it to its end, go straight to the next row:
 
 ## Stops (the only ones)
 
-1. **Two stops: the spec and the plan.** Each is one `AskUserQuestion` batch (up to 4 questions). First one question per concern (an open decision, a risk to accept, a point the sources do not settle, a departure from the request): 2-3 options, the recommended one first and labelled `(Recommended)`. Last, `Approve spec <slug> as written?` (at the plan: `Approve plan <slug> as written?`) with the options `Approve spec as written (Recommended)` and `Change something first`. No concern: only that question. Draft the artifact with the recommended answers before asking, apply the other choices the user picks, then `aidlc approve <slug>` (at the plan add `--plan`): the user's `Approve` answer lets the hook through once, and typing `/aegisops-harness:approve <slug> [--plan]` does too. Then carry straight on to `ship`: no other question and no stop between the two. Input that hands the decisions over ("do not ask", "end to end", `Status: ready-for-agent`) records `aidlc approve ... --delegated` instead (nobody read it: say so first in the report).
+1. **Two stops: the spec and the plan.** Each is the approval stop of that stage's skill (`spec` step 6, `plan` step 4); this skill adds nothing to it. After the plan approval carry straight on to `ship`: no other question and no stop between the two. Input that hands the decisions over ("do not ask", "end to end", `Status: ready-for-agent`) records `aidlc approve ... --delegated` instead (nobody read it: say so first in the report).
 2. **A missing contract:** ask once, stop BLOCKED until supplied; never assume an endpoint or field.
 3. **Stop-and-ask:** 3 failed attempts at the same cause; data deletion or a migration; code that contradicts the spec; a path the bootstrap lists for a human (migrations, auth, payments, infra, CI files, destructive SQL: stop with the diff for them to read).
 4. **Merge and deploy** need the user's words ("merge", "release", "deploy"); else stop with the PR open and `shipped`.
 
-A gate that fails is not a stop: fix what it names and rerun. Open questions are asked before the spec is written; what stays unanswered is an `Assumption:` line in spec.md Context; rulings go under Decided in PROGRESS.md.
+A gate that fails is not a stop: fix what it names and rerun. Open questions are asked at those two stops; what stays unanswered is an `Assumption:` line in spec.md Context; rulings go under Decided in PROGRESS.md.
+
+## States and PROGRESS.md
+
+Stages: `proposed → accepted → planned → building → verified → reviewed → shipped`; `aidlc status` shows them, `aidlc check <f> --to <stage>` names what a gate lacks. Only `aidlc advance` moves README `status:`. `advance <f> <stage> --back --reason "…"` goes back (to `accepted` or earlier it clears `plan_approved_by`, to `proposed` also `approved_by`). Side states: `abandoned --reason`, `superseded` (README `superseded_by:`).
+
+PROGRESS.md is the handoff for a fresh session; update it at the end of each stage: `## Decided` (rulings: `Ruling: <what> — why: <evidence> — if wrong: <cost>`), `## Done`, `## Next`.
 
 ## Report
 Stage reached, PR link, assumptions and rulings, open risks, the Learn answers, next command.

@@ -66,13 +66,15 @@ Check with `python3 <plugin>/scripts/pr.py auth` in the repository: exit 0 means
 | One stage at a time | `/aegisops-harness:spec` · `plan` · `build` · `verify` · `review` · `ship` |
 | Where is every spec, and what next | `/aegisops-harness:aidlc` (no argument) |
 | Resume after `/clear` or a new session | `/aegisops-harness:aidlc <slug>` (reads `PROGRESS.md`) |
+| After the merge: living docs and traceability | `/aegisops-harness:upgrade-service-docs <service> <feature>` |
+| A service has no living docs | `/aegisops-harness:generate-service-docs [service]` |
 | Bug fix or small change, no new decision | `/aegisops-harness:fix <bug>` |
 
 What each command loads, which gate stops it and which files it leaves: [HOW-IT-WORKS.md](HOW-IT-WORKS.md).
 
 ## The lifecycle in one screen
 
-The spec is the book's one-to-three-page shape (Goal, Context, Constraints, Contracts, Acceptance Criteria, Non-Goals); the plan is `plan.md` (approach, trade-offs, files affected, sequencing) plus `tasks.md` (one task per agent session). Two approvals (`approved_by` for the spec, `plan_approved_by` for the plan), each delegable by a request that hands the decisions over; merge and deploy always need your words. `advance ... verified` runs the pinned suite and the revert check itself: nothing stored about a past run is trusted. One reviewer (`aegisops-harness:code-reviewer`) walks a pass/fail/n.a. checklist in a fresh context, at most two rounds; you filter its findings before fixing. The ship stage ends with five Learn questions in `ship.md`; every escaped defect becomes a regression test. State is plain files in `docs/specs/<feature>/` (README, spec.md, tickets.md, PROGRESS.md, review.md, ship.md), so a fresh session resumes from them. Stop-and-ask: three failed attempts at one cause, data deletion or a migration, code that contradicts the spec, and migrations, auth, payments, infra, CI files or destructive SQL.
+The spec is the book's one-to-three-page shape (Goal, Context, Constraints, Contracts, Acceptance Criteria, Non-Goals); the plan is `plan.md` (approach, trade-offs, files affected, sequencing) plus `tasks.md` (one task per agent session). Two approvals (`approved_by` for the spec, `plan_approved_by` for the plan), each delegable by a request that hands the decisions over; merge and deploy always need your words. `advance ... verified` runs the pinned suite and the revert check itself: nothing stored about a past run is trusted. One reviewer (`aegisops-harness:code-reviewer`) walks a pass/fail/n.a. checklist in a fresh context, at most two rounds; you filter its findings before fixing. The ship stage ends with five Learn questions in `ship.md`; every escaped defect becomes a regression test. State is plain files in `docs/specs/<feature>/` (README, spec.md, plan.md, tasks.md, PROGRESS.md, review.md, ship.md), so a fresh session resumes from them. Stop-and-ask: three failed attempts at one cause, data deletion or a migration, code that contradicts the spec, and migrations, auth, payments, infra, CI files or destructive SQL.
 
 ## 🔒 Enforce it in CI
 
@@ -96,7 +98,11 @@ Once per repository, by a person:
    ```
 3. **Require it.** Branch protection: the gate job as a required status check, a required review, and CODEOWNERS on `.aidlc.json`, `docs/specs/` and the scripts and workflow the gate runs. `aidlc ci` judges the specs bound to the branch; a change that unbinds a spec gets the suite only, so read the diff of `docs/specs/`.
 
-The job summary lists what it cannot check (who is said to have approved and reviewed, every waiver). Details and the limits of each layer: `references/aidlc.md` §4 and §5.
+### What `aidlc ci` does, and what it trusts
+
+`aidlc ci` reads the base branch's `.aidlc.json`, runs the revert check and the suite on the head, and evaluates every spec bound to the branch (at least `--require`, default `reviewed`). The job summary lists what it cannot check (who is said to have approved and reviewed, every waiver). Make it a required status check, pinned to a tag.
+
+Trust model: prompts advise, and hooks guard the default path (a session that forgets, not one that forges). Only `aidlc ci` as a required check on a protected branch, with CODEOWNERS on `.aidlc.json`, `docs/specs/` and the scripts, enforces; the approve guard stops the model recording a human approval, but not a hand edit of the README.
 
 ## 🤖 Agents
 

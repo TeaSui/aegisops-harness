@@ -1,4 +1,4 @@
-"""Tests for scripts/aidlc.py, the AIDLC lifecycle engine (references/aidlc.md).
+"""Tests for scripts/aidlc.py, the AIDLC lifecycle engine (the stage skills).
 
 Every git call runs with GIT_CONFIG_GLOBAL=/dev/null and GIT_CONFIG_NOSYSTEM=1, HOME is a temp folder and
 AIDLC_GH points at a missing or fake `gh`, so the real user config, state and GitHub are never touched.
@@ -19,7 +19,6 @@ from unittest import mock
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 PLUGIN = ROOT / 'plugins' / 'aegisops-harness'
-DOC = PLUGIN / 'references' / 'aidlc.md'
 
 
 def load(name, rel):
@@ -149,21 +148,16 @@ ENV = {'GIT_CONFIG_GLOBAL': os.devnull, 'GIT_CONFIG_NOSYSTEM': '1',
 
 
 def doc_blocks():
-    """{heading text without backticks: first fenced block under that ### heading} from references/aidlc.md."""
-    blocks, heading, inside, lines = {}, None, False, []
-    for line in DOC.read_text().split('\n'):
-        if inside:
-            if line.startswith('```'):
-                blocks.setdefault(heading, '\n'.join(lines) + '\n')
-                inside = False
-            else:
-                lines.append(line)
-            continue
-        match = re.match(r'^###\s+(.*?)\s*$', line)
-        if match:
-            heading = match.group(1).replace('`', '')
-        elif line.startswith('```') and heading:
-            inside, lines = True, []
+    """{spec.md, plan.md, tasks.md, review.md, ship.md: the example block each stage skill carries}."""
+    kinds = (('# SPEC', 'spec.md'), ('# PLAN', 'plan.md'), ('## T1', 'tasks.md'), ('---\nround', 'review.md'),
+             ('---\ndecision', 'ship.md'))
+    blocks = {}
+    for stage in ('spec', 'plan', 'review', 'ship'):
+        text = (PLUGIN / 'skills' / stage / 'SKILL.md').read_text()
+        for block in re.findall(r'^```markdown\n(.*?)^```', text, re.M | re.S):
+            for start, name in kinds:
+                if block.startswith(start):
+                    blocks.setdefault(name, block)
     return blocks
 
 
@@ -306,7 +300,7 @@ class Base(unittest.TestCase):
 
 
 class DocContractTest(Base):
-    def test_the_reference_examples_pass_their_own_parsers(self):
+    def test_the_skill_examples_pass_their_own_parsers(self):
         blocks = doc_blocks()
         self.assertTrue({'spec.md', 'plan.md', 'tasks.md', 'review.md', 'ship.md'} <= set(blocks), set(blocks))
         stories, findings = aidlc.parse_spec(blocks['spec.md'], 'spec.md', 'RFD')
@@ -323,17 +317,41 @@ class DocContractTest(Base):
         self.assertEqual(aidlc.ship_findings(ship, 'ship.md'), [])
 
     def test_the_two_stops_ask_with_recommended_options_and_nothing_else(self):
-        root = DOC.parent.parent
+        root = PLUGIN
         aidlc = (root / 'skills' / 'aidlc' / 'SKILL.md').read_text()
-        for needle in ('Two stops: the spec and the plan', '(Recommended)', 'Approve spec <slug> as written?',
-                       'Approve plan <slug> as written?', 'no other question'):
-            self.assertIn(needle, aidlc)
-        for stage in ('spec', 'plan'):
-            self.assertIn('AskUserQuestion', (root / 'skills' / stage / 'SKILL.md').read_text())
+        self.assertIn('Two stops: the spec and the plan', aidlc)
+        self.assertIn('no other question', aidlc)
+        self.assertNotIn('99%', aidlc)  # the rounds and the checklist live in the stage skills only
+        for stage in ('spec', 'plan'):  # run alone, each stage asks in rounds until 99% sure, with its own checklist
+            text = (root / 'skills' / stage / 'SKILL.md').read_text()
+            for needle in ('AskUserQuestion', '99% sure', 'Confidence', 'whether this stage runs alone'):
+                self.assertIn(needle, text, stage)
         self.assertNotIn('ask the user to type', (root / 'skills' / 'spec' / 'SKILL.md').read_text())
 
-    def test_the_reference_stays_small(self):
-        self.assertLess(DOC.stat().st_size, 8700)
+    def test_the_docs_commands_are_restored_and_speak_the_lean_lifecycle(self):
+        root = PLUGIN
+        for name in ('generate-service-docs', 'upgrade-service-docs'):
+            text = (root / 'commands' / f'{name}.md').read_text()
+            self.assertTrue(text.startswith('---\ndescription:'), name)
+            self.assertIn('disable-model-invocation: true', text)
+        upgrade = (root / 'commands' / 'upgrade-service-docs.md').read_text()
+        layout = (root / 'references' / 'documentation-layout.md').read_text()
+        for gone in ('aidlc.py" trace', 'advance <spec> implemented', 'tickets.md', 'ledger.md', 'partially-implemented'):
+            self.assertNotIn(gone, upgrade)
+            self.assertNotIn(gone, layout.replace('(Problem Statement, User Stories, `tickets.md`)', ''))
+        self.assertIn('docs_promoted', upgrade)
+        self.assertIn('upgrade-service-docs', (root / 'skills' / 'ship' / 'SKILL.md').read_text())
+        self.assertIn('upgrade-service-docs', (root / 'skills' / 'session-bootstrap' / 'SKILL.md').read_text())
+
+    def test_the_shared_reference_is_gone_and_each_stage_carries_its_own_format(self):
+        self.assertFalse((PLUGIN / 'references' / 'aidlc.md').exists())
+        for path in PLUGIN.rglob('*'):
+            if path.is_file() and '__pycache__' not in path.parts:
+                self.assertNotIn('references/aidlc.md', path.read_text(errors='ignore'), str(path))
+        own = {'spec': '## Acceptance Criteria', 'plan': '## Trade-offs', 'review': 'Verdict: APPROVE',
+               'ship': '## Learn', 'verify': '.aidlc.json'}
+        for stage, needle in own.items():
+            self.assertIn(needle, (PLUGIN / 'skills' / stage / 'SKILL.md').read_text(), stage)
 
 
 class AcceptedGateTest(Base):

@@ -118,30 +118,12 @@ class ParsingTest(unittest.TestCase):
         self.assertIn('git commit', inv.unquoted('bash <<EOF\nchronic git commit -m x\nEOF'))  # fed to a shell: code
 
     def test_eta_8_pull_requests_inside_control_flow_and_in_written_text(self):
-        for command in ('if true; then gh pr create --fill; fi', 'for b in a; do gh pr create --head "$b"; done',
-                        '{ gh pr create --fill; }', 'bash <<EOF\ngh pr create --fill\nEOF'):
-            self.assertTrue(inv.opens_pull_request(command), command)
-        self.assertFalse(inv.opens_pull_request('cat > howto.md <<EOF\ngh pr create --fill\nEOF'))
         self.assertEqual(inv.merges_pull_request('if true; then gh pr merge 42 --squash; fi'), (True, '42'))
         self.assertEqual(inv.merges_pull_request('cat > howto.md <<EOF\ngh pr merge 42\nEOF')[0], False)
 
     def test_eta_8_directory_of_a_git_call(self):
         (call,) = inv.git_calls('git -C services/pay -c a=b commit -am "x y"')
         self.assertEqual((call['sub'], call['dir'], call['args']), ('commit', 'services/pay', ['-am', 'x y']))
-
-    def test_eta_8_pull_request_creation_in_every_spelling(self):
-        for command in ('gh pr create --fill', 'gh pr -R o/r create', 'cd x && gh pr create',
-                        'gh api repos/o/r/pulls -f title=t -f head=b -f base=main',
-                        'gh api --method POST /repos/o/r/pulls --input body.json',
-                        'gh api -X POST repos/o/r/pulls', "gh api graphql -f query='mutation { createPullRequest(input: {}) { clientMutationId } }'",
-                        'python3 scripts/pr.py create --title t', 'hub pull-request -m t',
-                        'curl -X POST https://api.github.com/repos/o/r/pulls -d @body.json',
-                        'curl -s -u x https://api.bitbucket.org/2.0/repositories/w/r/pullrequests -d @b.json'):
-            self.assertTrue(inv.opens_pull_request(command), command)
-        for command in ('gh pr list', 'gh pr view 7', 'gh api repos/o/r/pulls', 'gh api repos/o/r/pulls/7',
-                        'gh api repos/o/r/pulls/7/comments -f body=x', 'echo "gh pr create"',
-                        'curl https://api.github.com/repos/o/r/pulls'):
-            self.assertFalse(inv.opens_pull_request(command), command)
 
     def test_eta_8_pull_request_merge_in_every_spelling(self):
         cases = {'gh pr merge --squash': None, 'gh pr merge 42 --merge': '42', 'gh pr merge feat/x': 'feat/x',

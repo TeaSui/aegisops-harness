@@ -32,7 +32,7 @@ try:
 except ImportError:
     yaml = None
 
-ACTIVE = ('proposed', 'accepted', 'planned', 'building', 'verified', 'reviewed', 'shipped')  # references/aidlc.md §1
+ACTIVE = ('proposed', 'accepted', 'planned', 'building', 'verified', 'reviewed', 'shipped')
 METHODS = ('get', 'put', 'post', 'delete', 'patch', 'head', 'options')
 BASE_GUESSES = ('api/openapi.yaml', 'api/openapi.yml', 'api/openapi.json', 'openapi.yaml', 'openapi.yml',
                 'openapi.json', 'src/main/resources/openapi.yaml', 'src/main/resources/api/openapi.yaml')

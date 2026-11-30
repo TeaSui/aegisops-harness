@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""AIDLC lifecycle engine: the stages, artifacts and gates of references/aidlc.md (stdlib only, Python 3.9+).
+"""AIDLC lifecycle engine: the stages, artifacts and gates (formats: the stage skills) (stdlib only, Python 3.9+).
 
 CLI: python3 scripts/aidlc.py <command> [--json] [--repo DIR]   exit 0 pass, 1 gate findings, 2 usage or input error
   status [--fast]                          every spec: stage, next stage, whether its gate passes, blockers

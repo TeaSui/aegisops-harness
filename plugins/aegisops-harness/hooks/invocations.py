@@ -12,7 +12,7 @@ anything else (`cat > notes.md <<EOF`) is text, not commands.
 such as `chronic git push`): quoted strings emptied, here-document text dropped.
 
 They cover the commands a session writes by default. An alias, a script, or another tool is not seen; that is what
-`aidlc ci` behind branch protection is for (references/aidlc.md, trust model). Not a hook: imported by the gates.
+`aidlc ci` behind branch protection is for (see README, trust model). Not a hook: imported by the gates.
 """
 import pathlib
 import re
@@ -340,10 +340,6 @@ def commit_takes_worktree(args):
         if word == '--all' or (word.startswith('-') and not word.startswith('--') and 'a' in word[1:]):
             return True
     return bool(_operands(args, COMMIT_VALUES))
-
-
-def opens_pull_request(command):
-    return any(kind == 'create' for kind, _ in _pulls(command))
 
 
 def merge_targets(command):

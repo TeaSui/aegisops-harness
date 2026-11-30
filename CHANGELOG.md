@@ -1,5 +1,23 @@
 # Changelog
 
+## 8.1.0 — 2026-12-01
+
+The two docs commands are back.
+
+### Changed
+- **The two stops ask until the agent is 99% sure.** At the spec and the plan the session asks in rounds (one `AskUserQuestion` call of up to 4 questions each, recommended option first) and revises after every answer, until a checklist (spec: testable criteria, contracts and every value a call needs, config, failure paths, risks, security; plan: done checks, trade-offs decided, files, the verify command can run, what ship needs) is all yes and a round finds nothing new. Only then it asks to approve. The same rounds and checklist apply when `/aegisops-harness:spec` or `/aegisops-harness:plan` runs alone: each skill carries its own. After the plan approval nothing is asked until the hard stops.
+
+### Added
+- **`/aegisops-harness:generate-service-docs [service]`** builds the living reference docs of a service that has none, from its code; **`/aegisops-harness:upgrade-service-docs <service> <feature>`** runs after the merge and folds the shipped spec into those docs. Both come back from 7.1.0 together with `references/documentation-layout.md` (the doc trees, who writes each file, the spec folder and its lifecycle).
+- `ship` points at the promote step after the merge; the bootstrap, README, HOW-IT-WORKS, the security agent and the description lint list the commands again.
+
+### Changed
+- They speak the lean lifecycle: the spec folder is `spec.md`, `plan.md`, `tasks.md`, `PROGRESS.md`, `review.md`, `ship.md`; approvals are `approved_by` and `plan_approved_by`. There is no `implemented` stage and no `aidlc trace`, so the promote step writes README `## Traceability` by hand from each criterion's task and test, sets `source_revision` and `docs_promoted`, adds a line to `PROGRESS.md` Done, and the spec stays `shipped`.
+
+### Removed
+- **`references/aidlc.md`** (8.7 KB). Each stage skill now carries its own format (`spec`: README frontmatter and spec.md; `plan`: plan.md and tasks.md; `review`: review.md; `ship`: ship.md; `verify`: `.aidlc.json`; `aidlc`: states, side states, `--back`, PROGRESS.md), so a stage loads only what it needs. The README holds the `aidlc ci` paragraph and the trust model. The gate table is gone: `aidlc status` and `aidlc check <spec>` print what a gate lacks.
+- Dead code: `REQ_ID`, `FIELD`, `BULLET`, `TASK_FILES` and `utc_now` in `scripts/aidlc_lib/core.py`; `opens_pull_request` in `hooks/invocations.py` (and its tests).
+
 ## 8.0.1 — 2026-12-01
 
 `/aegisops-harness:aidlc` stops in two places only, the spec and the plan, and each stop gives choices instead of free-text questions.

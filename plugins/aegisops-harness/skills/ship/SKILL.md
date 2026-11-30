@@ -6,7 +6,7 @@ disable-model-invocation: true
 
 # Stage 6: ship
 
-`aidlc` = `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/aidlc.py"`, `pr` = `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/pr.py"` (GitHub through `gh`, Bitbucket Cloud through its API; `pr auth` says whether this session can open PRs). Format: `${CLAUDE_PLUGIN_ROOT}/references/aidlc.md` §1-2. Merge and deploy only on the user's words ("merge", "release", "deploy"); otherwise stop after step 5.
+`aidlc` = `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/aidlc.py"`, `pr` = `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/pr.py"` (GitHub through `gh`, Bitbucket Cloud through its API; `pr auth` says whether this session can open PRs). Merge and deploy only on the user's words ("merge", "release", "deploy"); otherwise stop after step 5.
 
 ## 1. Spec stage
 1. **PR.** Spec at `reviewed`. Push, `pr create --title … --body-file <file>` (body: summary, links to spec and `review.md`, assumptions and rulings (spec Context, PROGRESS.md), anything for a human to read first). `pr create` failing (push refused, no credentials) is BLOCKED: quote the error, name the fix, hand over the description.
@@ -14,7 +14,7 @@ disable-model-invocation: true
 3. **Version and changelog** per the project's convention (release tooling owns it: `version: n/a — released by <tool>`; a manifest: semver, bumped before `verify`; `CHANGELOG.md` entry naming the version).
 4. **ship.md:** `decision: GO` only if CI is green and no blocker remains; `## Checks` (CI line with its source, migrations and their order, flags); `## Rollback` (concrete steps plus any data step); `## Post-release verification` (command, signal, pass condition); and **`## Learn`**, five short answers: was the spec accurate? did the plan miss a trade-off? were any done-checks wrong? is a rule, skill or test worth capturing? what next? A defect that escaped becomes a regression test (`/aegisops-harness:fix`), not a note.
 5. `aidlc advance <f> shipped` (`aidlc check <f> --to shipped` says why not). Commit and push ship.md and the stage. Update PROGRESS.md.
-6. **Merge** on request with `pr merge <pr> --strategy squash`; the ship gate hook blocks until `shipped` passes. Release through the project's deploy path, run each post-release check, append results under `## Post-release verification`. On failure tell the user what failed and the rollback; roll back production only on their word, then add a regression test.
+6. **Merge** on request with `pr merge <pr> --strategy squash`; the ship gate hook blocks until `shipped` passes. Release through the project's deploy path, run each post-release check, append results under `## Post-release verification`. On failure tell the user what failed and the rollback; roll back production only on their word, then add a regression test. After the merge, on the target branch, run `/aegisops-harness:upgrade-service-docs <service> <feature>`: it folds the verified behaviour into the living docs and records the promotion on the spec.
 
 **NO-GO** (red CI, a blocker, a conflict needing code): `decision: NO-GO` with the reason, `aidlc advance <f> building --back --reason "<why>"`, fix through build, verify, review (round 1 again), return here.
 
@@ -23,3 +23,26 @@ Push the branch and `pr create`; the body lists the root cause, the regression t
 
 ## Report
 Spec stage, PR link, CI, GO/NO-GO and why, post-release results, the Learn answers, open decisions.
+
+## Format
+
+```markdown
+---
+decision: GO
+version: 1.4.0          # or: n/a — <reason>
+---
+## Checks
+- CI: green
+
+## Rollback
+Revert the merge commit; no migration.
+
+## Post-release verification
+Smoke test the refund endpoint.
+
+## Learn
+- Spec accurate? Plan missed trade-offs? Wrong done-checks?
+- Rule, skill or test worth capturing? What next?
+```
+
+`aidlc advance <f> shipped` needs `decision: GO`, Rollback, Post-release verification and Learn filled, CI green according to the provider (`pr checks`), and the `version:` in `CHANGELOG.md`. `hooks/ship-gate.py` blocks a merge on a spec-bound branch until `shipped` passes.

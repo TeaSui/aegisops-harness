@@ -59,4 +59,6 @@ Form: `D<n>: <question>. Context: <what was checked>. Options: <2-3>. Recommende
 - The subsection is returned.
 - No code was written.
 
+Never edit the living `docs/security.md`: `/aegisops-harness:upgrade-service-docs` promotes the rules as `<feature>/AUTHZ-01`. Keep secrets and PII out of the text.
+
 Report to the main session: the `### Security` text (with `Open decisions`), the top 3-5 findings and the rule count per domain.
