@@ -277,10 +277,11 @@ def parse_config(text, label):
       {"schema": 1,
        "verify": {"cmd": "<the full test suite>",
                   "junit": "<glob of the reports it writes>" | "none — <reason>",
-                  "revert_check": true},                          optional, default true
+                  "unit": "<the fast unit-test command>",         optional: the task loop (red, green) runs this
+                  "revert_check": false},                         optional, default false (an extra suite run)
        "ci": "required" | "none — <reason>"}                      optional, default required
 
-    config: cmd, junit (glob or None), junit_waiver, revert_check, ci_waiver. Waivers hold the reason."""
+    config: cmd, unit (or None), junit (glob or None), junit_waiver, revert_check, ci_waiver. Waivers hold the reason."""
     try:
         data = json.loads(text)
     except ValueError as err:
@@ -312,11 +313,15 @@ def parse_config(text, label):
             junit_waiver = waiver.group(1).strip()
         else:
             glob = junit.strip()
-    revert = verify.get('revert_check', True)
+    revert = verify.get('revert_check', False)
     if not isinstance(revert, bool):
         findings.append(fail(f'{label}: "verify.revert_check" must be true or false'))
-        revert = True
-    return {'cmd': cmd.strip(), 'junit': glob, 'junit_waiver': junit_waiver, 'revert_check': revert,
+        revert = False
+    unit = verify.get('unit')
+    if unit is not None and (not isinstance(unit, str) or not unit.strip()):
+        findings.append(fail(f'{label}: "verify.unit" must be the command that runs the fast unit tests (omit it if none)'))
+        unit = None
+    return {'cmd': cmd.strip(), 'unit': unit.strip() if unit else None, 'junit': glob, 'junit_waiver': junit_waiver, 'revert_check': revert,
             'ci_waiver': _switch(data.get('ci'), '"ci"', label, findings)}, findings
 
 

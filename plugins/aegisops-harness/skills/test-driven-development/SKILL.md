@@ -26,8 +26,10 @@ Tests live at seams: the public interface where behaviour is observed without re
 
 ## Cycle
 
+Three test runs per change, the first two on the unit tests only: the failing test (red), the passing test (green), and the full suite once at `verify`. Run the task's `Test:` command (the unit command narrowed to the new test; `verify.unit` in `.aidlc.json` names the repository's); never the full suite in this loop.
+
 1. **RED:** one test, one behavior, named for the behavior, real code (mocks only when unavoidable), assertions derived from the criterion or requirement, never copied from the implementation.
-2. **Verify RED.** Passes at once → the behavior exists or the test misses it; fix the test, never force an unrelated failure. Errors → fix the error until it fails correctly. A failure you cannot explain is not valid red.
+2. **Verify RED** (run that command). Passes at once → the behavior exists or the test misses it; fix the test, never force an unrelated failure. Errors → fix the error until it fails correctly. A failure you cannot explain is not valid red.
 3. **GREEN:** the simplest code that passes. No unrequested options (YAGNI), no unrelated refactor.
 4. **Verify GREEN:** this test and the others pass, output clean (no new errors or warnings). A failure → fix the code, not the test.
 5. **REFACTOR** on green only, adding no behavior. Then the next failing test.

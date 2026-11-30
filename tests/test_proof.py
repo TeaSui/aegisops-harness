@@ -97,7 +97,7 @@ class ConfigCase(Base):
         if commit:
             self.commit('code')
         for task in ('T1', 'T2'):
-            self.assertEqual(self.cli('task-done', 'refunds', task, '--cmd', 'true')[0], 0)
+            self.assertEqual(self.cli('task-done', 'refunds', task)[0], 0)
 
     def warns(self, findings):
         return [m for level, m in findings if level == 'WARN']
@@ -296,6 +296,55 @@ class JunitPerStoryTest(ConfigCase):
         code, out, err = self.cli('verify', 'refunds')
         self.assertEqual(code, 0, out + err)
         self.assertIn('the runner cannot write JUnit', out)
+
+
+class ThreeRunsTest(ConfigCase):
+    """The revert check is opt-in: by default one suite run, the pinned command."""
+
+    def bare_config(self, **verify):
+        data = {'schema': 1, 'verify': dict({'cmd': UNITTEST, 'junit': 'none — plain unittest writes no JUnit'}, **verify),
+                'ci': 'none — the fixture has no CI'}
+        self.write('.aidlc.json', json.dumps(data))
+        self.commit('config')
+
+    def test_the_revert_check_is_off_unless_the_config_asks(self):
+        self.bare_config()
+        self.ready(VACUOUS_TEST)
+        code, out, err = self.cli('verify', 'refunds')
+        self.assertEqual(code, 0, out + err)
+        self.assertNotIn('without the production change', out)
+        code, out, _ = self.cli('config', 'show')
+        self.assertIn('verify.revert_check: False', out)
+
+    def test_an_explicit_true_keeps_the_revert_check(self):
+        self.bare_config(revert_check=True)
+        self.ready(VACUOUS_TEST)
+        code, out, _ = self.cli('verify', 'refunds')
+        self.assertEqual(code, 1, out)
+        self.assertIn('still passes without the production change', out)
+
+    def test_ci_runs_the_revert_check_only_when_the_base_config_enables_it(self):
+        self.bare_config()
+        self.ready(VACUOUS_TEST)
+        code, out, err = self.cli('ci', '--base', 'main', '--branch', 'feat/refunds', '--require', 'none')
+        self.assertEqual(code, 0, out + err)
+        self.assertNotIn('without the production change', out)
+
+    def test_config_init_takes_the_unit_command_and_show_prints_it(self):
+        code, out, err = self.cli('config', 'init', '--cmd', './gradlew test', '--unit', './gradlew unitTest',
+                                  '--junit', 'build/test-results/**/*.xml')
+        self.assertEqual(code, 0, out + err)
+        data = json.loads((self.repo / '.aidlc.json').read_text())
+        self.assertEqual(data['verify']['unit'], './gradlew unitTest')
+        self.assertFalse(data['verify']['revert_check'])
+        code, out, _ = self.cli('config', 'show')
+        self.assertIn('verify.unit: ./gradlew unitTest', out)
+
+    def test_a_blank_unit_command_is_a_config_failure(self):
+        self.bare_config(unit='  ')
+        code, out, _ = self.cli('config', 'show')
+        self.assertEqual(code, 1, out)
+        self.assertIn('verify.unit', out)
 
 
 class RevertCheckTest(ConfigCase):

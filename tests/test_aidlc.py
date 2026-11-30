@@ -274,8 +274,8 @@ class Base(unittest.TestCase):
         self.write('load/refund-visibility.js', 'export default function () {}\n')
         self.pin()
         self.commit('code')
-        self.assertEqual(self.cli('task-done', 'refunds', 'T1', '--cmd', 'true')[0], 0)
-        self.assertEqual(self.cli('task-done', 'refunds', 'T2', '--cmd', 'true')[0], 0)
+        self.assertEqual(self.cli('task-done', 'refunds', 'T1')[0], 0)
+        self.assertEqual(self.cli('task-done', 'refunds', 'T2')[0], 0)
 
     def reviewed_ready(self):
         self.verified_ready()
@@ -506,9 +506,19 @@ class PlannedGateTest(Base):
         self.assertFalse([m for m in self.fails(findings) if 'tickets.md' in m or 'tasks.md' in m])
         self.spec_file('plan.md', PLAN)
         self.assertPasses(aidlc.check(self.spec, 'planned'))
-        self.assertEqual(self.cli('task-done', 'refunds', 'T1', '--cmd', 'true')[0], 0)
+        self.assertEqual(self.cli('task-done', 'refunds', 'T1')[0], 0)
         self.assertEqual((self.spec / 'tickets.md').read_text().count('Status: done'), 1)
         self.assertFalse((self.spec / 'tasks.md').exists())
+
+    def test_a_test_that_is_the_full_suite_warns(self):
+        self.pin('make test')
+        text = self.ticket('T1', covers='RFD-1').replace('Files:', 'Test: make test\nFiles:') + \
+            self.ticket('T2').replace('Files:', 'Test: make unit -k t2\nFiles:')
+        findings = self.plan(text)
+        self.assertPasses(findings)
+        warns = [m for level, m in findings if level == 'WARN']
+        self.assertTrue(any('T1' in m and 'runs the full suite' in m and 'unit command' in m for m in warns), warns)
+        self.assertFalse(any('T2' in m and 'full suite' in m for m in warns), warns)
 
     def test_oversized_tasks_warn_but_do_not_fail(self):
         big = self.ticket('T1', covers='RFD-1', files='src/api/a.py, src/db/b.py, src/ui/c.py, tests/d.py')
@@ -561,17 +571,37 @@ class BuildingGateTest(Base):
 
 
 class TaskDoneTest(Base):
-    def test_a_green_command_ticks_the_ticket_and_a_red_one_does_not(self):
+    def test_with_run_a_green_command_ticks_the_ticket_and_a_red_one_does_not(self):
         self.building()
-        self.assertEqual(self.cli('task-done', 'refunds', 'T1', '--cmd', 'false')[0], 1)
+        self.assertEqual(self.cli('task-done', 'refunds', 'T1', '--run', '--cmd', 'false')[0], 1)
         self.assertNotIn('Status: done', (self.spec / 'tasks.md').read_text())
-        self.assertEqual(self.cli('task-done', 'refunds', 'T1', '--cmd', 'true')[0], 0)
+        self.assertEqual(self.cli('task-done', 'refunds', 'T1', '--run')[0], 0)
         self.assertEqual((self.spec / 'tasks.md').read_text().count('Status: done'), 1)
+
+    def test_task_done_runs_no_test_by_default(self):
+        self.building()
+        self.spec_file('tasks.md', TASKS.replace('Test: true\n', 'Test: touch ran.marker\n', 1))
+        code, out, err = self.cli('task-done', 'refunds', 'T1')
+        self.assertEqual(code, 0, out + err)
+        self.assertFalse((self.repo / 'ran.marker').exists())
+        self.assertEqual((self.spec / 'tasks.md').read_text().count('Status: done'), 1)
+        self.assertNotIn('exited', out)
+
+    def test_run_executes_the_test_field(self):
+        self.building()
+        self.spec_file('tasks.md', TASKS.replace('Test: true\n', 'Test: touch ran.marker\n', 1))
+        self.assertEqual(self.cli('task-done', 'refunds', 'T1', '--run')[0], 0)
+        self.assertTrue((self.repo / 'ran.marker').exists())
+
+    def test_cmd_needs_run(self):
+        self.building()
+        self.assertEqual(self.cli('task-done', 'refunds', 'T1', '--cmd', 'false')[0], 2)
+        self.assertNotIn('Status: done', (self.spec / 'tasks.md').read_text())
 
     def test_an_unticked_criterion_blocks_done(self):
         self.building()
         self.spec_file('tasks.md', TASKS.replace('- [x] a full', '- [ ] a full'))
-        code, out, _ = self.cli('task-done', 'refunds', 'T1', '--cmd', 'true')
+        code, out, _ = self.cli('task-done', 'refunds', 'T1')
         self.assertEqual(code, 1)
         self.assertIn('acceptance criterion not ticked', out)
 
@@ -579,13 +609,13 @@ class TaskDoneTest(Base):
         self.building()
         self.assertEqual(self.cli('task-done', 'refunds', 'T9')[0], 2)
         self.spec_file('tasks.md', TASKS.replace('Test: true\n', ''))
-        self.assertEqual(self.cli('task-done', 'refunds', 'T1')[0], 2)
+        self.assertEqual(self.cli('task-done', 'refunds', 'T1', '--run')[0], 2)
 
     def test_tick_by_id_after_the_command_edited_the_plan(self):
         self.building()
         cmd = ("python3 -c \"p='docs/specs/refunds/tasks.md'; s=open(p).read(); "
                "open(p,'w').write('# Plan\\n\\nIntro added while T1 ran.\\n' + s)\"")
-        self.assertEqual(self.cli('task-done', 'refunds', 'T1', '--cmd', cmd)[0], 0)
+        self.assertEqual(self.cli('task-done', 'refunds', 'T1', '--run', '--cmd', cmd)[0], 0)
         text = (self.spec / 'tasks.md').read_text()
         self.assertIn('Intro added', text)
         self.assertEqual(text.count('Status: done'), 1)
@@ -593,7 +623,7 @@ class TaskDoneTest(Base):
     def test_parallel_task_done_keeps_every_tick(self):
         self.building()
         procs = [subprocess.Popen([sys.executable, str(PLUGIN / 'scripts' / 'aidlc.py'), 'task-done', 'refunds', t,
-                                   '--cmd', 'sleep 0.2'], cwd=self.repo, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+                                   '--run', '--cmd', 'sleep 0.2'], cwd=self.repo, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
                  for t in ('T1', 'T2')]
         self.assertEqual([proc.wait(30) for proc in procs], [0, 0])
         self.assertEqual((self.spec / 'tasks.md').read_text().count('Status: done'), 2)
@@ -603,7 +633,7 @@ class TaskDoneTest(Base):
         for name in ('tasks.md', 'README.md'):
             path = self.spec / name
             path.write_bytes(path.read_bytes().replace(b'\r\n', b'\n').replace(b'\n', b'\r\n'))
-        self.assertEqual(self.cli('task-done', 'refunds', 'T1', '--cmd', 'true')[0], 0)
+        self.assertEqual(self.cli('task-done', 'refunds', 'T1')[0], 0)
         self.assertEqual(self.cli('advance', 'refunds', 'planned', '--back', '--reason', 'x')[0], 0)
         for name in ('tasks.md', 'README.md'):
             data = (self.spec / name).read_bytes()
@@ -614,7 +644,7 @@ class TaskDoneTest(Base):
         saved = os.killpg
         del os.killpg
         try:
-            code, out, _ = self.cli('task-done', 'refunds', 'T1', '--cmd', 'sleep 5', '--timeout', '1')
+            code, out, _ = self.cli('task-done', 'refunds', 'T1', '--run', '--cmd', 'sleep 5', '--timeout', '1')
         finally:
             os.killpg = saved
         self.assertEqual(code, 1)
@@ -1015,7 +1045,7 @@ class RobustnessTest(Base):
 
     def test_every_command_prints_json(self):
         self.verified_ready()
-        commands = [('status',), ('check', 'refunds'), ('next', 'refunds'), ('task-done', 'refunds', 'T1', '--cmd', 'true'),
+        commands = [('status',), ('check', 'refunds'), ('next', 'refunds'), ('task-done', 'refunds', 'T1'),
                     ('verify', 'refunds'), ('advance', 'refunds', 'verified'), ('init', 'payouts', '--key', 'PAY'),
                     ('approve', 'refunds', '--by', 'Tea'), ('check', 'nope')]
         for argv in commands:

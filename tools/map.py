@@ -24,7 +24,7 @@ COMMANDS = (
     ('Approve a spec, or with --plan its plan (your words, not the model\'s)', 'approve', ()),
     ('Stage 2: plan.md, tasks.md, the plan approval', 'plan', ()),
     ('Stage 3: build the tasks test-first', 'build', ('test-driven-development', 'systematic-debugging')),
-    ('Stage 4: the pinned suite and the revert check → verified', 'verify', ()),
+    ('Stage 4: the pinned full suite → verified', 'verify', ()),
     ('Stage 5: one reviewer with a checklist → reviewed', 'review', ()),
     ('Stage 6: PR, CI, ship.md with Learn → shipped (merge on request)', 'ship', ()),
     ('Bug fix or small change with no new decision', 'fix',
@@ -66,7 +66,7 @@ GLOSSARY = (
                  'run must show that test passing.'),
     ('Pinned command', 'the full-suite command in `.aidlc.json`, read from the default branch: the session that is '
                        'verified does not choose what verifies it.'),
-    ('Revert check', 'the suite run with this branch\'s production source put back to its base version; it must fail, '
+    ('Revert check (optional)', 'the suite run with this branch\'s production source put back to its base version; it must fail, '
                      'or no test depends on the change.'),
     ('Stateless proof', 'nothing is stored about a past run; `advance verified` and `aidlc ci` run the suite now.'),
     ('Task', 'one agent session in tasks.md, with Blocked by, Covers and done checks; plan.md holds approach and trade-offs.'),

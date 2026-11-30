@@ -68,7 +68,14 @@ def gate_planned(spec):
     if tasks is None:
         return unique(findings + (spec.missing(spec.tasks_name) if not problems else []))
     ids = [r['id'] for r in reqs if r['verify'] != 'none'] if reqs is not None else None
-    return unique(findings + plan_findings(tasks, ids, spec.label(spec.tasks_name)))
+    findings += plan_findings(tasks, ids, spec.label(spec.tasks_name))
+    config = spec.config
+    full = config['cmd'] if config and not failed(config['findings']) else None
+    for task in tasks if full else []:
+        if task['test'] and same_command(task['test'], full):
+            findings.append(warn(f'{spec.label(spec.tasks_name)}: {task["id"]} Test: runs the full suite; use the unit '
+                                 'command (red and green run the unit tests only)'))
+    return unique(findings)
 
 
 def _plan_doc(spec):

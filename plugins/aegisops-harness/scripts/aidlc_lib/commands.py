@@ -324,16 +324,15 @@ def _waivers(config):
     if config.get('junit_waiver'):
         lines.append(f'JUnit is waived ({config["junit_waiver"]}): criteria are traced by a text search, not by a test '
                      'that ran')
-    if not config.get('revert_check'):
-        lines.append('the revert check is off: nothing shows that the tests depend on the change')
     if config.get('ci_waiver'):
         lines.append(f'CI is waived ({config["ci_waiver"]})')
     return lines
 
 
-def _ci_summary(head, branch, trusted, rows, findings):
+def _ci_summary(head, branch, trusted, rows, findings, reverted=False):
     bound = any(row['stage'] != '-' for row in rows)
-    ran = ('The suite and the revert check were run by this job; nothing was taken from a stored log.' if bound else
+    ran = (('The suite and the revert check were run' if reverted else 'The suite was run') +
+           ' by this job; nothing was taken from a stored log.' if bound else
            'No spec is bound to this branch. Only the pinned suite was run by this job (no revert check, no stage '
            'required); nothing was taken from a stored log.')
     lines = [f'## Lifecycle gate: {"FAIL" if failed(findings) else "PASS"}', '',
@@ -431,7 +430,7 @@ def run_verification(spec, config, timeout, in_ci=False):
 
 
 def cmd_verify(args):
-    """Run the proof now (revert check, pinned suite, JUnit per story) and print it. Writes nothing."""
+    """Run the proof now (pinned suite, JUnit per story; the revert check when enabled) and print it. Writes nothing."""
     spec = spec_arg(args)
     config, refused = pinned_config(spec, args)
     if refused:
@@ -518,6 +517,10 @@ def _move_back(spec, current, target, reason, payload):
 
 
 def cmd_task_done(args):
+    """Set `Status: done` once every check is ticked. No test runs (the agent saw red, then green, on the unit
+    command); --run runs the task's `Test:` (or --cmd) first and refuses done when it fails."""
+    if args.cmd and not args.run:
+        raise UsageError('--cmd needs --run: task-done runs no test unless asked')
     spec = spec_arg(args)
     tasks, problems = spec.tasks
     task = next((t for t in tasks or [] if t['id'] == args.task), None)
@@ -528,15 +531,17 @@ def cmd_task_done(args):
     if open_criteria:  # the implementer ticks each criterion once a test shows it; done means all of them
         return finding_result(open_criteria, {'spec': spec.repo.rel(spec.dir), 'task': task['id'],
                                               'command_exit': None, 'ticked': False, 'output_tail': ''})
-    cmd = args.cmd or task['test']
-    if not cmd:
-        raise UsageError(f'{args.task} has no "test:" field; pass --cmd')
     done = {t['id'] for t in tasks if t['done']}
     findings = [warn(f'{task["id"]} depends on open {d}') for d in task['depends'] if d not in done]
-    code, tail = run_command(cmd, spec.repo.root, args.timeout)
+    code, tail = None, ''
+    if args.run:
+        cmd = args.cmd or task['test']
+        if not cmd:
+            raise UsageError(f'{args.task} has no "test:" field; pass --cmd')
+        code, tail = run_command(cmd, spec.repo.root, args.timeout)
     payload = {'spec': spec.repo.rel(spec.dir), 'task': task['id'], 'command_exit': code, 'ticked': False,
                'output_tail': tail}
-    if code != 0:
+    if code:
         findings.append(fail(f'{task["id"]}: command exited {code}; {spec.tasks_name} unchanged\n{tail}'))
         return finding_result(findings, payload)
     with spec_lock(spec.dir):  # the plan may have changed while the command ran: re-read, tick by ID
@@ -616,7 +621,7 @@ def cmd_ci(args):
     head = head.stdout.strip()[:12] if head is not None and head.returncode == 0 else '?'
     specs = [spec for spec in (Spec(folder, repo) for folder in repo.spec_dirs())
              if branch and spec.meta.get('branch') == branch and spec.stage in ACTIVE]
-    findings, rows = [], []
+    findings, rows, reverted = [], [], False
     if repo.code_dirty:
         findings.append(fail('the checkout has uncommitted code: this check judges a commit'))
     for spec in specs or [Unbound(repo)]:
@@ -634,6 +639,7 @@ def cmd_ci(args):
         row.update(config=f'`{config["cmd"]}` ({config["label"]}, {config["source"]})',
                    claims=_claims(spec, config) if bound else _waivers(config))
         if bound:
+            reverted = reverted or config['revert_check']
             proof, _ = run_verification(spec, config, args.timeout, in_ci=True)
         else:
             config = dict(config, revert_check=False)
@@ -647,7 +653,7 @@ def cmd_ci(args):
                                  '(finish the stages, commit the spec folder and push)'))
         findings += _check(spec, CI_GATE[spec.stage]) if spec.stage in CI_GATE else []
     findings = unique(findings)
-    summary = _ci_summary(head, branch, trusted, rows, findings)
+    summary = _ci_summary(head, branch, trusted, rows, findings, reverted)
     target = args.summary or os.environ.get('GITHUB_STEP_SUMMARY')
     if target:
         try:
@@ -659,7 +665,7 @@ def cmd_ci(args):
                                      'specs': [row['name'] for row in rows], 'summary': summary})
 
 
-CONFIG_SKELETON = {'schema': SCHEMA, 'verify': {'cmd': '', 'junit': '', 'revert_check': True}}
+CONFIG_SKELETON = {'schema': SCHEMA, 'verify': {'cmd': '', 'junit': '', 'revert_check': False}}
 
 
 def cmd_config(args):
@@ -674,7 +680,9 @@ def cmd_config(args):
             raise UsageError('config init needs --cmd "<full test suite>" and --junit "<report glob>" '
                              '(or --junit "none — <reason>")')
         data = json.loads(json.dumps(CONFIG_SKELETON))
-        data['verify'].update(cmd=args.cmd, junit=args.junit, revert_check=not args.no_revert_check)
+        data['verify'].update(cmd=args.cmd, junit=args.junit, revert_check=args.revert_check)
+        if args.unit:
+            data['verify']['unit'] = args.unit
         text = json.dumps(data, indent=2, ensure_ascii=False) + '\n'
         _, findings = parse_config(text, CONFIG_NAME)
         if failed(findings):
@@ -692,7 +700,8 @@ def cmd_config(args):
     shown = {k: (str(v) if isinstance(v, pathlib.Path) else v) for k, v in config.items() if k != 'findings'}
     lines = [f'{config["label"]}: {config["source"]}' + (f' (read from {config["ref"]})' if config['source'] == 'base'
                                                          else ' (only on this branch)'),
-             f'  verify.cmd: {config.get("cmd")}', f'  verify.junit: {config.get("junit") or "none — " + str(config.get("junit_waiver"))}',
+             f'  verify.cmd: {config.get("cmd")}', f'  verify.unit: {config.get("unit") or "none"}',
+             f'  verify.junit: {config.get("junit") or "none — " + str(config.get("junit_waiver"))}',
              f'  verify.revert_check: {config.get("revert_check")}',
              f'  ci: {"none — " + config["ci_waiver"] if config.get("ci_waiver") else "required"}']
     code, payload, found = finding_result(config['findings'], {'config': shown})
@@ -762,7 +771,7 @@ Covers: {key}-1..{key}-3
 Status: ready-for-agent        (aidlc task-done sets: done)
 What to build: <end-to-end behaviour, from the user's side>
 - [ ] <done check: an objective result>
-Test: <a test or command>      (default for aidlc task-done)
+Test: <a test or command>      (the unit command for red and green; `task-done --run` runs it)
 Files: <glob>, <glob>          (optional: needed to run tasks in parallel; at most 3 files across layers)
 -->
 """

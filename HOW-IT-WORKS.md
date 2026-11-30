@@ -37,7 +37,7 @@ Setup for the last row, once per repository: `aidlc config init` (pins the verif
 | Approve a spec, or with --plan its plan (your words, not the model's) | `/aegisops-harness:approve` | — |
 | Stage 2: plan.md, tasks.md, the plan approval | `/aegisops-harness:plan` | — |
 | Stage 3: build the tasks test-first | `/aegisops-harness:build` | `test-driven-development` → `systematic-debugging` |
-| Stage 4: the pinned suite and the revert check → verified | `/aegisops-harness:verify` | — |
+| Stage 4: the pinned full suite → verified | `/aegisops-harness:verify` | — |
 | Stage 5: one reviewer with a checklist → reviewed | `/aegisops-harness:review` | — |
 | Stage 6: PR, CI, ship.md with Learn → shipped (merge on request) | `/aegisops-harness:ship` | — |
 | Bug fix or small change with no new decision | `/aegisops-harness:fix` | `systematic-debugging` → `test-driven-development` → `verify` → `review` → `ship` |
@@ -91,7 +91,7 @@ Setup for the last row, once per repository: `aidlc config init` (pins the verif
 | spec.md | Goal, Context, Constraints (incl. Security), Contracts, Acceptance Criteria (testable), Non-Goals. |
 | Criterion ID | acceptance criterion n of a spec with `key: RFD` is `RFD-n`; a test carries it in its name, and the pinned run must show that test passing. |
 | Pinned command | the full-suite command in `.aidlc.json`, read from the default branch: the session that is verified does not choose what verifies it. |
-| Revert check | the suite run with this branch's production source put back to its base version; it must fail, or no test depends on the change. |
+| Revert check (optional) | the suite run with this branch's production source put back to its base version; it must fail, or no test depends on the change. |
 | Stateless proof | nothing is stored about a past run; `advance verified` and `aidlc ci` run the suite now. |
 | Task | one agent session in tasks.md, with Blocked by, Covers and done checks; plan.md holds approach and trade-offs. |
 | Learn | five questions answered in ship.md; an escaped defect becomes a regression test. |

@@ -7,8 +7,9 @@ CLI: python3 scripts/aidlc.py <command> [--json] [--repo DIR]   exit 0 pass, 1 g
   advance SPEC STAGE [--back] [--reason T] move forward one stage when its gate passes (`verified` runs the pinned
                                            suite itself); --back --reason moves back; abandoned (--reason), superseded
   next SPEC                                ready tasks in conflict-free parallel batches
-  task-done SPEC T<n> [--cmd CMD]          run CMD (default: the task's `test:` field); on exit 0 mark the task done
-  verify SPEC                              run the command pinned in .aidlc.json now: revert check, suite, JUnit per criterion
+  task-done SPEC T<n> [--run [--cmd CMD]]  mark the task done once its checks are ticked; --run first runs CMD
+                                           (default: the task's `test:` field) and needs exit 0
+  verify SPEC                              run the command pinned in .aidlc.json now: suite (revert check if enabled), JUnit per criterion
   approve SPEC [--plan] [--by NAME] [--delegated]
                                            record approved_by (spec) or plan_approved_by (plan) in the README; a person's
                                            act (hooks/ship-gate.py refuses it to the model unless the user typed it)
@@ -67,7 +68,8 @@ def build_parser():
     advance.add_argument('--timeout', type=float, default=DEFAULT_TIMEOUT)
     add('next', cmd_next, 'spec')
     task_done = add('task-done', cmd_task_done, 'spec', 'task')
-    task_done.add_argument('--cmd')
+    task_done.add_argument('--run', action='store_true', help='run the Test: command (or --cmd) first')
+    task_done.add_argument('--cmd', help='with --run: run this instead of the Test: field')
     task_done.add_argument('--timeout', type=float, default=DEFAULT_TIMEOUT)
     verify = add('verify', cmd_verify, 'spec')
     verify.add_argument('--cmd', help='accepted only when it is the pinned command')
@@ -86,7 +88,8 @@ def build_parser():
     config.add_argument('action', choices=['init', 'show'])
     config.add_argument('--cmd')
     config.add_argument('--junit')
-    config.add_argument('--no-revert-check', action='store_true')
+    config.add_argument('--unit', help='the fast unit-test command of the task loop (red, green)')
+    config.add_argument('--revert-check', action='store_true', help='turn the optional extra revert-check run on')
     config.add_argument('--dir', help='a service folder with its own docs/specs/ (default: the repository root)')
     approve = add('approve', cmd_approve, 'spec')
     approve.add_argument('--by', help='the approver (default: git user.name)')

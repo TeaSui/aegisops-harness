@@ -1,5 +1,21 @@
 # Changelog
 
+## 8.2.1 — 2026-12-03
+
+Three test runs per task: red, green, and the full suite once.
+
+### Breaking
+- **The revert check is opt-in.** `verify.revert_check` defaults to `false` (was `true`); `aidlc verify`, `advance verified` and `aidlc ci` run one suite, the pinned `verify.cmd`, unless the base config sets `revert_check: true`. `aidlc config init --no-revert-check` is replaced by `--revert-check`.
+- **`aidlc task-done` runs no test by default.** It needs every done check ticked, then sets `Status: done`; `--cmd` now needs `--run`.
+
+### Added
+- `verify.unit` in `.aidlc.json` (optional): the fast unit-test command of the task loop; `aidlc config init --unit CMD`, shown by `aidlc config show`.
+- `aidlc task-done --run [--cmd CMD]`: the old behaviour (runs the task's `Test:` or `--cmd`, done only on exit 0).
+- The `planned` gate warns when a task's `Test:` is the pinned full command.
+
+### Changed
+- `build` and `test-driven-development`: write the failing test, run the task's unit `Test:` (red), make it pass, run it again (green); never the full suite in the task loop. `verify` runs the full suite once.
+
 ## 8.2.0 — 2026-12-02
 
 Skills are called directly; the session bootstrap is gone.
