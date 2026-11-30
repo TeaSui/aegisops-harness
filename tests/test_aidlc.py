@@ -322,6 +322,16 @@ class DocContractTest(Base):
         ship, _ = aidlc.parse_ship(blocks['ship.md'], 'ship.md')
         self.assertEqual(aidlc.ship_findings(ship, 'ship.md'), [])
 
+    def test_the_two_stops_ask_with_recommended_options_and_nothing_else(self):
+        root = DOC.parent.parent
+        aidlc = (root / 'skills' / 'aidlc' / 'SKILL.md').read_text()
+        for needle in ('Two stops: the spec and the plan', '(Recommended)', 'Approve spec <slug> as written?',
+                       'Approve plan <slug> as written?', 'no other question'):
+            self.assertIn(needle, aidlc)
+        for stage in ('spec', 'plan'):
+            self.assertIn('AskUserQuestion', (root / 'skills' / stage / 'SKILL.md').read_text())
+        self.assertNotIn('ask the user to type', (root / 'skills' / 'spec' / 'SKILL.md').read_text())
+
     def test_the_reference_stays_small(self):
         self.assertLess(DOC.stat().st_size, 8700)
 

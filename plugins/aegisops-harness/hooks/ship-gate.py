@@ -18,7 +18,8 @@ AEGISOPS_HARNESS_SHIP_GATE=off. Spec: references/aidlc.md.
 
 Also the approve guard: `aidlc approve <spec> [--plan]` records a person's approval, so it passes only when the user's
 latest AegisOps-Harness command in the session transcript is `/aegisops-harness:approve` for that spec (with `--plan`
-for a plan). `--delegated` passes only when the latest work command's text hands the decisions over. A guard rail for
+for a plan), or when the user answered "Approve spec|plan <slug> ..." with an "Approve ..." option (each answer once).
+`--delegated` passes only when the latest work command's text hands the decisions over. A guard rail for
 the default path, not a lock: `aidlc ci` behind branch protection enforces. Off with AEGISOPS_HARNESS_APPROVE_GUARD=off.
 """
 import importlib.util
@@ -74,6 +75,49 @@ def typed_commands(transcript):
     return found
 
 
+ANSWER = re.compile(r'"(Approve (spec|plan) [^"]*)"\s*=\s*"Approve\b')
+
+
+def answered_approval(transcript, slug, plan, session):
+    """True once for each answer in which the user chose "Approve ..." to the question "Approve spec|plan <slug> ...":
+    the user's own click is the approval, and it is spent when it is used (state per session)."""
+    kind = 'plan' if plan else 'spec'
+    try:
+        lines = pathlib.Path(transcript).read_text(errors='replace').splitlines()
+    except (OSError, TypeError, ValueError):
+        return False
+    latest = -1
+    for number, line in enumerate(lines):
+        try:
+            entry = json.loads(line)
+        except ValueError:
+            continue
+        content = (entry.get('message') or {}).get('content') if isinstance(entry, dict) and entry.get('type') == 'user' else None
+        for part in content if isinstance(content, list) else []:
+            if not isinstance(part, dict) or part.get('type') != 'tool_result':
+                continue
+            body = part.get('content')
+            text = body if isinstance(body, str) else '\n'.join(str(p.get('text', '')) for p in body or [] if isinstance(p, dict))
+            for match in ANSWER.finditer(text):
+                if match.group(2) == kind and re.search(rf'\b{re.escape(slug)}\b', match.group(1)):
+                    latest = number
+    if latest < 0:
+        return False
+    state = pathlib.Path.home() / '.claude' / 'state' / 'aegisops-harness' / 'approve' / (re.sub(r'\W', '_', session or 'none') + '.json')
+    try:
+        spent = json.loads(state.read_text())
+    except (OSError, ValueError):
+        spent = {}
+    if latest <= spent.get(f'{slug}:{kind}', -1):
+        return False
+    try:
+        state.parent.mkdir(parents=True, exist_ok=True)
+        state.write_text(json.dumps({**spent, f'{slug}:{kind}': latest}))
+    except OSError:
+        pass
+    return True
+
+
 def approve_calls(command):
     """[argument list] of every `aidlc.py approve ...` in a shell command, read as the other gates read it."""
     try:
@@ -96,7 +140,7 @@ def approve_calls(command):
     return calls
 
 
-def approve_refusal(arguments, transcript):
+def approve_refusal(arguments, transcript, session=''):
     """Why this `aidlc approve` may not run in the session, or None when it may."""
     skip, slug = False, ''
     for word in arguments:
@@ -107,7 +151,8 @@ def approve_refusal(arguments, transcript):
         elif not word.startswith('-'):
             slug = pathlib.PurePosixPath(word.rstrip('/')).name
             break
-    ask = f'ask the user to type /aegisops-harness:approve {slug or "<slug>"}' + (' --plan' if '--plan' in arguments else '')
+    ask = (f'ask the user "Approve {"plan" if "--plan" in arguments else "spec"} {slug or "<slug>"} as written?" '
+           f'(AskUserQuestion, option "Approve ...") or to type /aegisops-harness:approve {slug or "<slug>"}' + (' --plan' if '--plan' in arguments else ''))
     commands = typed_commands(transcript or '')
     if '--delegated' in arguments:
         work = [args for name, args in commands if name in WORK]
@@ -121,6 +166,8 @@ def approve_refusal(arguments, transcript):
     latest = commands[-1] if commands else None
     if latest and latest[0] == 'approve' and slug and slug in re.split(r'[\s/]+', latest[1].strip()) \
             and ('--plan' in arguments) == ('--plan' in latest[1].split()):
+        return None
+    if slug and answered_approval(transcript, slug, '--plan' in arguments, session):
         return None
     return (f'approve-guard: an approval is the user\'s act. Present the {"plan" if "--plan" in arguments else "spec"}, '
             f'then {ask} (typed by them it lets this through; they can also run `aidlc approve` in their own terminal). '
@@ -270,7 +317,7 @@ def main():
         return 0
     if payload.get('tool_name') == 'Bash' and os.environ.get('AEGISOPS_HARNESS_APPROVE_GUARD', '').lower() != 'off':
         for arguments in approve_calls(str((payload.get('tool_input') or {}).get('command', ''))):
-            refusal = approve_refusal(arguments, payload.get('transcript_path'))
+            refusal = approve_refusal(arguments, payload.get('transcript_path'), payload.get('session_id') or '')
             if refusal:
                 return deny([refusal])
     if os.environ.get('AEGISOPS_HARNESS_SHIP_GATE', '').lower() == 'off':

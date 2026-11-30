@@ -256,6 +256,28 @@ class ApproveGuardTest(ShipGateTest):
         self.assertEqual(self.approve(AIDLC + ' approve payouts', entries).returncode, 2)  # another spec than typed
         self.assertEqual(self.approve(AIDLC + ' approve refunds', entries + [typed('build', 'refunds')]).returncode, 2)
 
+    def test_the_users_answer_to_the_approval_question_authorises_it_once(self):
+        def answered(question, answer):
+            text = (f'Your questions have been answered: "{question}"="{answer}". '
+                    'You can now continue with these answers in mind.')
+            return {'type': 'user', 'message': {'role': 'user', 'content': [
+                {'type': 'tool_result', 'tool_use_id': 'q1', 'content': text}]}}
+        start = typed('aidlc', 'Add refunds to the wallet.')
+        spec = answered('Approve spec refunds as written?', 'Approve spec as written (Recommended)')
+        self.assertEqual(self.approve(AIDLC + ' approve refunds', [start, spec]).returncode, 0)
+        # the same answer is spent: a later approval of the same spec needs a new one
+        self.assertEqual(self.approve(AIDLC + ' approve refunds', [start, spec]).returncode, 2)
+        again = answered('Approve spec refunds as written?', 'Approve spec as written')
+        self.assertEqual(self.approve(AIDLC + ' approve refunds', [start, spec, again]).returncode, 0)
+        # another spec, a plan from a spec answer, and a "change" answer are not approvals
+        fresh = answered('Approve spec payouts as written?', 'Approve spec as written (Recommended)')
+        self.assertEqual(self.approve(AIDLC + ' approve refunds', [start, fresh]).returncode, 2)
+        self.assertEqual(self.approve(AIDLC + ' approve payouts --plan', [start, fresh]).returncode, 2)
+        change = answered('Approve spec orders as written?', 'Change something first')
+        self.assertEqual(self.approve(AIDLC + ' approve orders', [start, change]).returncode, 2)
+        plan = answered('Approve plan orders as written?', 'Approve plan as written (Recommended)')
+        self.assertEqual(self.approve(AIDLC + ' approve orders --plan', [start, plan]).returncode, 0)
+
     def test_a_plan_approval_is_its_own_typed_command(self):
         self.assertEqual(self.approve(AIDLC + ' approve refunds --plan', [typed('approve', 'refunds')]).returncode, 2)
         self.assertEqual(self.approve(AIDLC + ' approve refunds --plan', [typed('approve', 'refunds --plan')]).returncode, 0)
