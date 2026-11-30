@@ -75,31 +75,42 @@ def typed_commands(transcript):
     return found
 
 
-ANSWER = re.compile(r'"(Approve (spec|plan) [^"]*)"\s*=\s*"Approve\b')
+ANSWER = re.compile(r'"Approve (spec|plan) (\S+)[^"]*"\s*=\s*"Approve\b')
+
+
+def _text(body):
+    return body if isinstance(body, str) else '\n'.join(str(p.get('text', '')) for p in body or [] if isinstance(p, dict))
 
 
 def answered_approval(transcript, slug, plan, session):
-    """True once for each answer in which the user chose "Approve ..." to the question "Approve spec|plan <slug> ...":
-    the user's own click is the approval, and it is spent when it is used (state per session)."""
+    """True once for each answer in which the user chose "Approve ..." to the question "Approve spec|plan <slug> ...".
+    Only the result of an AskUserQuestion call counts (the text of any other tool result, a file or a web page is not the
+    user), the slug must match exactly, and an answer is spent when used (state per session; unwritable state refuses)."""
     kind = 'plan' if plan else 'spec'
     try:
         lines = pathlib.Path(transcript).read_text(errors='replace').splitlines()
     except (OSError, TypeError, ValueError):
         return False
-    latest = -1
-    for number, line in enumerate(lines):
+    entries = []
+    for line in lines:
         try:
-            entry = json.loads(line)
+            entries.append(json.loads(line))
         except ValueError:
-            continue
+            entries.append(None)
+    asked = set()  # ids of the AskUserQuestion calls the model made
+    for entry in entries:
+        content = (entry.get('message') or {}).get('content') if isinstance(entry, dict) and entry.get('type') == 'assistant' else None
+        for part in content if isinstance(content, list) else []:
+            if isinstance(part, dict) and part.get('type') == 'tool_use' and part.get('name') == 'AskUserQuestion':
+                asked.add(part.get('id'))
+    latest = -1
+    for number, entry in enumerate(entries):
         content = (entry.get('message') or {}).get('content') if isinstance(entry, dict) and entry.get('type') == 'user' else None
         for part in content if isinstance(content, list) else []:
-            if not isinstance(part, dict) or part.get('type') != 'tool_result':
+            if not isinstance(part, dict) or part.get('type') != 'tool_result' or part.get('tool_use_id') not in asked:
                 continue
-            body = part.get('content')
-            text = body if isinstance(body, str) else '\n'.join(str(p.get('text', '')) for p in body or [] if isinstance(p, dict))
-            for match in ANSWER.finditer(text):
-                if match.group(2) == kind and re.search(rf'\b{re.escape(slug)}\b', match.group(1)):
+            for match in ANSWER.finditer(_text(part.get('content'))):
+                if match.group(1) == kind and pathlib.PurePosixPath(match.group(2).rstrip('/')).name == slug:
                     latest = number
     if latest < 0:
         return False
@@ -112,9 +123,11 @@ def answered_approval(transcript, slug, plan, session):
         return False
     try:
         state.parent.mkdir(parents=True, exist_ok=True)
-        state.write_text(json.dumps({**spent, f'{slug}:{kind}': latest}))
+        temp = state.with_suffix('.tmp')
+        temp.write_text(json.dumps({**spent, f'{slug}:{kind}': latest}))
+        os.replace(temp, state)
     except OSError:
-        pass
+        return False  # an approval that cannot be marked spent is not granted
     return True
 
 
