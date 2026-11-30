@@ -34,9 +34,7 @@ A gate that fails is not a stop: fix what it names and rerun. Open questions are
 
 ## Confidence (what 99% means)
 
-Before the approval question, answer each item yes from the files and the user's answers; a no is a question for the next round. For every later stage ask yourself "what would this stage have to ask me?" and ask it now.
-- **Spec:** every criterion is testable alone and names its test or check; every interface has a source contract and every value a call needs (host or config property, auth, timeout) is known; every config key, flag, message or notification the build or ship needs is known or decided; every failure path, concurrency case and rollback is a criterion or a decided Non-Goal; every risk, money or regulatory rule has an owner's answer; the security controls are decided.
-- **Plan:** every task has a done check naming a test and is small enough for one session; every trade-off without a clear winner is decided; the files to change exist or are new on purpose; the pinned verify command can run here (database, Docker, credentials); the version and changelog convention, CI, migration order and flags for `ship` are known.
+The checklist is in the stage skill (`skills/spec/SKILL.md` step 6, `skills/plan/SKILL.md` step 4): the same rounds apply whether the stage runs here or alone. For every later stage ask yourself "what would this stage have to ask me?" and ask it at the stop.
 
 ## States and PROGRESS.md
 

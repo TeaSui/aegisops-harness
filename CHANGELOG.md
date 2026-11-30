@@ -5,7 +5,7 @@
 The two docs commands are back.
 
 ### Changed
-- **The two stops ask until the agent is 99% sure.** At the spec and the plan the session asks in rounds (one `AskUserQuestion` call of up to 4 questions each, recommended option first) and revises after every answer, until a checklist (spec: testable criteria, contracts and every value a call needs, config, failure paths, risks, security; plan: done checks, trade-offs decided, files, the verify command can run, what ship needs) is all yes and a round finds nothing new. Only then it asks to approve. After the plan approval nothing is asked until the hard stops.
+- **The two stops ask until the agent is 99% sure.** At the spec and the plan the session asks in rounds (one `AskUserQuestion` call of up to 4 questions each, recommended option first) and revises after every answer, until a checklist (spec: testable criteria, contracts and every value a call needs, config, failure paths, risks, security; plan: done checks, trade-offs decided, files, the verify command can run, what ship needs) is all yes and a round finds nothing new. Only then it asks to approve. The same rounds and checklist apply when `/aegisops-harness:spec` or `/aegisops-harness:plan` runs alone: each skill carries its own. After the plan approval nothing is asked until the hard stops.
 
 ### Added
 - **`/aegisops-harness:generate-service-docs [service]`** builds the living reference docs of a service that has none, from its code; **`/aegisops-harness:upgrade-service-docs <service> <feature>`** runs after the merge and folds the shipped spec into those docs. Both come back from 7.1.0 together with `references/documentation-layout.md` (the doc trees, who writes each file, the spec folder and its lifecycle).

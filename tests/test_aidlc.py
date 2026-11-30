@@ -322,8 +322,10 @@ class DocContractTest(Base):
         for needle in ('Two stops: the spec and the plan', '(Recommended)', 'Approve spec <slug> as written?',
                        'Approve plan <slug> as written?', 'no other question', '99% sure', '## Confidence'):
             self.assertIn(needle, aidlc)
-        for stage in ('spec', 'plan'):
-            self.assertIn('AskUserQuestion', (root / 'skills' / stage / 'SKILL.md').read_text())
+        for stage in ('spec', 'plan'):  # run alone, each stage asks in rounds until 99% sure, with its own checklist
+            text = (root / 'skills' / stage / 'SKILL.md').read_text()
+            for needle in ('AskUserQuestion', '99% sure', 'Confidence', 'whether this stage runs alone'):
+                self.assertIn(needle, text, stage)
         self.assertNotIn('ask the user to type', (root / 'skills' / 'spec' / 'SKILL.md').read_text())
 
     def test_the_docs_commands_are_restored_and_speak_the_lean_lifecycle(self):
