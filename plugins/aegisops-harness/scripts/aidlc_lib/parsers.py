@@ -27,7 +27,8 @@ def parse_spec(text, label, key):
         if match:
             box = line[0] in '-*+'
             number = None if box else int(re.match(r'\d+', line).group(0))
-            current = {'text': match.group(1), 'line': i + 1, 'box': box, 'number': number}
+            current = {'text': match.group(1), 'line': i + 1, 'box': box, 'number': number,
+                       'ticked': (line[line.index('[') + 1] != ' ') if box else None}
             items.append(current)
         elif current and line.strip() and line[0] in ' \t':
             current['text'] += ' ' + line.strip()
@@ -49,7 +50,7 @@ def parse_spec(text, label, key):
             continue
         rid = f'{key}-{item["number"]}'
         criterion = {'id': rid, 'prefix': key, 'line': item['line'], 'title': item['text'], 'criteria': [item['text']],
-                     'verify': 'test', 'verify_detail': '', 'verify_line': None}
+                     'verify': 'test', 'verify_detail': '', 'verify_line': None, 'ticked': item['ticked']}
         tag = STORY_VERIFY.search(item['text'])
         if tag:
             criterion['title'] = criterion['criteria'][0] = item['text'][:tag.start()].rstrip()

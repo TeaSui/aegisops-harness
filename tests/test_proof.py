@@ -275,6 +275,97 @@ class JunitPerStoryTest(ConfigCase):
         self.assertIn('the runner cannot write JUnit', out)
 
 
+TICK_SPEC = (SPEC.replace('- Assumption: one currency', '- [ ] a checklist item in Context stays open\n- Assumption: one currency')
+             .replace('- Partial refunds.', '- [ ] Partial refunds.')
+             .replace('## Non-Goals', '- [ ] RFD-3: Existing settings keep their value.\n'
+                      '- [ ] RFD-4: Nothing to prove here yet (Verify: none \u2014 later)\n\n## Non-Goals'))
+TICK_TEXT = '# RFD-1\n# RFD-3\n'
+
+
+class TickCriteriaTest(ConfigCase):
+    """The engine ticks the proven `Verify: test` criteria at `advance verified`, and nothing else in spec.md."""
+
+    def run_ready(self, report):
+        self.config_on_main(REPORT + report, junit='ignored/*.xml')
+        self.ready(test_text=TICK_TEXT, spec=TICK_SPEC, tasks=THREE_TASKS)
+        self.spec_file('spec.md', TICK_SPEC)  # keep the exact bytes under test
+
+    def spec_bytes(self):
+        return (self.spec / 'spec.md').read_bytes()
+
+    def ok_report(self):
+        return junit(('RFD-1 refunds', 'pass'), ('RFD-3 settings', 'pass'))
+
+    def test_tick_1_only_the_proven_test_criteria_change_byte_for_byte(self):
+        self.run_ready(self.ok_report())
+        before = self.spec_bytes()
+        code, out, err = self.cli('advance', 'refunds', 'verified')
+        self.assertEqual(code, 0, out + err)
+        want = (before.replace(b'- [ ] RFD-1:', b'- [x] RFD-1:').replace(b'- [ ] RFD-3:', b'- [x] RFD-3:'))
+        self.assertEqual(self.spec_bytes(), want)
+        self.assertIn(b'- [ ] RFD-2:', want)
+        self.assertIn(b'- [ ] RFD-4:', want)
+        self.assertIn(b'- [ ] a checklist item in Context', want)
+        self.assertIn(b'- [ ] Partial refunds.', want)
+
+    def test_tick_2_a_failed_advance_changes_nothing(self):
+        self.run_ready(junit(('RFD-1 refunds', 'pass'), ('RFD-3 settings', 'fail')))
+        before = self.spec_bytes()
+        code, out, _ = self.cli('advance', 'refunds', 'verified')
+        self.assertEqual(code, 1, out)
+        self.assertEqual(self.spec_bytes(), before)
+
+    def test_tick_3_plain_verify_never_writes(self):
+        self.run_ready(self.ok_report())
+        before = self.spec_bytes()
+        code, out, err = self.cli('verify', 'refunds')
+        self.assertEqual(code, 0, out + err)
+        self.assertEqual(self.spec_bytes(), before)
+
+    def test_tick_4_a_waived_junit_ticks_every_test_criterion_the_gate_traced(self):
+        self.config_on_main('true')
+        self.ready(test_text=TICK_TEXT, spec=TICK_SPEC, tasks=THREE_TASKS)
+        self.spec_file('spec.md', TICK_SPEC)
+        before = self.spec_bytes()
+        code, out, err = self.cli('advance', 'refunds', 'verified')
+        self.assertEqual(code, 0, out + err)
+        self.assertEqual(self.spec_bytes(), before.replace(b'- [ ] RFD-1:', b'- [x] RFD-1:')
+                         .replace(b'- [ ] RFD-3:', b'- [x] RFD-3:'))
+
+    def test_tick_5_back_to_building_unticks_every_criterion(self):
+        self.run_ready(self.ok_report())
+        original = self.spec_bytes()
+        self.assertEqual(self.cli('advance', 'refunds', 'verified')[0], 0)
+        self.assertNotEqual(self.spec_bytes(), original)
+        code, out, err = self.cli('advance', 'refunds', 'building', '--back', '--reason', 'rework')
+        self.assertEqual(code, 0, out + err)
+        self.assertEqual(self.spec_bytes(), original)
+
+    def test_tick_6_reviewed_gate_fails_an_unticked_test_criterion_and_warns_for_check_and_manual(self):
+        self.run_ready(self.ok_report())
+        self.assertEqual(self.cli('advance', 'refunds', 'verified')[0], 0)
+        self.spec_file('review.md', REVIEW)
+        findings = aidlc.check(self.spec, 'reviewed')
+        self.assertEqual([m for level, m in findings if level == 'FAIL'], [])
+        warns = [m for level, m in findings if level == 'WARN']
+        self.assertTrue(any('RFD-2' in m for m in warns), warns)
+        self.assertFalse(any('RFD-4' in m for m in warns), warns)
+        self.spec_file('spec.md', self.spec_bytes().decode().replace('- [x] RFD-1:', '- [ ] RFD-1:'))
+        fails = [m for level, m in aidlc.check(self.spec, 'reviewed') if level == 'FAIL']
+        self.assertTrue(any('RFD-1' in m and 'aidlc advance' in m and 'verified' in m for m in fails), fails)
+
+    def test_tick_7_a_numbered_list_has_no_boxes_and_is_left_alone(self):
+        numbered = SPEC.replace('- [ ] RFD-1: ', '1. ').replace('- [ ] RFD-2: ', '2. ')
+        self.config_on_main('true')
+        self.ready(test_text=TICK_TEXT, spec=numbered)
+        self.spec_file('spec.md', numbered)
+        code, out, err = self.cli('advance', 'refunds', 'verified')
+        self.assertEqual(code, 0, out + err)
+        self.assertEqual(self.spec_bytes(), numbered.encode())
+        self.spec_file('review.md', REVIEW)
+        self.assertEqual([m for level, m in aidlc.check(self.spec, 'reviewed') if level == 'FAIL'], [])
+
+
 class ThreeRunsTest(ConfigCase):
     """One suite run, the pinned command, at verify; the revert check is gone (8.3.0)."""
 

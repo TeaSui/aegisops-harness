@@ -282,14 +282,40 @@ def _advance(spec, target, args):
         proof, payload_run = run_verification(spec, config, args.timeout)
         findings = [f for f in findings if f[0] != 'OK'] + proof
         payload['command_exit'] = payload_run['command_exit']
+        proven = payload_run['junit']['req_pass'] if isinstance(payload_run['junit'], dict) else None
     if failed(findings):
         return finding_result(findings, payload)
     updates = {'status': target, 'updated': today()}
     if target == 'building':
         updates['branch'] = spec.repo.branch()
     set_frontmatter(spec.dir / 'README.md', updates)
+    if target == 'verified':
+        _set_boxes(spec, True, proven)
     payload.update(advanced=True)
     return finding_result(findings + [('OK', f'{payload["spec"]}: {current} → {target}')], payload)
+
+
+def _set_boxes(spec, tick, proven=None):
+    """Tick (`- [ ]` to `- [x]`) the `Verify: test` criteria with a passing test (`proven`; None when JUnit is waived:
+    every one the gate traced), or untick every criterion. Only the box character of those lines changes; the file is
+    read and written as bytes, so line endings and all other text stay identical."""
+    path = spec.dir / 'spec.md'
+    lines = path.read_bytes().split(b'\n')
+    lines_by_no = {r['line']: r for r in spec.requirements[0] or []}
+    changed = False
+    for no, req in lines_by_no.items():
+        if req.get('ticked') is None or no > len(lines):
+            continue
+        if tick and (req['ticked'] or req['verify'] != 'test' or (proven is not None and req['id'] not in proven)):
+            continue
+        if not tick and not req['ticked']:
+            continue
+        new = re.sub(rb'^([-*+]\s+\[)[ ](\])' if tick else rb'^([-*+]\s+\[)[xX](\])',
+                     rb'\g<1>' + (b'x' if tick else b' ') + rb'\g<2>', lines[no - 1], count=1)
+        changed = changed or new != lines[no - 1]
+        lines[no - 1] = new
+    if changed:
+        path.write_bytes(b'\n'.join(lines))
 
 
 def _move_back(spec, current, target, reason, payload):
@@ -303,6 +329,8 @@ def _move_back(spec, current, target, reason, payload):
     if target == 'proposed':
         updates['approved_by'] = ''  # a spec sent back to proposed needs a fresh approval
     set_frontmatter(spec.dir / 'README.md', updates)
+    if STAGES.index(target) <= STAGES.index('building'):
+        _set_boxes(spec, False)
     payload.update(advanced=True, reason=reason)
     return 0, payload, [f'OK {payload["spec"]}: {current} → {target} (back: {reason})']
 

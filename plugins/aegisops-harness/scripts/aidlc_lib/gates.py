@@ -124,10 +124,29 @@ def _tested(spec):
 
 def gate_reviewed(spec):
     before = earlier(gate_verified(spec))
+    before = before + _ticked_findings(spec)
     review, findings = spec.review
     if review is None:
         return unique(before + (findings or spec.missing('review.md')))
     return unique(before + findings + review_findings(review, spec.label('review.md')))
+
+
+def _ticked_findings(spec):
+    """The engine ticks `Verify: test` criteria at `advance verified`; check|manual ones are ticked by the main session
+    after the review. A numbered-list criterion has no box and is never reported."""
+    findings, open_ = [], []
+    for req in spec.requirements[0] or []:
+        if req.get('ticked') is not False:
+            continue
+        if req['verify'] == 'test':
+            findings.append(fail(f'{spec.label("spec.md")}:{req["line"]}: {req["id"]} (Verify: test) is not ticked: '
+                                 f're-run `aidlc advance {spec.dir.name} verified` (the engine ticks it; do not edit the box)'))
+        elif req['verify'] in ('check', 'manual'):
+            open_.append(f'{req["id"]} ({req["verify"]})')
+    if open_:
+        findings.append(warn(f'{spec.label("spec.md")}: criteria not ticked yet: {", ".join(open_)}; tick each one you '
+                             'confirmed before `aidlc advance ... reviewed`'))
+    return findings
 
 
 def _stage_at_least(spec, stage):
