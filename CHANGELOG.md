@@ -1,5 +1,21 @@
 # Changelog
 
+## 7.1.0 — 2026-11-30
+
+Interfaces get a source and a deterministic test collection; the spec stage no longer assumes a contract.
+
+### Changed
+- **`contract: external` covers consumed interfaces too** (a REST fallback, a client of another service, an event the feature consumes), not only ones the feature exposes. `contract: none` needs a reason in the README.
+- **A contract needs a source.** `/aegisops-harness:spec` starts with "Contract first": every interface the request provides or consumes is looked up in the repository, the linked pages and Rovo, and copied into `contracts/`. README `contract_origin:` (Rovo page ids, a repository path, or "provided by the user") is required and the contract gate fails when it is missing or reads as an assumption.
+- **A missing contract stops the run.** The user is asked once for it and the spec stays at `proposed` until it arrives; delegated input ("do not ask", "end to end") does not waive this, and an assumption never replaces it. `hooks/question-gate.py` lets a question about a contract through in every mode.
+- **Postman collection is generated, not written.** `scripts/gen-postman.py` turns the OpenAPI into a Postman v2.1 collection (one request per operation and documented response, status and required-property tests); the same OpenAPI always gives the same file. The contract gate fails a missing collection, an uncovered operation, a request without a test, and a collection older than its OpenAPI.
+- **Event contracts.** A spec that mentions a topic, MSK, Kafka, outbox or redelivery needs an AsyncAPI document or `*.schema.json` with an example payload per message.
+
+### Fixed
+- A spec folder that git ignores (a global `docs/*`) is found and every gate fails it with the `git add -f` fix.
+- `aidlc verify` clears git-ignored JUnit reports before each run (Gradle UP-TO-DATE left none); `/aegisops-harness:aidlc` runs every numbered section of a stage file.
+- A QA return's numbered controls are not review findings (QA labels them `SEC-n`, findings `QA-Fn`) and a QA return never owns `S<n>`/`Q<n>` IDs, which collided with the standards reviewer's.
+
 ## 7.0.0 — 2026-11-27
 
 A smaller install. The plugin is now its own folder, `plugins/aegisops-harness/`, and the marketplace points there: tests, evals, specs and CI stay in the repository and are no longer copied to every user (the package is 90 files, 544 KB, where the whole repository is 1.4 MB). Nothing a session loads changed, except what is listed under Removed.
