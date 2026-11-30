@@ -26,8 +26,6 @@ def gate_accepted(spec):
     findings += spec.requirements[1]
     findings += _security(spec) + _contracts_hint(spec)
     approval = _signed(spec, 'approved_by', f'aidlc approve {spec.slug}')
-    if spec.repo.fast:
-        return findings + [warn('contract gate not run (fast status)')] + approval
     try:
         for level, message in _contract.run(spec.dir, repo_arg=spec.repo.root):
             if level != 'OK':
@@ -66,19 +64,23 @@ def gate_planned(spec):
     findings = earlier(gate_accepted(spec)) + problems + _plan_doc(spec)
     findings += _signed(spec, 'plan_approved_by', f'aidlc approve {spec.slug} --plan')
     if tasks is None:
-        return unique(findings + (spec.missing(spec.tasks_name) if not problems else []))
+        return unique(findings + (spec.missing('tasks.md') if not problems else []))
     ids = [r['id'] for r in reqs if r['verify'] != 'none'] if reqs is not None else None
-    return unique(findings + plan_findings(tasks, ids, spec.label(spec.tasks_name)))
+    findings += plan_findings(tasks, ids, spec.label('tasks.md'))
+    config = spec.config
+    full = config['cmd'] if config and not failed(config['findings']) else None
+    for task in tasks if full else []:
+        if task['test'] and same_command(task['test'], full):
+            findings.append(warn(f'{spec.label("tasks.md")}: {task["id"]} Test: runs the full suite; use the unit '
+                                 'command (red and green run the unit tests only)'))
+    return unique(findings)
 
 
 def _plan_doc(spec):
-    """plan.md with its four sections. A spec still on 8.0.0's tickets.md (the approach was written at its top) only warns."""
+    """plan.md with its four sections."""
     text, error = read_text(spec.dir / 'plan.md', spec.label('plan.md'))
     if text is None:
-        if error:
-            return [fail(error)]
-        return [warn(f'{spec.label("plan.md")}: missing (a tickets.md spec predates it)')] \
-            if spec.tasks_name == 'tickets.md' else spec.missing('plan.md')
+        return [fail(error)] if error else spec.missing('plan.md')
     return plan_doc_findings(text, spec.label('plan.md'))
 
 
@@ -99,10 +101,10 @@ def gate_verified(spec):
     That the suite is green is not read from here: `advance verified`, `verify` and `ci` run it."""
     findings = earlier(gate_planned(spec))
     for task in spec.tasks[0] or []:
-        where = f'{spec.label(spec.tasks_name)}:{task["line"]}'
+        where = f'{spec.label("tasks.md")}:{task["line"]}'
         if not task['done']:
             findings.append(fail(f'{where}: {task["id"]} is not done (aidlc task-done)'))
-        findings += [fail(f'{spec.label(spec.tasks_name)}:{c["line"]}: {task["id"]} acceptance criterion not ticked: '
+        findings += [fail(f'{spec.label("tasks.md")}:{c["line"]}: {task["id"]} acceptance criterion not ticked: '
                           f'{c["text"][:80]}') for c in task.get('criteria', []) if not c['done']]
     for req in spec.requirements[0] or []:
         if req['verify'] == 'test' and not spec.repo.tests_referencing(req['id']):
@@ -120,25 +122,31 @@ def _tested(spec):
     return [r['id'] for r in spec.requirements[0] or [] if r['verify'] == 'test']
 
 
-def _revert_verdict(code, junit, still_green, tested):
-    """(level, message) of a revert-check run: the suite must fail without the production change, and with JUnit at
-    least one story of this spec must have a test that stopped passing."""
-    if code == 124:
-        return fail('the revert check timed out: a suite that does not finish proves nothing')
-    if code == 0:
-        return fail('the suite still passes without the production change: no test depends on it')
-    if isinstance(junit, dict) and tested and set(tested) <= set(still_green):
-        return fail(f'every criterion test of this spec still passes without the production change '
-                    f'({", ".join(still_green)}): the suite went red for another reason')
-    return 'OK', f'the suite goes red without the production change (exit {code})'
-
-
 def gate_reviewed(spec):
     before = earlier(gate_verified(spec))
+    before = before + _ticked_findings(spec)
     review, findings = spec.review
     if review is None:
         return unique(before + (findings or spec.missing('review.md')))
     return unique(before + findings + review_findings(review, spec.label('review.md')))
+
+
+def _ticked_findings(spec):
+    """The engine ticks `Verify: test` criteria at `advance verified`; check|manual ones are ticked by the main session
+    after the review. A numbered-list criterion has no box and is never reported."""
+    findings, open_ = [], []
+    for req in spec.requirements[0] or []:
+        if req.get('ticked') is not False:
+            continue
+        if req['verify'] == 'test':
+            findings.append(fail(f'{spec.label("spec.md")}:{req["line"]}: {req["id"]} (Verify: test) is not ticked: '
+                                 f're-run `aidlc advance {spec.dir.name} verified` (the engine ticks it; do not edit the box)'))
+        elif req['verify'] in ('check', 'manual'):
+            open_.append(f'{req["id"]} ({req["verify"]})')
+    if open_:
+        findings.append(warn(f'{spec.label("spec.md")}: criteria not ticked yet: {", ".join(open_)}; tick each one you '
+                             'confirmed before `aidlc advance ... reviewed`'))
+    return findings
 
 
 def _stage_at_least(spec, stage):
@@ -156,7 +164,7 @@ def gate_shipped(spec):
         return unique(findings + (spec.missing('ship.md') if not problems else []))
     label = spec.label('ship.md')
     findings += _open_owner_decisions(spec)
-    return unique(findings + ship_findings(ship, label) + _ci_findings(spec, ship, label) + _changelog(spec, ship, label))
+    return unique(findings + ship_findings(ship, label) + _ci_findings(spec, ship, label))
 
 
 def _open_owner_decisions(spec):
@@ -202,8 +210,6 @@ def gh_checks(root, branch):
 def _ci_findings(spec, ship, label):
     """CI is green according to the provider. A sentence in ship.md is taken at its word only when the repository
     config waives CI, which is a person's decision on the default branch."""
-    if spec.repo.fast:
-        return [warn('CI not checked (fast status)')]
     branch = spec.meta.get('branch') or spec.repo.branch()
     checks = gh_checks(spec.repo.root, branch)
     if checks is not None:
@@ -221,21 +227,6 @@ def _ci_findings(spec, ship, label):
     if not says_green(ship['ci']):
         return [waived, fail(f'{label}:{ship["ci_line"]}: CI is not green: {ship["ci"]}')]
     return [waived]
-
-
-def _changelog(spec, ship, label):
-    version = ship['version']
-    if not version or NOT_APPLICABLE.match(version) or re.match(r'^n/?a\b', version, re.I):
-        return []
-    changelog = next((p for p in (spec.service / 'CHANGELOG.md', spec.repo.root / 'CHANGELOG.md') if p.is_file()), None)
-    if changelog is None:
-        return []
-    text, error = read_text(changelog, spec.repo.rel(changelog))
-    if text is None:
-        return [fail(error)]
-    if re.search(rf'(?<![\w.-]){re.escape(version)}(?![\w.-]*\w)', text):
-        return []
-    return [fail(f'{spec.repo.rel(changelog)} does not mention version {version} ({label})')]
 
 
 GATES = {'accepted': gate_accepted, 'planned': gate_planned, 'building': gate_building, 'verified': gate_verified,

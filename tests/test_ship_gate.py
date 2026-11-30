@@ -129,8 +129,6 @@ class ShipGateTest(unittest.TestCase):
         self.assertEqual(self.run_hook('gh pr merge').returncode, 0)
 
     def test_other_commands_and_finished_specs_pass(self):
-        self.spec('superseded')
-        self.assertEqual(self.run_hook('gh pr merge').returncode, 0)
         self.spec('building', slug='other')
         self.assertEqual(self.run_hook('gh pr view 42').returncode, 0)
         self.assertEqual(self.run_hook('git status').returncode, 0)
@@ -181,14 +179,15 @@ class ShipGateLifecycleTest(LifecycleBase):
         self.assertEqual(result.returncode, 2)
         self.assertIn('docs/specs/refunds', result.stderr)
 
-    def test_abandoned_spec_blocks_the_merge_of_its_branch(self):
+    def test_a_spec_left_in_a_removed_side_state_blocks_the_merge_of_its_branch(self):
         self.shipped_ready()
-        self.cli('advance', 'refunds', 'abandoned', '--reason', 'superseded by a vendor feature')
-        self.git('add', '-A')
-        self.git('commit', '-qm', 'abandon')
+        readme = self.repo / 'docs' / 'specs' / 'refunds' / 'README.md'
+        import re
+        readme.write_text(re.sub(r'status: \w+', 'status: abandoned', readme.read_text(), count=1))  # a side state of 8.2.1
+        self.git('commit', '-qam', 'abandon')
         result = self.merge()
         self.assertEqual(result.returncode, 2)
-        self.assertIn('abandoned', result.stderr)
+        self.assertIn('abandoned is not an AIDLC stage', result.stderr)
 
     def test_merging_another_branch_checks_that_branch(self):
         # H3: from main, `gh pr merge feat/refunds` must evaluate the spec on feat/refunds, not main's tree.
@@ -239,6 +238,20 @@ class ApproveGuardTest(ShipGateTest):
         self.assertIn('/aegisops-harness:approve refunds', self.approve(AIDLC + ' approve refunds', entries).stderr)
         self.assertEqual(self.approve('echo "aidlc.py approve refunds"', entries).returncode, 0)
         self.assertEqual(self.approve(AIDLC + ' status', entries).returncode, 0)
+
+    def test_the_model_cannot_invoke_the_approve_skill(self):
+        """Skills are model-invocable, so the Skill tool must refuse `approve`: a person's sign-off is typed, never invoked."""
+        def skill(name):
+            payload = {'session_id': 's1', 'cwd': str(self.repo), 'tool_name': 'Skill', 'tool_input': {'skill': name}}
+            clean = {k: v for k, v in os.environ.items() if not k.startswith('AEGISOPS_HARNESS_')}
+            return subprocess.run([sys.executable, str(HOOK)], input=json.dumps(payload), capture_output=True, text=True,
+                                  timeout=60, env={**clean, **GIT_ENV, 'HOME': str(self.home), 'AIDLC_GH': str(self.gh)})
+        for name in ('aegisops-harness:approve', 'approve', 'aegisops-harness:Approve'):
+            result = skill(name)
+            self.assertEqual(result.returncode, 2, name)
+            self.assertIn('/aegisops-harness:approve', result.stderr)
+        for name in ('aegisops-harness:spec', 'aegisops-harness:build', 'code-review'):
+            self.assertEqual(skill(name).returncode, 0, name)
 
     def test_a_bare_approve_or_an_unknown_option_before_it_is_still_a_refused_approval(self):
         entries = [typed('aidlc', 'Add refunds.')]

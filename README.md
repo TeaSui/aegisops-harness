@@ -4,7 +4,7 @@
 
 [How it works (one page)](HOW-IT-WORKS.md) · [Changelog](CHANGELOG.md) (the version is in `plugins/aegisops-harness/.claude-plugin/plugin.json`) · MIT
 
-No workflow starts until you run one of its commands. No keyword in a prompt starts one and the model cannot load an AegisOps-Harness skill on its own (every skill has `disable-model-invocation: true`, and `check-setup.py` fails if one does not). Inside a command each stage is a fixed file and every stage ends at an `aidlc` gate. The hook gates (secret scan, TDD reminder, contract gate, ship gate with the approve guard) are on in every session.
+A workflow starts when you run one of its commands. The skills are model-invocable (their one-line descriptions are in every session): `aidlc` invokes each stage with the Skill tool, the stage skills say they run only when you asked for that stage or `aidlc` runs it, and the two docs commands stay user-started. Every stage ends at an `aidlc` gate. The hook gates (secret scan, TDD reminder, contract gate, ship gate with the approve guard) are on in every session.
 
 **What enforces what.** Prompts advise. Hooks and local gates are a guard rail for the default path: they read files the session itself can write. Enforcement is `aidlc ci` as a required status check on a protected branch: it re-runs the pinned suite on the pull request head, proves the suite goes red without the change, and trusts no stored log. See [Enforce it in CI](#-enforce-it-in-ci).
 
@@ -46,7 +46,7 @@ Releases are driven by `version` in `plugins/aegisops-harness/.claude-plugin/plu
 
 ### Bitbucket Cloud
 
-`scripts/pr.py` picks Bitbucket when `origin` is on `bitbucket.org` (SSH or HTTPS). Pushing uses your git credentials, as today. The API calls (create, checks, merge, comments) read these from the environment, for example in `~/.claude/settings.json` under `env` or your shell profile:
+`scripts/pr.py` picks Bitbucket when `origin` is on `bitbucket.org` (SSH or HTTPS). Pushing uses your git credentials, as today. The API calls (create, checks, merge) read these from the environment, for example in `~/.claude/settings.json` under `env` or your shell profile:
 
 | Variable | Value |
 |---|---|
@@ -74,7 +74,7 @@ What each command loads, which gate stops it and which files it leaves: [HOW-IT-
 
 ## The lifecycle in one screen
 
-The spec is the book's one-to-three-page shape (Goal, Context, Constraints, Contracts, Acceptance Criteria, Non-Goals); the plan is `plan.md` (approach, trade-offs, files affected, sequencing) plus `tasks.md` (one task per agent session). Two approvals (`approved_by` for the spec, `plan_approved_by` for the plan), each delegable by a request that hands the decisions over; merge and deploy always need your words. `advance ... verified` runs the pinned suite and the revert check itself: nothing stored about a past run is trusted. One reviewer (`aegisops-harness:code-reviewer`) walks a pass/fail/n.a. checklist in a fresh context, at most two rounds; you filter its findings before fixing. The ship stage ends with five Learn questions in `ship.md`; every escaped defect becomes a regression test. State is plain files in `docs/specs/<feature>/` (README, spec.md, plan.md, tasks.md, PROGRESS.md, review.md, ship.md), so a fresh session resumes from them. Stop-and-ask: three failed attempts at one cause, data deletion or a migration, code that contradicts the spec, and migrations, auth, payments, infra, CI files or destructive SQL.
+The spec is the book's one-to-three-page shape (Goal, Context, Constraints, Contracts, Acceptance Criteria, Non-Goals); the plan is `plan.md` (approach, trade-offs, files affected, sequencing) plus `tasks.md` (one task per agent session). Two approvals (`approved_by` for the spec, `plan_approved_by` for the plan), each delegable by a request that hands the decisions over; merge and deploy always need your words. `advance ... verified` runs the pinned full suite itself (nothing stored about a past run is trusted) and then ticks the spec's `Verify: test` criteria it proved. One reviewer (`aegisops-harness:code-reviewer`) walks a pass/fail/n.a. checklist in a fresh context, at most two rounds; you filter its findings before fixing. The ship stage ends with five Learn questions in `ship.md`; every escaped defect becomes a regression test. State is plain files in `docs/specs/<feature>/` (README, spec.md, plan.md, tasks.md, PROGRESS.md, review.md, ship.md), so a fresh session resumes from them. Stop-and-ask: three failed attempts at one cause, data deletion or a migration, code that contradicts the spec, and migrations, auth, payments, infra, CI files or destructive SQL.
 
 ## 🔒 Enforce it in CI
 
@@ -100,7 +100,7 @@ Once per repository, by a person:
 
 ### What `aidlc ci` does, and what it trusts
 
-`aidlc ci` reads the base branch's `.aidlc.json`, runs the revert check and the suite on the head, and evaluates every spec bound to the branch (at least `--require`, default `reviewed`). The job summary lists what it cannot check (who is said to have approved and reviewed, every waiver). Make it a required status check, pinned to a tag.
+`aidlc ci` reads the base branch's `.aidlc.json`, runs the suite on the head, and evaluates every spec bound to the branch (at least `--require`, default `reviewed`). The job summary lists what it cannot check (who is said to have approved and reviewed, every waiver). Make it a required status check, pinned to a tag.
 
 Trust model: prompts advise, and hooks guard the default path (a session that forgets, not one that forges). Only `aidlc ci` as a required check on a protected branch, with CODEOWNERS on `.aidlc.json`, `docs/specs/` and the scripts, enforces; the approve guard stops the model recording a human approval, but not a hand edit of the README.
 
@@ -108,13 +108,12 @@ Trust model: prompts advise, and hooks guard the default path (a session that fo
 
 | Agent | Used in | Model |
 |---|---|---|
-| `aegisops-harness:security-engineer-subagent` | spec: the `### Security` section of a trust-boundary spec | sonnet |
 | `aegisops-harness:code-reviewer` | review: the one reviewer, with a checklist | sonnet |
 
 ## ✅ Validating changes
 
 ```bash
-python3 tools/check-setup.py                                            # manifests, frontmatter, references, no model-invocable skill, map freshness, version drift
+python3 tools/check-setup.py                                            # manifests, frontmatter, references, map freshness, version drift
 python3 -m unittest discover -s tests          # gitleaks on PATH runs the secret-gate tests too
 python3 plugins/aegisops-harness/scripts/aidlc.py ci --base origin/main # this repository's own lifecycle gate (.aidlc.json)
 python3 tools/map.py                                                    # regenerate HOW-IT-WORKS.md after changing skills, agents or hooks

@@ -191,12 +191,6 @@ class PluginIntegrityTest(unittest.TestCase):
         self.assertIn('aegisops-harness:missing-command', errors)
         self.assertIn('no-such-skill', errors)
 
-    def test_model_invocable_skill_fails(self):
-        # AegisOps-Harness runs only from slash commands: a skill the model could load on its own is an error.
-        skill = self.root / 'skills' / 'plan' / 'SKILL.md'
-        skill.write_text(skill.read_text().replace('disable-model-invocation: true\n', '', 1))
-        self.assertIn('skills/plan/SKILL.md: needs disable-model-invocation: true', ' '.join(self.check()['errors']))
-
     def test_bare_agent_name_fails(self):
         # Claude Code registers plugin agents as aegisops-harness:<name>; a bare subagent_type is "not found".
         rule = self.root / 'references' / 'security-review' / 'checklist.md'

@@ -1,7 +1,7 @@
-"""The proof: the pinned command, JUnit per story, the revert check and `aidlc ci`.
+"""The proof: the pinned command, JUnit per story and `aidlc ci`.
 
 The session that is gated does not choose the command that gates it, a green result is the one just computed (nothing
-stored is trusted), and a test that proves nothing about the change fails. Same isolation as test_aidlc.py.
+stored is trusted), and the suite runs once, at verify. Same isolation as test_aidlc.py.
 Run: python3 -m unittest tests.test_proof -v
 """
 import json
@@ -18,13 +18,6 @@ from test_aidlc import Base, aidlc, REVIEW, SHIP, PLAN, SPEC, TASKS  # noqa: E40
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 
 
-def _case_insensitive():
-    with tempfile.TemporaryDirectory() as folder:
-        (pathlib.Path(folder) / 'A').write_text('x')
-        return (pathlib.Path(folder) / 'a').exists()
-
-
-CASE_INSENSITIVE = _case_insensitive()
 RED = sys.executable + ' -c "import sys; sys.exit(1)"'
 QUIET = 'PYTHONDONTWRITEBYTECODE=1 '
 UNITTEST = QUIET + sys.executable + ' -m unittest discover -s tests -q'
@@ -43,13 +36,6 @@ from refunds.model import refund  # noqa: E402
 class RefundTest(unittest.TestCase):
     def test_rfd_1_refund_returns_the_amount(self):
         self.assertEqual(refund(5), 5)
-'''
-VACUOUS_TEST = '''import unittest
-
-
-class RefundTest(unittest.TestCase):
-    def test_rfd_1_refund_returns_the_amount(self):
-        self.assertTrue(True)  # carries the story ID, exercises nothing
 '''
 EXISTING_TEST = '''import sys
 import unittest
@@ -97,7 +83,7 @@ class ConfigCase(Base):
         if commit:
             self.commit('code')
         for task in ('T1', 'T2'):
-            self.assertEqual(self.cli('task-done', 'refunds', task, '--cmd', 'true')[0], 0)
+            self.assertEqual(self.cli('task-done', 'refunds', task)[0], 0)
 
     def warns(self, findings):
         return [m for level, m in findings if level == 'WARN']
@@ -121,16 +107,11 @@ class PinnedVerifyTest(ConfigCase):
         self.ready()
         code, out, err = self.cli('verify', 'refunds', '--cmd', 'true')
         self.assertEqual(code, 2, out + err)
-        self.assertIn('pinned', err)
+        self.assertIn('unrecognized arguments', err)
         self.assertEqual(self.cli('verify', 'refunds')[0], 1)        # the pinned command runs, and it is red
         code, out, _ = self.cli('advance', 'refunds', 'verified')
         self.assertEqual(code, 1, out)
         self.assertIn('exited 1', out)
-
-    def test_the_pinned_command_may_be_named(self):
-        self.config_on_main('true')
-        self.ready()
-        self.assertEqual(self.cli('verify', 'refunds', '--cmd', 'true')[0], 0)
 
     def test_a_branch_cannot_rewrite_the_config(self):
         self.config_on_main(RED)
@@ -169,25 +150,25 @@ class PinnedVerifyTest(ConfigCase):
         self.assertEqual(self.cli('verify', 'refunds')[0], 1)
 
     def test_a_service_config_only_on_the_branch_does_not_replace_the_pin_on_main(self):
-        self.config_on_main(RED, revert_check=False)
+        self.config_on_main(RED)
         self.git('checkout', '-q', '-b', 'feat/pay')
         spec = self.repo / 'services' / 'pay' / 'docs' / 'specs' / 'payouts'
         self.assertEqual(self.cli('init', str(spec), '--key', 'PAY')[0], 0)
         self.write('services/pay/.aidlc.json', json.dumps({'schema': 1, 'verify': {
-            'cmd': 'true', 'junit': 'none — fixture', 'revert_check': False}}))
+            'cmd': 'true', 'junit': 'none — fixture'}}))
         code, out, err = self.cli('verify', str(spec))
         self.assertEqual(code, 1, out + err)                      # main's command (red) ran, not the branch's `true`
         self.assertIn('pinned command exited 1', out)
         self.assertIn('services/pay/.aidlc.json', out)            # and the ignored file is named
 
     def test_a_tag_named_like_the_remote_branch_does_not_move_the_trusted_ref(self):
-        self.config_on_main(RED, revert_check=False)
+        self.config_on_main(RED)
         origin = self.base / 'origin.git'
         subprocess.run(['git', 'init', '-q', '--bare', '-b', 'main', str(origin)], check=True)
         self.git('remote', 'add', 'origin', str(origin))
         self.git('push', '-q', '-u', 'origin', 'main')
         self.ready()
-        self.pin('true', revert_check=False)
+        self.pin('true')
         self.commit('the branch pins true')
         self.git('tag', 'origin/main', 'HEAD')  # git resolves a short `origin/main` to this tag before the remote branch
         self.assertEqual(self.cli('verify', 'refunds')[0], 1)
@@ -230,7 +211,7 @@ class PinnedVerifyTest(ConfigCase):
         spec = service / 'docs' / 'specs' / 'payouts'
         self.assertEqual(self.cli('init', str(spec), '--key', 'PAY')[0], 0)
         self.write('services/pay/.aidlc.json', json.dumps({'schema': 1, 'verify': {
-            'cmd': 'pwd > ignored/where.log', 'junit': 'none — fixture', 'revert_check': False}}))
+            'cmd': 'pwd > ignored/where.log', 'junit': 'none — fixture'}}))
         (service / 'ignored').mkdir()
         self.write('.aidlc.json', json.dumps({'schema': 1, 'verify': {'cmd': RED, 'junit': 'none — fixture'}}))
         code, out, err = self.cli('verify', str(spec))
@@ -243,10 +224,6 @@ class PinnedVerifyTest(ConfigCase):
         data = json.loads((self.repo / '.aidlc.json').read_text())
         self.assertEqual((data['schema'], data['verify']['cmd'], data['verify']['junit']), (1, 'npm test', 'reports/*.xml'))
         self.assertEqual(self.cli('config', 'init', '--cmd', 'true', '--junit', 'none — x')[0], 2)
-        code, out, _ = self.cli('config', 'show')
-        self.assertEqual(code, 0, out)
-        self.assertIn('npm test', out)
-        self.assertIn('onboarding', out)
 
 
 class JunitPerStoryTest(ConfigCase):
@@ -298,210 +275,171 @@ class JunitPerStoryTest(ConfigCase):
         self.assertIn('the runner cannot write JUnit', out)
 
 
-class RevertCheckTest(ConfigCase):
-    """The suite goes red when the production change is taken out, or the tests prove nothing about it."""
+TICK_SPEC = (SPEC.replace('- Assumption: one currency', '- [ ] a checklist item in Context stays open\n- Assumption: one currency')
+             .replace('- Partial refunds.', '- [ ] Partial refunds.')
+             .replace('## Non-Goals', '- [ ] RFD-3: Existing settings keep their value.\n'
+                      '- [ ] RFD-4: Nothing to prove here yet (Verify: none \u2014 later)\n\n## Non-Goals'))
+TICK_TEXT = '# RFD-1\n# RFD-3\n'
 
-    def revert_on_main(self, cmd=UNITTEST, junit='none — plain unittest writes no JUnit'):
-        self.config_on_main(cmd, junit, revert_check=True)
 
-    def test_a_real_test_goes_red_without_the_change_and_the_tree_is_restored(self):
-        self.revert_on_main()
-        self.ready()
-        code, out, err = self.cli('verify', 'refunds')
+class TickCriteriaTest(ConfigCase):
+    """The engine ticks the proven `Verify: test` criteria at `advance verified`, and nothing else in spec.md."""
+
+    def run_ready(self, report):
+        self.config_on_main(REPORT + report, junit='ignored/*.xml')
+        self.ready(test_text=TICK_TEXT, spec=TICK_SPEC, tasks=THREE_TASKS)
+        self.spec_file('spec.md', TICK_SPEC)  # keep the exact bytes under test
+
+    def spec_bytes(self):
+        return (self.spec / 'spec.md').read_bytes()
+
+    def ok_report(self):
+        return junit(('RFD-1 refunds', 'pass'), ('RFD-3 settings', 'pass'))
+
+    def test_tick_9_verified_can_be_re_run_at_verified_to_re_prove_and_re_tick(self):
+        self.run_ready(self.ok_report())
+        self.assertEqual(self.cli('advance', 'refunds', 'verified')[0], 0)
+        ticked = self.spec_bytes()
+        (self.spec / 'spec.md').write_bytes(ticked.replace(b'- [x] RFD-1:', b'- [ ] RFD-1:'))
+        code, out, err = self.cli('advance', 'refunds', 'verified')  # already at verified: re-run, not an error
         self.assertEqual(code, 0, out + err)
-        self.assertIn('goes red without the production change', out)
-        self.assertEqual((self.repo / 'src' / 'refunds' / 'model.py').read_text(), MODEL)
-        self.assertEqual(self.code_status(), '')
-        self.assertFalse((pathlib.Path(self.git('rev-parse', '--absolute-git-dir')) / 'aidlc-revert-check.json').exists())
+        self.assertEqual(self.spec_bytes(), ticked)
+        self.assertIn('verified → verified', out)
+
+    def test_tick_1_only_the_proven_test_criteria_change_byte_for_byte(self):
+        self.run_ready(self.ok_report())
+        before = self.spec_bytes()
         code, out, err = self.cli('advance', 'refunds', 'verified')
         self.assertEqual(code, 0, out + err)
+        want = (before.replace(b'- [ ] RFD-1:', b'- [x] RFD-1:').replace(b'- [ ] RFD-3:', b'- [x] RFD-3:'))
+        self.assertEqual(self.spec_bytes(), want)
+        self.assertIn(b'- [ ] RFD-2:', want)
+        self.assertIn(b'- [ ] RFD-4:', want)
+        self.assertIn(b'- [ ] a checklist item in Context', want)
+        self.assertIn(b'- [ ] Partial refunds.', want)
 
-    def test_a_vacuous_test_fails_the_revert_check(self):
-        # A test that names the story and exercises nothing is green with or without the change.
-        self.revert_on_main()
-        self.ready(VACUOUS_TEST)
-        code, out, _ = self.cli('verify', 'refunds')
-        self.assertEqual(code, 1, out)
-        self.assertIn('still passes without the production change', out)
-        self.assertEqual(self.code_status(), '')
+    def test_tick_2_a_failed_advance_changes_nothing(self):
+        self.run_ready(junit(('RFD-1 refunds', 'pass'), ('RFD-3 settings', 'fail')))
+        before = self.spec_bytes()
         code, out, _ = self.cli('advance', 'refunds', 'verified')
         self.assertEqual(code, 1, out)
-        self.assertIn('status: building', (self.spec / 'README.md').read_text())
+        self.assertEqual(self.spec_bytes(), before)
 
-    def test_modified_deleted_and_added_files_are_put_back_as_they_were(self):
-        self.write('src/legacy.py', 'old = True\n')
-        self.revert_on_main()
-        self.accepted_ready(status='planned')
-        self.spec_file('plan.md', PLAN)
-        self.spec_file('tasks.md', TASKS)
-        self.git('checkout', '-q', '-b', 'feat/refunds')
-        self.assertEqual(self.cli('advance', 'refunds', 'building')[0], 0)
-        self.write('src/app.py', 'x = 2\n')                          # modified
-        (self.repo / 'src' / 'legacy.py').unlink()                   # deleted
-        self.write('src/refunds/model.py', MODEL)                    # added
-        self.write('tests/test_refunds.py', REAL_TEST + '\n\nclass AppTest(unittest.TestCase):\n'
-                   '    def test_app_value(self):\n        import app\n        self.assertEqual(app.x, 2)\n')
-        self.commit('code')
+    def test_tick_3_plain_verify_never_writes(self):
+        self.run_ready(self.ok_report())
+        before = self.spec_bytes()
         code, out, err = self.cli('verify', 'refunds')
         self.assertEqual(code, 0, out + err)
-        self.assertIn('3 production file(s)', out)
-        self.assertEqual((self.repo / 'src' / 'app.py').read_text(), 'x = 2\n')
-        self.assertFalse((self.repo / 'src' / 'legacy.py').exists())
-        self.assertEqual((self.repo / 'src' / 'refunds' / 'model.py').read_text(), MODEL)
-        self.assertEqual(self.code_status(), '')
+        self.assertEqual(self.spec_bytes(), before)
 
-    def test_uncommitted_code_is_refused_before_anything_runs(self):
-        self.revert_on_main()
-        self.ready(commit=False)
+    def test_tick_4_a_waived_junit_ticks_every_test_criterion_the_gate_traced(self):
+        self.config_on_main('true')
+        self.ready(test_text=TICK_TEXT, spec=TICK_SPEC, tasks=THREE_TASKS)
+        self.spec_file('spec.md', TICK_SPEC)
+        before = self.spec_bytes()
+        code, out, err = self.cli('advance', 'refunds', 'verified')
+        self.assertEqual(code, 0, out + err)
+        self.assertEqual(self.spec_bytes(), before.replace(b'- [ ] RFD-1:', b'- [x] RFD-1:')
+                         .replace(b'- [ ] RFD-3:', b'- [x] RFD-3:'))
+
+    def test_tick_5_back_to_building_unticks_every_criterion(self):
+        self.run_ready(self.ok_report())
+        original = self.spec_bytes()
+        self.assertEqual(self.cli('advance', 'refunds', 'verified')[0], 0)
+        self.assertNotEqual(self.spec_bytes(), original)
+        code, out, err = self.cli('advance', 'refunds', 'building', '--back', '--reason', 'rework')
+        self.assertEqual(code, 0, out + err)
+        self.assertEqual(self.spec_bytes(), original)
+
+    def test_tick_6_reviewed_gate_fails_an_unticked_test_criterion_and_warns_for_check_and_manual(self):
+        self.run_ready(self.ok_report())
+        self.assertEqual(self.cli('advance', 'refunds', 'verified')[0], 0)
+        self.spec_file('review.md', REVIEW)
+        findings = aidlc.check(self.spec, 'reviewed')
+        self.assertEqual([m for level, m in findings if level == 'FAIL'], [])
+        warns = [m for level, m in findings if level == 'WARN']
+        self.assertTrue(any('RFD-2' in m for m in warns), warns)
+        self.assertFalse(any('RFD-4' in m for m in warns), warns)
+        self.spec_file('spec.md', self.spec_bytes().decode().replace('- [x] RFD-1:', '- [ ] RFD-1:'))
+        fails = [m for level, m in aidlc.check(self.spec, 'reviewed') if level == 'FAIL']
+        self.assertTrue(any('RFD-1' in m and 'aidlc advance' in m and 'verified' in m for m in fails), fails)
+
+    def test_tick_7_a_numbered_list_has_no_boxes_and_is_left_alone(self):
+        numbered = SPEC.replace('- [ ] RFD-1: ', '1. ').replace('- [ ] RFD-2: ', '2. ')
+        self.config_on_main('true')
+        self.ready(test_text=TICK_TEXT, spec=numbered)
+        self.spec_file('spec.md', numbered)
+        code, out, err = self.cli('advance', 'refunds', 'verified')
+        self.assertEqual(code, 0, out + err)
+        self.assertEqual(self.spec_bytes(), numbered.encode())
+        self.spec_file('review.md', REVIEW)
+        findings = aidlc.check(self.spec, 'reviewed')
+        self.assertEqual([m for level, m in findings if level == 'FAIL'], [])
+        self.assertFalse([m for level, m in findings if 'not ticked' in m or 'RFD-2' in m])
+
+    def test_tick_8_a_numbered_list_is_never_edited_back_or_forward(self):
+        numbered = SPEC.replace('- [ ] RFD-1: ', '1. ').replace('- [ ] RFD-2: ', '2. ')
+        self.config_on_main('true')
+        self.ready(test_text=TICK_TEXT, spec=numbered)
+        self.spec_file('spec.md', numbered)
+        self.assertEqual(self.cli('advance', 'refunds', 'verified')[0], 0)
+        code, out, err = self.cli('advance', 'refunds', 'building', '--back', '--reason', 'rework')
+        self.assertEqual(code, 0, out + err)
+        self.assertEqual(self.spec_bytes(), numbered.encode())
+        self.assertNotIn(b'[x]', self.spec_bytes())
+
+
+class ThreeRunsTest(ConfigCase):
+    """One suite run, the pinned command, at verify; the revert check is gone (8.3.0)."""
+
+    def bare_config(self, **verify):
+        data = {'schema': 1, 'verify': dict({'cmd': UNITTEST, 'junit': 'none — plain unittest writes no JUnit'}, **verify),
+                'ci': 'none — the fixture has no CI'}
+        self.write('.aidlc.json', json.dumps(data))
+        self.commit('config')
+
+    def test_the_suite_runs_once_and_no_revert_check_exists(self):
+        self.bare_config()
+        self.ready()
+        code, out, err = self.cli('verify', 'refunds')
+        self.assertEqual(code, 0, out + err)
+        self.assertNotIn('without the production change', out)
+
+    def test_a_leftover_revert_check_key_warns_and_runs_nothing_extra(self):
+        self.bare_config(revert_check=True)
+        self.ready()
+        code, out, err = self.cli('verify', 'refunds')
+        self.assertEqual(code, 0, out + err)
+        self.assertIn('revert_check', out)
+        self.assertIn('removed in 8.3.0', out)
+        self.assertNotIn('without the production change', out)
+
+    def test_the_revert_check_flag_is_an_unknown_argument(self):
+        code, _, err = self.cli('config', 'init', '--cmd', 'true', '--junit', 'none — x', '--revert-check')
+        self.assertEqual(code, 2)
+        self.assertIn('unrecognized arguments', err)
+
+    def test_config_init_takes_the_unit_command(self):
+        code, out, err = self.cli('config', 'init', '--cmd', './gradlew test', '--unit', './gradlew unitTest',
+                                  '--junit', 'build/test-results/**/*.xml')
+        self.assertEqual(code, 0, out + err)
+        data = json.loads((self.repo / '.aidlc.json').read_text())
+        self.assertEqual(data['verify'], {'cmd': './gradlew test', 'junit': 'build/test-results/**/*.xml',
+                                          'unit': './gradlew unitTest'})
+
+    def test_a_blank_unit_command_is_a_config_failure(self):
+        self.bare_config(unit='  ')
+        self.ready()
         code, out, _ = self.cli('verify', 'refunds')
         self.assertEqual(code, 1, out)
-        self.assertIn('commit', out)
-        self.assertEqual((self.repo / 'src' / 'refunds' / 'model.py').read_text(), MODEL)
+        self.assertIn('verify.unit', out)
 
-    def test_a_change_without_production_source_is_skipped_with_its_reason(self):
-        self.revert_on_main()
-        self.ready(commit=False)
-        (self.repo / 'src' / 'refunds' / 'model.py').unlink()
-        self.write('tests/test_refunds.py', EXISTING_TEST.replace('rfd_3', 'rfd_1'))
-        self.commit('a test for existing behaviour')
-        code, out, err = self.cli('verify', 'refunds')
-        self.assertEqual(code, 0, out + err)
-        self.assertIn('no production source', out)
-
-    def test_stories_whose_tests_pass_without_the_change_are_listed(self):
-        self.config_on_main(JUNIT_RUN, 'ignored/*.xml', revert_check=True)
-        self.ready(spec=THREE_STORIES, tasks=THREE_TASKS, test_text=REAL_TEST)
-        self.write('tests/test_existing.py', EXISTING_TEST)
-        self.commit('existing behaviour test')
-        code, out, err = self.cli('verify', 'refunds')
-        self.assertEqual(code, 0, out + err)
-        self.assertIn('RFD-3', out)
-        self.assertIn('pass without the production change', out)
-
-    def test_a_red_suite_does_not_count_when_no_story_test_depends_on_the_change(self):
-        # The suite goes red for another reason (an unrelated test needs the reverted file); the story's own test
-        # is vacuous. With JUnit the check is per story, so this does not pass.
-        self.config_on_main(JUNIT_RUN, 'ignored/*.xml', revert_check=True)
-        self.ready(VACUOUS_TEST, commit=False)
-        self.write('tests/test_other.py', REAL_TEST.replace('test_rfd_1_refund_returns_the_amount', 'test_unrelated'))
-        self.commit('code')
-        code, out, _ = self.cli('verify', 'refunds')
-        self.assertEqual(code, 1, out)
-        self.assertIn('every criterion test of this spec still passes', out)
-
-    def test_an_interrupted_check_is_healed_by_the_next_command(self):
-        self.revert_on_main()
+    def test_config_show_status_fast_verify_cmd_and_task_done_run_are_unknown(self):
         self.ready()
-        git_dir = pathlib.Path(self.git('rev-parse', '--absolute-git-dir'))
-        (self.repo / 'src' / 'refunds' / 'model.py').unlink()        # as a killed revert check leaves the tree
-        (git_dir / 'aidlc-revert-check.json').write_text(json.dumps({'changes': [['A', 'src/refunds/model.py']]}))
-        code, out, err = self.cli('status')
-        self.assertEqual(code, 0, out + err)
-        self.assertIn('restored', err)
-        self.assertEqual((self.repo / 'src' / 'refunds' / 'model.py').read_text(), MODEL)
-        self.assertFalse((git_dir / 'aidlc-revert-check.json').exists())
-
-    def test_uncommitted_work_in_a_file_the_check_rewrites_is_refused_not_lost(self):
-        # docs/ and names like license_*.py are not code to `code_dirty`: it cannot see an edit there.
-        self.write('src/license_check.py', 'rules = 1\n')
-        self.revert_on_main()
-        self.ready(commit=False)
-        self.write('src/license_check.py', 'rules = 2\n')
-        self.commit('code')
-        self.write('src/license_check.py', 'rules = 3  # unsaved work\n')
-        code, out, err = self.cli('verify', 'refunds')
-        self.assertEqual(code, 1, out + err)
-        self.assertIn('uncommitted', out)
-        self.assertIn('src/license_check.py', out)
-        self.assertEqual((self.repo / 'src' / 'license_check.py').read_text(), 'rules = 3  # unsaved work\n')
-
-    def test_a_file_the_branch_made_a_symlink_is_never_written_through(self):
-        self.write('src/link.py', 'v = 1\n')
-        self.write('data/keep.txt', 'keep\n')
-        self.revert_on_main()
-        self.ready(commit=False)
-        (self.repo / 'src' / 'link.py').unlink()
-        os.symlink('../data/keep.txt', self.repo / 'src' / 'link.py')
-        self.commit('code')
-        code, out, err = self.cli('verify', 'refunds')
-        self.assertEqual(code, 1, out + err)
-        self.assertIn('symbolic link', out)
-        self.assertEqual((self.repo / 'data' / 'keep.txt').read_text(), 'keep\n')
-
-    def test_a_killed_check_is_healed_only_for_the_commit_it_ran_on(self):
-        self.revert_on_main()
-        self.ready()
-        git_dir = pathlib.Path(self.git('rev-parse', '--absolute-git-dir'))
-        model = self.repo / 'src' / 'refunds' / 'model.py'
-        marker = git_dir / 'aidlc-revert-check.json'
-        model.write_text('# edited after the interruption, on another commit\n')
-        marker.write_text(json.dumps({'head': '0' * 40, 'changes': [['M', 'src/refunds/model.py']]}))
-        code, out, err = self.cli('status')
-        self.assertEqual(code, 0, out + err)
-        self.assertEqual(model.read_text(), '# edited after the interruption, on another commit\n')
-        self.assertIn('not touched', err)
-        self.assertFalse(marker.exists())
-        model.write_text('# base version left by a killed run\n')
-        marker.write_text(json.dumps({'head': self.git('rev-parse', 'HEAD'), 'changes': [['M', 'src/refunds/model.py']]}))
-        self.assertIn('restored', self.cli('status')[2])
-        self.assertEqual(model.read_text(), MODEL)
-
-    def test_a_terminated_check_puts_the_tree_back_and_stops_the_suite(self):
-        import signal
-        import time
-        slow = 'sh -c \'while [ ! -f "$PWD/go.flag" ]; do sleep 0.1; done; sleep 30\''
-        self.revert_on_main(slow, 'none — slow fixture writes no JUnit')
-        self.ready()
-        script = str(pathlib.Path(aidlc.__file__).resolve())
-        proc = subprocess.Popen([sys.executable, script, 'verify', 'refunds', '--repo', str(self.repo)],
-                                cwd=self.repo, env=dict(os.environ), stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
-        model = self.repo / 'src' / 'refunds' / 'model.py'
-        for _ in range(100):  # the revert check removes the added file while the suite waits
-            if not model.exists():
-                break
-            time.sleep(0.1)
-        self.assertFalse(model.exists(), 'the revert check never started')
-        proc.send_signal(signal.SIGTERM)
-        proc.communicate(timeout=60)
-        self.assertEqual(model.read_text(), MODEL)
-        self.assertEqual(self.git('status', '--porcelain', '--', 'src', 'tests'), '')
-
-    @unittest.skipUnless(CASE_INSENSITIVE, 'needs a case-insensitive filesystem (the macOS default)')
-    def test_a_case_only_rename_is_restored_not_deleted(self):
-        self.write('src/Casey.py', 'v = 1\n')
-        self.revert_on_main()
-        self.ready(commit=False)
-        self.git('mv', 'src/Casey.py', 'src/casey_tmp.py')
-        self.git('mv', 'src/casey_tmp.py', 'src/casey.py')
-        self.write('src/casey.py', 'v = 2\n')
-        self.write('tests/test_refunds.py', REAL_TEST + '\n\nclass CaseyTest(unittest.TestCase):\n'
-                   '    def test_casey_value(self):\n        import casey\n        self.assertEqual(casey.v, 2)\n')
-        self.commit('code')
-        code, out, err = self.cli('verify', 'refunds')
-        self.assertEqual(code, 0, out + err)
-        self.assertEqual((self.repo / 'src' / 'casey.py').read_text(), 'v = 2\n')
-
-    def test_put_back_removes_deleted_files_before_it_restores_others(self):
-        seen = []
-        outer = self
-
-        class Repo:
-            root = outer.repo
-
-            def git(self, *args):
-                seen.append((args, (outer.repo / 'old.py').exists()))
-                return subprocess.CompletedProcess(args, 0, '', '')
-
-        (self.repo / 'old.py').write_text('x')
-        aidlc._put_back(Repo(), [('A', 'new.py'), ('D', 'old.py')])
-        self.assertEqual([exists for _, exists in seen], [False])
-
-    def test_the_reverted_run_does_not_write_bytecode(self):
-        cmd = "sh -c 'test -z \"$PYTHONDONTWRITEBYTECODE\"'"            # green only when the variable is unset
-        self.revert_on_main(cmd, 'none — shell fixture')
-        self.ready()
-        code, out, err = self.cli('verify', 'refunds')
-        self.assertEqual(code, 0, out + err)                           # red (variable set) then green (unset)
+        for argv in (('config', 'show'), ('status', '--fast'), ('verify', 'refunds', '--cmd', 'true'),
+                     ('verify', 'refunds', '--junit', 'x'), ('task-done', 'refunds', 'T1', '--run'),
+                     ('task-done', 'refunds', 'T1', '--cmd', 'true')):
+            self.assertEqual(self.cli(*argv)[0], 2, argv)
 
 
 class CiCommandTest(ConfigCase):
@@ -510,7 +448,7 @@ class CiCommandTest(ConfigCase):
 
     def reviewed(self, test_text=REAL_TEST):
         """A branch taken to `reviewed` the honest way, everything committed."""
-        self.config_on_main(UNITTEST, 'none — plain unittest writes no JUnit', revert_check=True)
+        self.config_on_main(UNITTEST, 'none — plain unittest writes no JUnit')
         self.ready(test_text)
         code, out, err = self.cli('advance', 'refunds', 'verified')
         self.assertEqual(code, 0, out + err)
@@ -552,15 +490,8 @@ class CiCommandTest(ConfigCase):
         self.assertEqual(code, 1, out)
         self.assertIn('the pinned command exited 1', out)
 
-    def test_a_vacuous_test_fails_ci_too(self):
-        self.config_on_main(UNITTEST, 'none — plain unittest writes no JUnit', revert_check=True)
-        self.ready(VACUOUS_TEST)
-        code, out, _ = self.ci('--require', 'none')
-        self.assertEqual(code, 1, out)
-        self.assertIn('still passes without the production change', out)
-
     def test_four_typed_files_do_not_pass_the_ci_command(self):
-        self.config_on_main(UNITTEST, 'none — plain unittest writes no JUnit', revert_check=True)
+        self.config_on_main(UNITTEST, 'none — plain unittest writes no JUnit')
         self.ready()
         folder = self.repo / 'docs' / 'specs' / 'x'
         folder.mkdir()
@@ -572,30 +503,19 @@ class CiCommandTest(ConfigCase):
         self.assertEqual(code, 1, out)
         self.assertIn('docs/specs/x', out)
 
-    def test_no_merge_base_is_a_failure_in_ci_not_a_skip(self):
-        # A shallow checkout cannot show what the branch changed; a job that cannot run the revert check
-        # must not pass the tests it could not question.
-        self.reviewed()
-        empty = self.git('hash-object', '-t', 'tree', '/dev/null')
-        unrelated = self.git('commit-tree', empty, '-m', 'unrelated history')
-        self.git('branch', 'unrelated', unrelated)
-        code, out, _ = self.cli('ci', '--base', 'unrelated', '--branch', 'feat/refunds')
-        self.assertEqual(code, 1, out)
-        self.assertIn('no merge base', out)
-        self.assertIn('fetch-depth: 0', out)
-
-    def test_the_summary_says_which_checks_this_job_ran(self):
-        self.config_on_main(UNITTEST, 'none — plain unittest writes no JUnit', revert_check=True)
+    def test_the_summary_says_what_this_job_ran(self):
+        self.config_on_main(UNITTEST, 'none — plain unittest writes no JUnit')
         self.ready()
         summary = self.base / 'summary.md'
         self.ci('--require', 'none', '--summary', str(summary))
-        self.assertIn('The suite and the revert check were run', summary.read_text())
+        self.assertIn('The suite was run by this job', summary.read_text())
+        self.assertNotIn('revert', summary.read_text())
         self.cli('ci', '--base', 'main', '--branch', 'chore/other', '--summary', str(summary))  # no spec bound
         tail = summary.read_text().split('## Lifecycle gate')[-1]
         self.assertIn('Only the pinned suite was run', tail)
 
     def test_a_spec_below_the_required_stage_fails(self):
-        self.config_on_main(UNITTEST, 'none — plain unittest writes no JUnit', revert_check=True)
+        self.config_on_main(UNITTEST, 'none — plain unittest writes no JUnit')
         self.ready()                                                  # stage: building, suite green
         code, out, _ = self.ci()
         self.assertEqual(code, 1, out)
@@ -616,7 +536,7 @@ class CiCommandTest(ConfigCase):
         self.assertEqual(code, 0, out + err)
 
     def test_a_branch_without_a_spec_still_runs_the_pinned_suite(self):
-        self.config_on_main(UNITTEST, 'none — plain unittest writes no JUnit', revert_check=True)
+        self.config_on_main(UNITTEST, 'none — plain unittest writes no JUnit')
         self.git('checkout', '-q', '-b', 'chore/tidy')
         self.write('tests/test_app.py', EXISTING_TEST)
         self.commit('a test')
@@ -648,7 +568,7 @@ class CiCommandTest(ConfigCase):
         self.spec_file('tasks.md', TASKS)
         self.git('checkout', '-q', '-b', 'feat/refunds')
         self.assertEqual(self.cli('advance', 'refunds', 'building')[0], 0)
-        self.pin(UNITTEST, revert_check=True)
+        self.pin(UNITTEST)
         self.write('src/refunds/model.py', MODEL)
         self.write('tests/test_refunds.py', REAL_TEST)
         self.commit('code and the first config')

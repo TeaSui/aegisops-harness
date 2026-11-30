@@ -1,8 +1,7 @@
 ---
 name: spec
-description: Stage 1 of the backend lifecycle — turn a request or a pasted spec into docs/specs/<feature>/spec.md (goal, context, constraints incl. security, testable acceptance criteria, non-goals), get the approval and advance to accepted.
+description: "Stage 1: write docs/specs/<feature>/spec.md (goal, criteria, security constraints) and get it accepted. Runs only when the user asked for the spec stage or /aegisops-harness:aidlc runs it."
 argument-hint: "[feature request | pasted spec]"
-disable-model-invocation: true
 ---
 
 # Stage 1: spec
@@ -11,8 +10,8 @@ disable-model-invocation: true
 
 1. **Contract first.** List every interface the request provides or consumes (HTTP/RPC API, event, shared schema) and find each one's contract in the repository, the linked sources or Atlassian Rovo (search, then fetch). Copy what you find into `contracts/` with its origin. One with no source: ask the user once and stop until it arrives; never assume an endpoint, path, topic or field.
 2. **Folder.** `aidlc init <feature> --key <KEY>` (kebab-case slug, 2-6 capitals unused by other specs). README: `contract: external` (plus `contract_origin:`) when an interface crosses a service boundary, else `none` with a one-line reason; `security: required`, or `not-applicable — <reason>` when no trust boundary is touched (PII, auth, money, a new external surface or vendor, a security dependency or secret path).
-3. **Draft spec.md.** A pasted spec in the template is saved as it is; change only what the gate rejects (the old Problem Statement / User Stories shape still passes). Otherwise read the code and docs first and list the open questions: answer each from files, then Rovo. Do not ask the user the rest now: draft with your recommended answer, record it as `Assumption: <it> (source: <where> | no source)` under Context, and ask it in the question rounds of step 6 as a concern with options. Anything you add that the request did not say (an assumption, a Non-Goal, a constraint) carries `(added)`; the review may not use it to clear a finding. Each criterion ends with `Test: <class, command or check>` so the proof is named, not described. Then write: Goal (1-2 sentences), Context, Constraints (`### Security` for a trust boundary), Contracts (only `contract: external`), Acceptance Criteria (`- [ ] KEY-n: …`, each testable alone and naming its test or check, with `(Verify: check|manual|none — <reason>)` where a test cannot prove it), Non-Goals. A risky change (money, data, security, external integration) gets failure-mode, concurrency, observability and rollback criteria; a low-risk one may skip them.
-4. **Security.** On a trust boundary, dispatch `aegisops-harness:security-engineer-subagent` with the draft; put its returned controls under `### Security`. It runs while you finish the rest.
+3. **Draft spec.md.** A pasted spec in the template is saved as it is; change only what the gate rejects. Otherwise read the code and docs first and list the open questions: answer each from files, then Rovo. Do not ask the user the rest now: draft with your recommended answer, record it as `Assumption: <it> (source: <where> | no source)` under Context, and ask it in the question rounds of step 6 as a concern with options. Anything you add that the request did not say (an assumption, a Non-Goal, a constraint) carries `(added)`; the review may not use it to clear a finding. Each criterion ends with `Test: <class, command or check>` so the proof is named, not described. Then write: Goal (1-2 sentences), Context, Constraints (`### Security` for a trust boundary), Contracts (only `contract: external`), Acceptance Criteria (`- [ ] KEY-n: …`, each testable alone and naming its test or check, with `(Verify: check|manual|none — <reason>)` where a test cannot prove it), Non-Goals. A risky change (money, data, security, external integration) gets failure-mode, concurrency, observability and rollback criteria; a low-risk one may skip them.
+4. **Security.** On a trust boundary, write `### Security` under Constraints yourself: assets, the threats against them, and numbered controls (`SEC-1`, `SEC-2`, …), each testable and stating what must be true; the reviewer later walks `references/security-review/checklist.md` against them. A security choice you cannot settle from the files is a question in the approval rounds.
 5. **Contract files** for `contract: external`: OpenAPI 3 with error envelope, then the Postman collection generated (`python3 "${CLAUDE_PLUGIN_ROOT}/scripts/gen-postman.py" contracts/<name>.openapi.yaml`, regenerate after every edit); an AsyncAPI or JSON Schema with an example payload per event message. `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/check-contract.py" <spec-dir>` must pass.
 6. **Approval stop, in rounds, whether this stage runs alone or inside `/aegisops-harness:aidlc`.** Ask until you are 99% sure that every stage after this one (plan, build, verify, review, ship) can finish without asking the user anything. Each round is one `AskUserQuestion` call of up to 4 questions, one per concern, the recommended option first labelled `(Recommended)`; revise spec.md after each answer, check again, and ask the next round while you are below 99%; a round that turns up nothing new ends the loop. **Confidence, each item yes from the files and the answers (a no is a question):** every criterion is testable alone and names its test or check; every interface has a source contract and every value a call needs (host or config property, auth, timeout) is known; every config key, flag, message or notification the build or ship needs is known or decided; every failure path, concurrency case and rollback is a criterion or a decided Non-Goal; every risk, money or regulatory rule has an owner's answer; the security controls are decided. For each later stage ask yourself what it would have to ask, and ask it now. Then `Approve spec <feature> as written?`. Apply the user's choices to spec.md, then `aidlc approve <feature>` (the user's `Approve` answer or their typed `/aegisops-harness:approve <feature>` lets it through; you cannot record it otherwise). Delegated input or `Status: ready-for-agent`: `aidlc approve <feature> --delegated`. Then `aidlc advance <feature> accepted`; fix what the gate lists. A later edit of an approved spec goes back through approval.
 
@@ -20,7 +19,7 @@ Write PROGRESS.md (Decided / Done / Next). Next: `/aegisops-harness:plan`.
 
 ## Format
 
-Spec folder: `README.md` (state), `spec.md`, `plan.md`, `tasks.md`, `PROGRESS.md`, `review.md`, `ship.md`; `contracts/` for `contract: external`; `risks.md`, `rollback.md`, `adr.md` are optional. `tickets.md` and the old User Stories template still pass (WARN). README frontmatter:
+Spec folder: `README.md` (state), `spec.md`, `plan.md`, `tasks.md`, `PROGRESS.md`, `review.md`, `ship.md`; `contracts/` for `contract: external`; `risks.md`, `rollback.md`, `adr.md` are optional. README frontmatter:
 
 ```yaml
 ---
@@ -48,7 +47,7 @@ A support agent refunds a captured payment in full, once, so the customer gets t
 
 ### Security
 Assets: payment amount. Threats: replayed refund, over-refund.
-1. A refund carries an idempotency key. 2. Amount <= captured.
+SEC-1: a refund carries an idempotency key. SEC-2: amount <= captured.
 
 ## Acceptance Criteria
 - [ ] RFD-1: A full refund of a captured payment returns REFUNDED once; test_refund_full.
@@ -59,4 +58,4 @@ Assets: payment amount. Threats: replayed refund, over-refund.
 - Partial refunds.
 ```
 
-`## Contracts` (only for `contract: external`): each interface once with its source, the API's result rules in one place. Criteria: `- [ ] KEY-n: …` or a numbered list (item n is KEY-n), each testable alone and naming its test or check; one may end `(Verify: check|manual|none — <reason>)`, default `test`. Security controls: a `### Security` subsection under Constraints. PROGRESS.md: `## Decided` (rulings: `Ruling: <what> — why: <evidence> — if wrong: <cost>`), `## Done`, `## Next`.
+`## Contracts` (only for `contract: external`): each interface once with its source, the API's result rules in one place. Criteria: `- [ ] KEY-n: …` or a numbered list (item n is KEY-n), each testable alone and naming its test or check; one may end `(Verify: check|manual|none — <reason>)`, default `test`. Criteria take one of two shapes, checkboxes `- [ ] KEY-n: …` or a numbered list (the book's shape); only checkbox criteria are ticked by the engine, numbered ones are never edited or reported as unticked, and their proof is the JUnit test per `Verify: test` criterion plus the task's `Covers:` and checkbox. Leave every box `[ ]`: the engine ticks the `Verify: test` criteria at `advance ... verified`, never by hand before then. Security controls: a `### Security` subsection under Constraints. PROGRESS.md: `## Decided` (routine choices with their reason), `## Done`, `## Next`.

@@ -2,34 +2,31 @@
 """AIDLC lifecycle engine: the stages, artifacts and gates (formats: the stage skills) (stdlib only, Python 3.9+).
 
 CLI: python3 scripts/aidlc.py <command> [--json] [--repo DIR]   exit 0 pass, 1 gate findings, 2 usage or input error
-  status [--fast]                          every spec: stage, next stage, whether its gate passes, blockers
+  status                                   every spec: stage, next stage, whether its gate passes, blockers
   check SPEC [--to STAGE]                  run a gate (default: the next stage's), also for a stage already reached
   advance SPEC STAGE [--back] [--reason T] move forward one stage when its gate passes (`verified` runs the pinned
-                                           suite itself); --back --reason moves back; abandoned (--reason), superseded
+                                           suite itself); --back --reason moves back
   next SPEC                                ready tasks in conflict-free parallel batches
-  task-done SPEC T<n> [--cmd CMD]          run CMD (default: the task's `test:` field); on exit 0 mark the task done
-  verify SPEC                              run the command pinned in .aidlc.json now: revert check, suite, JUnit per criterion
+  task-done SPEC T<n>                      mark the task done once its checks are ticked (runs no test)
+  verify SPEC                              run the command pinned in .aidlc.json now (the full suite, once), JUnit per criterion
   approve SPEC [--plan] [--by NAME] [--delegated]
                                            record approved_by (spec) or plan_approved_by (plan) in the README; a person's
                                            act (hooks/ship-gate.py refuses it to the model unless the user typed it)
-  config init|show                         write .aidlc.json (never overwrites) / show the config the gates use
+  config init --cmd C --junit G [--unit U] [--dir D]
+                                           write .aidlc.json (never overwrites)
   ci [--base REF] [--branch B] [--require reviewed|verified|none]  recompute the proof on the checked-out head
   init SPEC --key KEY                      create the spec folder with skeletons
 SPEC is a folder path (contains '/') or a slug found under any docs/specs/ folder (init: <repo>/docs/specs/<slug>).
---repo may be any folder of the repository (normalized to the git top level). task-done, verify, advance and ci accept
+--repo may be any folder of the repository (normalized to the git top level). advance, verify and ci accept
 --timeout SECONDS (default 1800). JSON: `exit` is always the CLI exit code; `command_exit` is the run command's.
 State is plain files: README frontmatter (status, approved_by, plan_approved_by, branch), spec.md, plan.md, tasks.md,
 review.md, ship.md, PROGRESS.md. Nothing is stored about a past run.
 
-Python API (load with importlib.util.spec_from_file_location; hooks call it; names and signatures are stable):
-  find_spec(repo, ref) -> Path | None          spec folder for a path or slug; None when missing or ambiguous
-  load_spec(path) -> dict                      path, slug, repo, stage, readme, requirements, tasks, review, ship, errors
+Python API for the hooks (load with importlib.util.spec_from_file_location):
   stage(path) -> str                           README status: (default proposed)
   check(path, target=None) -> [(level, msg)]   level FAIL | WARN | OK; target defaults to the next stage
-  active_specs(repo) -> [Path]                 specs whose status is proposed..shipped
-  specs_for_branch(repo, branch) -> [Path]     specs of ANY status whose README branch: is `branch`
-  status(repo, fast=False) -> [dict]           path, slug, stage, next, passes (None = not evaluated), blockers [str]
-  next_batches(path) -> [[task dict]]          the frontier; tasks in one batch share no file
+  specs_for_branch(repo, branch) -> [Path]     specs whose README branch: is `branch`
+  status(repo) -> [dict]                       path, slug, stage, next, passes (None = not evaluated), blockers [str]
 Environment: AIDLC_GH = the gh executable for the shipped gate's CI check (tests point it at a fake).
 """
 import pathlib
@@ -58,20 +55,16 @@ def build_parser():
             command.add_argument(arg)
         return command
 
-    add('status', cmd_status).add_argument('--fast', action='store_true', help='no gh, no contract gate')
+    add('status', cmd_status)
     add('check', cmd_check, 'spec').add_argument('--to', choices=list(GATES))
     advance = add('advance', cmd_advance, 'spec')
-    advance.add_argument('stage', choices=list(STAGES + SIDE))
+    advance.add_argument('stage', choices=list(STAGES))
     advance.add_argument('--back', action='store_true')
     advance.add_argument('--reason')
     advance.add_argument('--timeout', type=float, default=DEFAULT_TIMEOUT)
     add('next', cmd_next, 'spec')
-    task_done = add('task-done', cmd_task_done, 'spec', 'task')
-    task_done.add_argument('--cmd')
-    task_done.add_argument('--timeout', type=float, default=DEFAULT_TIMEOUT)
+    add('task-done', cmd_task_done, 'spec', 'task')
     verify = add('verify', cmd_verify, 'spec')
-    verify.add_argument('--cmd', help='accepted only when it is the pinned command')
-    verify.add_argument('--junit', help='accepted only when it is the pinned glob')
     verify.add_argument('--timeout', type=float, default=DEFAULT_TIMEOUT)
     ci = add('ci', cmd_ci)
     ci.add_argument('--base', help='the ref the config is read from and the head is compared with (default: '
@@ -83,10 +76,10 @@ def build_parser():
     ci.add_argument('--timeout', type=float, default=DEFAULT_TIMEOUT)
     ci.add_argument('--summary', help='append a Markdown summary to this file (default: $GITHUB_STEP_SUMMARY)')
     config = add('config', cmd_config)
-    config.add_argument('action', choices=['init', 'show'])
+    config.add_argument('action', choices=['init'])
     config.add_argument('--cmd')
     config.add_argument('--junit')
-    config.add_argument('--no-revert-check', action='store_true')
+    config.add_argument('--unit', help='the fast unit-test command of the task loop (red, green)')
     config.add_argument('--dir', help='a service folder with its own docs/specs/ (default: the repository root)')
     approve = add('approve', cmd_approve, 'spec')
     approve.add_argument('--by', help='the approver (default: git user.name)')
@@ -107,12 +100,6 @@ def main(argv=None):
         args = build_parser().parse_args(argv)
     except SystemExit as exit_:  # argparse already printed the usage error (or --help)
         return exit_.code if isinstance(exit_.code, int) else 2
-    try:  # a revert check that was killed left production files at their base version: put them back first
-        note = heal_revert(repo_root(pathlib.Path(getattr(args, 'repo', None) or pathlib.Path.cwd())))
-        if note:
-            print(note, file=sys.stderr)
-    except Exception:
-        pass
     try:
         code, payload, lines = args.func(args)
     except UsageError as err:

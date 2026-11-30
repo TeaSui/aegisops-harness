@@ -23,7 +23,7 @@ Promote a merged change into the living docs and record it on its spec: the step
    - `events.md`, `business-logic.md`.
    - `architecture.md`: change Code conventions or Test strategy only if a pattern, framework, runner command or test layout changed.
    - `data-model.md`.
-   - `security.md`: add the implemented rules from the spec's `### Security` to the register as `<feature>/<RULE-ID>` with a link to the spec; retire the rules of any superseded spec.
+   - `security.md`: add the implemented rules from the spec's `### Security` to the register as `<feature>/<control id>` (`SEC-1`) with a link to the spec; retire the rules of any superseded spec.
    - `configuration.md`.
    - `troubleshooting.md`: in Known concerns, add what the change introduced or left pending (from `DONE_WITH_CONCERNS`) and remove what it resolved.
    - `README.md`: the specs index and the ADR index.

@@ -1,5 +1,70 @@
 # Changelog
 
+## 8.3.1 — 2026-12-05
+
+### Fixed
+- `build` says to force-add only the spec folder when git ignores `docs/`, never `git add -f` on code paths (two trial runs committed `.pyc` files that way).
+- `aidlc advance <f> verified` can be run again when the spec is already at `verified` (it re-proves the suite and re-ticks the criteria); the `reviewed` gate told the user to do that, and the command refused it.
+
+### Added
+- **Acceptance criteria are ticked by the engine.** `aidlc advance <f> verified`, once it succeeds, changes `- [ ]` to `- [x]` in spec.md for every `Verify: test` criterion with a passing test in the proof (all traced ones when JUnit is waived); `Verify: check|manual|none` boxes are left to the main session. Nothing else in the file changes; a failed advance and `aidlc verify` write nothing. `advance --back` to `building` or earlier unticks every criterion.
+
+### Changed
+- **The `reviewed` gate fails an unticked `Verify: test` criterion** (re-run `aidlc advance <f> verified`) and warns, naming them, for unticked `Verify: check|manual` criteria. `none` criteria and numbered-list criteria are never reported. The review, verify, spec, plan and build skills and the README say who ticks what.
+
+## 8.3.0 — 2026-12-04
+
+Stay close to the book: features that *AI-Native Software Engineering* (chapters 5-10) does not teach and nothing in the plugin needs are deleted. The two approvals, the single reviewer, the contract rules, the docs commands, the question rounds, the task list, the three test runs, the TDD and secret gates, the ship gate and `aidlc ci`, PROGRESS.md and Learn, and the `deferred:` / `resolved:` guard stay.
+
+### Breaking
+- **The revert check is gone** (code, `verify.revert_check`, `aidlc config init --revert-check`, the `aidlc ci` part, the CI action text). The book's test-quality gate is mutation testing: run a mutation tool on the touched files inside the pinned `verify.cmd`. A leftover `verify.revert_check` key in `.aidlc.json` is ignored with a WARN; delete it.
+- **`aidlc task-done` takes only the spec and the task.** `--run` and `--cmd` are removed (unknown arguments); it sets `Status: done` once every check is ticked. The done check is a ticked box backed by the red and green runs.
+- **`aidlc verify` takes no `--cmd` or `--junit`**: the command is pinned by `.aidlc.json` on the default branch, so there is nothing to pass.
+- **`aidlc config show` and `aidlc status --fast` are removed.** `aidlc config init` stays; `aidlc status` always evaluates the gates.
+- **The old spec template (Problem Statement / User Stories / Implementation Decisions / Testing Decisions / Out of Scope) and `tickets.md` are no longer read.** `aidlc check` fails them with a message naming the book's sections (Goal, Context, Constraints, Acceptance Criteria, Non-Goals) and `tasks.md`. Rewrite the spec; rename `tickets.md` to `tasks.md`.
+- **The side states `abandoned` and `superseded` are removed.** `aidlc advance <f> abandoned|superseded` is an unknown stage and a README with that `status:` fails with "not an AIDLC stage". Delete the spec folder of dropped work; a replaced spec keeps `status: shipped` and gets `superseded_by: <slug>` (the docs commands still write that key). The ship gate no longer special-cases them.
+- **ship.md has no `version:` line and the shipped gate no longer checks CHANGELOG.md.** A leftover `version:` is ignored.
+- **The task fields `Owner:`, `Exit:` and `What to build:` are no longer parsed** (nothing read them); `aidlc next` prints only the files of a task.
+- **The `Ruling: <what> — why: … — if wrong: …` line is dropped.** Routine choices still go under Decided in PROGRESS.md, in plain words with their reason.
+- **The agent `aegisops-harness:security-engineer-subagent` and the skill `aegisops-harness:systematic-debugging` are removed.** The spec's `### Security` section is written by the main session (assets, threats, numbered controls `SEC-1`, ...) and the reviewer walks `references/security-review/checklist.md` against it; `fix` and `build` say how to find a root cause in two lines.
+- **`pr.py comments`, `pr.py reply` and `pr.py default-branch` are removed** (no skill ran them).
+- **Python API of `aidlc.py`:** `find_spec`, `load_spec`, `active_specs` and `next_batches` are removed (the hooks use `stage`, `check`, `specs_for_branch`; `resolve_spec` and `status` stay).
+
+### Changed
+- `verify` §3 (evidence for a claim) is one paragraph; `test-driven-development` keeps one short Mocks section.
+- documentation-layout.md: no old-template sentence, `superseded_by` marks a replaced spec.
+
+## 8.2.1 — 2026-12-03
+
+Three test runs per task: red, green, and the full suite once.
+
+### Breaking
+- **The revert check is opt-in.** `verify.revert_check` defaults to `false` (was `true`); `aidlc verify`, `advance verified` and `aidlc ci` run one suite, the pinned `verify.cmd`, unless the base config sets `revert_check: true`. `aidlc config init --no-revert-check` is replaced by `--revert-check`.
+- **`aidlc task-done` runs no test by default.** It needs every done check ticked, then sets `Status: done`; `--cmd` now needs `--run`.
+
+### Added
+- `verify.unit` in `.aidlc.json` (optional): the fast unit-test command of the task loop; `aidlc config init --unit CMD`, shown by `aidlc config show`.
+- `aidlc task-done --run [--cmd CMD]`: the old behaviour (runs the task's `Test:` or `--cmd`, done only on exit 0).
+- The `planned` gate warns when a task's `Test:` is the pinned full command.
+
+### Changed
+- `build` and `test-driven-development`: write the failing test, run the task's unit `Test:` (red), make it pass, run it again (green); never the full suite in the task loop. `verify` runs the full suite once.
+
+## 8.2.0 — 2026-12-02
+
+Skills are called directly; the session bootstrap is gone.
+
+### Breaking
+- **Skills are model-invocable.** `disable-model-invocation: true` is removed from every skill, so the model can invoke one with the Skill tool and every skill's one-line description is in each session. The two docs commands (`generate-service-docs`, `upgrade-service-docs`) keep the flag and stay user-started. `check-setup.py` and the description lint no longer fail a model-invocable skill (the lint now fails a skill that still has the flag).
+- **`session-bootstrap` and the SessionStart hook are removed** (`skills/session-bootstrap/`, `hooks/session-start`, its `hooks.json` entry, the bootstrap budget and the session-start checks). Its rules live where they are enforced: approvals in `hooks/ship-gate.py` and `approve`; TDD in `hooks/tdd-gate.py` and `build`; stop-and-ask and the path gate in `aidlc` and `build`; state files in `aidlc` and `spec`; one agent by default in `build`; the regression test in `fix`; evidence (output or `file:line`) in `review`; a block says why in the hook messages. The open-spec snapshot at session start is dropped; `aidlc status` shows it on request.
+
+### Added
+- **A hook refuses the `approve` skill when the model invokes it** (`Skill` tool, any spelling of `aegisops-harness:approve`): a person's sign-off is answered or typed, never invoked, now that skills are model-invocable.
+
+### Changed
+- **`aidlc` invokes each stage with the Skill tool** (`aegisops-harness:spec`, `plan`, `build`, `verify`, `review`, `ship`) instead of reading the stage's SKILL.md; `build` and `fix` do the same for `test-driven-development`, `systematic-debugging`, `verify`, `review` and `ship`. Paths to `references/` and `scripts/` are unchanged.
+- **Descriptions are one line (about 30 words).** Each stage skill says it runs only when the user asked for that stage or `/aegisops-harness:aidlc` runs it; `approve` says the model never invokes it.
+
 ## 8.1.2 — 2026-12-01
 
 A run you can watch.

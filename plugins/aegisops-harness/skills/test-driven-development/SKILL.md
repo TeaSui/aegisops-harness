@@ -1,7 +1,6 @@
 ---
 name: test-driven-development
-description: Red-green-refactor before any production code — the new test run and shown failing for the expected reason, then made to pass; prose and config changes get proportionate structural checks. Read by /aegisops-harness:build and /aegisops-harness:fix.
-disable-model-invocation: true
+description: "Red-green-refactor before any production code: run the new test, see it fail for the expected reason, then make it pass. Invoked by build and fix."
 user-invocable: false
 ---
 
@@ -27,8 +26,10 @@ Tests live at seams: the public interface where behaviour is observed without re
 
 ## Cycle
 
+Three test runs per change, the first two on the unit tests only: the failing test (red), the passing test (green), and the full suite once at `verify`. Run the task's `Test:` command (the unit command narrowed to the new test; `verify.unit` in `.aidlc.json` names the repository's); never the full suite in this loop.
+
 1. **RED:** one test, one behavior, named for the behavior, real code (mocks only when unavoidable), assertions derived from the criterion or requirement, never copied from the implementation.
-2. **Verify RED.** Passes at once → the behavior exists or the test misses it; fix the test, never force an unrelated failure. Errors → fix the error until it fails correctly. A failure you cannot explain is not valid red.
+2. **Verify RED** (run that command). Passes at once → the behavior exists or the test misses it; fix the test, never force an unrelated failure. Errors → fix the error until it fails correctly. A failure you cannot explain is not valid red.
 3. **GREEN:** the simplest code that passes. No unrequested options (YAGNI), no unrelated refactor.
 4. **Verify GREEN:** this test and the others pass, output clean (no new errors or warnings). A failure → fix the code, not the test.
 5. **REFACTOR** on green only, adding no behavior. Then the next failing test.
@@ -39,13 +40,9 @@ Cannot see how to test it → write the wished-for API and the assertion first. 
 
 Preserve it. Write the test from the requirement, then show it failing against the pre-change behavior: in an isolated copy or worktree, or by temporarily reversing only your own known patch (keep a recoverable copy including untracked files; restore it after). Never use blanket delete, reset or checkout as recovery. With interleaved edits or unclear provenance use an isolated reproduction; if red cannot be established safely, report that, and never present a passing-only test as a red-green cycle.
 
-## Mocks and test code
+## Mocks
 
-- Assert real behavior, never a mock's presence (`*-mock` test IDs).
-- No test-only methods on production classes; cleanup lives in test utilities.
-- Before mocking, know which side effects of the real method the test relies on; mock the slow or external layer beneath it. Unsure → run against the real implementation first.
-- Mock data mirrors the complete real schema, not only the fields this test reads.
-- Mock setup outweighs the test, or everything must be mocked → use an integration test or simplify the design (dependency injection).
+Assert real behaviour, never that a mock was called; mock only the slow or external layer, with data that mirrors the real schema. Mock setup that outweighs the test means an integration test fits better.
 
 ## Done when
 

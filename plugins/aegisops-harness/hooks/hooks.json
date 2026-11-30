@@ -1,35 +1,65 @@
 {
-  "description": "AegisOps-Harness gates: TDD (a failing test before production code), secret scan on commit and push, contract gate, ship gate (no merge before the shipped gate; the approve guard) and a short session snapshot. No prompt routing: workflows start only from slash commands.",
+  "description": "AegisOps-Harness gates: TDD (a failing test before production code), secret scan on commit and push, contract gate, ship gate (no merge before the shipped gate; the approve guard). No prompt routing and no session injection.",
   "hooks": {
     "PreToolUse": [
       {
         "matcher": "Bash",
         "hooks": [
-          {"type": "command", "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/security-gate.py\"", "timeout": 200},
-          {"type": "command", "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/ship-gate.py\"", "timeout": 60},
-          {"type": "command", "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/tdd-gate.py\" check", "timeout": 10},
-          {"type": "command", "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/contract-gate.py\"", "timeout": 20}
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/security-gate.py\"",
+            "timeout": 200
+          },
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/ship-gate.py\"",
+            "timeout": 60
+          },
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/tdd-gate.py\" check",
+            "timeout": 10
+          },
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/contract-gate.py\"",
+            "timeout": 20
+          }
         ]
       },
       {
         "matcher": "Edit|Write|MultiEdit",
         "hooks": [
-          {"type": "command", "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/tdd-gate.py\" check", "timeout": 10},
-          {"type": "command", "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/contract-gate.py\"", "timeout": 20}
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/tdd-gate.py\" check",
+            "timeout": 10
+          },
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/contract-gate.py\"",
+            "timeout": 20
+          }
         ]
       },
       {
         "matcher": "mcp__.*__(merge_pull_request|enable_pr_auto_merge)",
         "hooks": [
-          {"type": "command", "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/ship-gate.py\"", "timeout": 60}
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/ship-gate.py\"",
+            "timeout": 60
+          }
         ]
-      }
-    ],
-    "SessionStart": [
+      },
       {
-        "matcher": "startup|resume|clear|compact",
+        "matcher": "Skill",
         "hooks": [
-          {"type": "command", "command": "/bin/bash \"${CLAUDE_PLUGIN_ROOT}/hooks/session-start\"", "timeout": 10}
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/ship-gate.py\"",
+            "timeout": 60
+          }
         ]
       }
     ],
@@ -37,7 +67,11 @@
       {
         "matcher": "Bash",
         "hooks": [
-          {"type": "command", "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/tdd-gate.py\" record", "timeout": 10}
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/tdd-gate.py\" record",
+            "timeout": 10
+          }
         ]
       }
     ]

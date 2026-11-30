@@ -25,13 +25,11 @@ def repo_root(path):
 class Repo:
     """A repository root with cached file listing, fingerprint and test-file contents.
 
-    fast=True (status for the session-start snapshot) skips gh and the contract gate; only cheap git runs.
     base: the ref the repository config is read from and the branch is compared with (CI passes the PR's base ref);
     default: the default branch."""
 
-    def __init__(self, root, fast=False, base=None):
+    def __init__(self, root, base=None):
         self.root = pathlib.Path(root).resolve()
-        self.fast = fast
         self.base = base
 
     def git(self, *args, stdin=None):
@@ -208,7 +206,7 @@ class Spec:
             return {}, text, [fail(f'{label}:1: no frontmatter (--- block with status:, key:, …)')]
         findings = []
         status = meta.get('status') or 'proposed'
-        if status not in STAGES + SIDE:
+        if status not in STAGES:
             findings.append(fail(f'{label}: status: {status} is not an AIDLC stage'))
         return meta, text, findings
 
@@ -238,16 +236,11 @@ class Spec:
             return None, [fail(f'{self.label("spec.md")}: cannot be parsed ({err.__class__.__name__}: {err})')]
         return criteria, findings + spec_findings(text, self.label('spec.md'), criteria)
 
-    @property
-    def tasks_name(self):
-        """tasks.md; tickets.md (the 8.0.0 name) when that is the file the spec has."""
-        return 'tickets.md' if not (self.dir / 'tasks.md').is_file() and (self.dir / 'tickets.md').is_file() else 'tasks.md'
-
     @cached_property
     def tasks(self):
-        tasks, findings = self._parse(self.tasks_name, parse_tasks)
-        if self.tasks_name == 'tickets.md':
-            findings = [warn(f'{self.label("tickets.md")}: rename it to tasks.md (read as tasks.md for now)')] + findings
+        tasks, findings = self._parse('tasks.md', parse_tasks)
+        if tasks is None and not (self.dir / 'tasks.md').is_file() and (self.dir / 'tickets.md').is_file():
+            findings = findings + [fail(f'{self.label("tasks.md")}: missing; tickets.md is no longer read: rename it to tasks.md')]
         return tasks, findings
 
     @cached_property

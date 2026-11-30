@@ -10,7 +10,7 @@
   "plugins": [
     {
       "name": "aegisops-harness",
-      "description": "Slash-command driven backend lifecycle: spec → plan → build → verify → review → ship, with a pinned verify command, a revert check and a CI gate that recomputes the evidence on the pull request head.",
+      "description": "Slash-command driven backend lifecycle: spec → plan → build → verify → review → ship, with a pinned verify command, three test runs per task and a CI gate that recomputes the evidence on the pull request head.",
       "source": "./plugins/aegisops-harness",
       "category": "development",
       "homepage": "https://github.com/TeaSui/aegisops-harness"

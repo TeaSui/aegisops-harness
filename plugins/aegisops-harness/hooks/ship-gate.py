@@ -9,7 +9,7 @@ A direct push to the default branch is not a PR merge and is not seen: that is b
 A full-workflow change is bound to its branch by `aidlc advance <spec> building` (README `branch:`). The gate:
 - evaluates the spec as it is on the branch being merged: the current checkout when that branch is checked out,
   otherwise a temporary detached worktree of the PR head (or the branch);
-- re-checks specs already at `shipped` (code may have changed since), and refuses the branch of an abandoned spec;
+- re-checks specs already at `shipped` (code may have changed since);
 - refuses a PR whose head is not the commit checked locally, and a PR named through a variable;
 - a PR number that cannot be resolved to its branch (no gh, as in a cloud session) is judged by the checked-out branch.
 Branches with no bound spec (fast path, chores) are not gated. Blocks only on real findings; an infrastructure error
@@ -39,7 +39,6 @@ MERGE = re.compile(r'(^|[;&|\s])gh\s+pr\s+merge\b|pr\.py["\']?\s+merge\b'
 PR_REF = re.compile(r'\d+|https?://\S+/pull(?:-requests|requests)?/\d+\S*')
 HERE = pathlib.Path(__file__).resolve().parent
 PLUGIN_ROOT = HERE.parent
-POST_SHIP = ('superseded',)
 
 # -- approve guard -----------------------------------------------------------------------------------------------
 COMMAND = re.compile(r'<command-name>/?aegisops-harness:([\w-]+)</command-name>')
@@ -264,12 +263,6 @@ def problems_in(aidlc, root, branch):
     for path in aidlc.specs_for_branch(str(root), branch):
         stage = aidlc.stage(path)
         rel = pathlib.Path(path).resolve().relative_to(pathlib.Path(root).resolve()).as_posix()
-        if stage in POST_SHIP:
-            continue
-        if stage == 'abandoned':
-            problems.append((rel, stage, ['the spec bound to this branch was abandoned; do not merge its work '
-                                          '(remove `branch:` from its README if the branch now carries other work)']))
-            continue
         failures = [m for level, m in aidlc.check(path, 'shipped') if level == 'FAIL']
         if failures:
             problems.append((rel, stage, failures))
@@ -327,6 +320,13 @@ def main():
     except ValueError:
         return 0
     if not isinstance(payload, dict):
+        return 0
+    if payload.get('tool_name') == 'Skill':
+        name = str((payload.get('tool_input') or {}).get('skill', '')).strip().lower()
+        if name.split(':')[-1] == 'approve' and os.environ.get('AEGISOPS_HARNESS_APPROVE_GUARD', '').lower() != 'off':
+            return deny(['approve-guard: a person\'s sign-off is typed or answered by the user, never invoked by the model. '
+                         'Ask the user to answer "Approve spec|plan <slug> as written?" or to type '
+                         '/aegisops-harness:approve <slug> [--plan].'])
         return 0
     if payload.get('tool_name') == 'Bash' and os.environ.get('AEGISOPS_HARNESS_APPROVE_GUARD', '').lower() != 'off':
         for arguments in approve_calls(str((payload.get('tool_input') or {}).get('command', ''))):

@@ -13,31 +13,22 @@ def _set_verify(req, value, where):
     return []
 
 
-def _spec_mode(ranges):
-    """(required sections, name of the criteria section): the new shape, or the 8.0.0 template when it has stories."""
-    if 'acceptance criteria' not in ranges and 'user stories' in ranges:
-        return LEGACY_SECTIONS, 'user stories'
-    return SPEC_SECTIONS, 'acceptance criteria'
-
-
 def parse_spec(text, label, key):
     """(criteria, findings) for spec.md. Each top-level item under ## Acceptance Criteria (`- [ ] KEY-n: …` or a
-    numbered list, item n is KEY-n) is requirement <key>-<n>; the 8.0.0 template's numbered ## User Stories read the
-    same way. An item may end with `(Verify: check — <command>)`, `(Verify: manual — <reason>)` or
-    `(Verify: none — <reason>)` (not delivered here)."""
+    numbered list, item n is KEY-n) is requirement <key>-<n>. An item may end with `(Verify: check — <command>)`,
+    `(Verify: manual — <reason>)` or `(Verify: none — <reason>)` (not delivered here)."""
     lines, findings = strip_noise(text), []
     ranges = section_ranges(lines)
-    legacy = _spec_mode(ranges)[1] == 'user stories'
     items, current = [], None
-    start, end = ranges.get('user stories' if legacy else 'acceptance criteria', (0, 0))
+    start, end = ranges.get('acceptance criteria', (0, 0))
     for i in range(start + 1, end):
         line = lines[i]
-        match = re.match(r'^(\d+)[.)]\s+(.*\S)', line) if legacy else CRITERION.match(line)
+        match = CRITERION.match(line)
         if match:
-            box = not legacy and line[0] in '-*+'
+            box = line[0] in '-*+'
             number = None if box else int(re.match(r'\d+', line).group(0))
-            current = {'text': match.group(2 if legacy else 1), 'line': i + 1, 'box': box,
-                       'number': number}
+            current = {'text': match.group(1), 'line': i + 1, 'box': box, 'number': number,
+                       'ticked': (line[line.index('[') + 1] != ' ') if box else None}
             items.append(current)
         elif current and line.strip() and line[0] in ' \t':
             current['text'] += ' ' + line.strip()
@@ -47,7 +38,7 @@ def parse_spec(text, label, key):
     for item in items:
         where = f'{label}:{item["line"]}'
         given = CRITERION_ID.match(item['text'])
-        if given and not legacy:
+        if given:
             if given.group(1) != key:
                 findings.append(fail(f'{where}: criterion id {given.group(1)}-{given.group(2)} must start with the key {key}-'))
                 continue
@@ -59,7 +50,7 @@ def parse_spec(text, label, key):
             continue
         rid = f'{key}-{item["number"]}'
         criterion = {'id': rid, 'prefix': key, 'line': item['line'], 'title': item['text'], 'criteria': [item['text']],
-                     'verify': 'test', 'verify_detail': '', 'verify_line': None, 'priority': None}
+                     'verify': 'test', 'verify_detail': '', 'verify_line': None, 'ticked': item['ticked']}
         tag = STORY_VERIFY.search(item['text'])
         if tag:
             criterion['title'] = criterion['criteria'][0] = item['text'][:tag.start()].rstrip()
@@ -77,27 +68,26 @@ def spec_findings(text, label, criteria):
     """The accepted gate on spec.md: every section of the template present and filled, at least one criterion."""
     lines, findings = strip_noise(text), []
     ranges = section_ranges(lines)
-    sections, items = _spec_mode(ranges)
-    for name in sections:
+    for name in SPEC_SECTIONS:
         if name not in ranges:
             findings.append(fail(f'{label}: no "## {name.title()}" section (spec template)'))
             continue
         start, end = ranges[name]
-        if name != items and not any(x.strip() and not x.lstrip().startswith('#') for x in lines[start + 1:end]):
+        if name != 'acceptance criteria' and not any(x.strip() and not x.lstrip().startswith('#') for x in lines[start + 1:end]):
             findings.append(fail(f'{label}:{start + 1}: "## {name.title()}" is empty'))
-    if items in ranges and not criteria:
-        findings.append(fail(f'{label}: "## {items.title()}" has no acceptance criterion ("- [ ] <KEY>-1: …")'
-                             if items == 'acceptance criteria' else
-                             f'{label}: "## User Stories" has no numbered story ("1. As a <actor>, I want …")'))
+    if 'acceptance criteria' in ranges and not criteria:
+        findings.append(fail(f'{label}: "## Acceptance Criteria" has no acceptance criterion ("- [ ] <KEY>-1: …")'))
+    if 'user stories' in ranges or 'problem statement' in ranges:
+        findings.append(fail(f'{label}: the old Problem Statement / User Stories template is no longer read: write '
+                             'Goal, Context, Constraints, Acceptance Criteria and Non-Goals (skill spec)'))
     return findings
 
 
 def spec_security(text):
-    """spec.md records security decisions: a `### Security` heading or a **Security** bullet in Constraints (the
-    8.0.0 template: Implementation Decisions)."""
+    """spec.md records security decisions: a `### Security` heading or a **Security** bullet in Constraints."""
     lines, ranges = strip_noise(text), section_ranges(strip_noise(text))
-    return any(SECURITY_DECISION.match(x) for name in ('constraints', 'implementation decisions')
-               for x in lines[ranges.get(name, (0, 0))[0] + 1:ranges.get(name, (0, 0))[1]])
+    start, end = ranges.get('constraints', (0, 0))
+    return any(SECURITY_DECISION.match(x) for x in lines[start + 1:end])
 
 
 PLAN_TITLES = {'approach': 'Approach', 'trade-offs': 'Trade-offs', 'files affected': 'Files Affected',
@@ -117,8 +107,8 @@ def plan_doc_findings(text, label):
 
 
 def parse_tasks(text, label):
-    """(tasks, findings) for tasks.md (tickets.md before 8.0.0 final): `## T<n>: <title>` sections with `Blocked by:`, `Covers:`, `Status:`
-    (ready-for-agent | done), `What to build:`, acceptance checkboxes and optional `Test:`, `Files:`, `Owner:`."""
+    """(tasks, findings) for tasks.md: `## T<n>: <title>` sections with `Blocked by:`, `Covers:`, `Status:`
+    (ready-for-agent | done), acceptance checkboxes (the done checks) and optional `Test:`, `Files:`."""
     tickets, findings, current = [], [], None
     for n, line in enumerate(strip_noise(text), 1):
         heading = HEADING.match(line)
@@ -142,7 +132,7 @@ def parse_tasks(text, label):
             continue
         field = TICKET_FIELD.match(line.strip())
         if field:
-            name = {'blocked by': 'depends', 'blocked-by': 'depends', 'what to build': 'what'}.get(
+            name = {'blocked by': 'depends', 'blocked-by': 'depends'}.get(
                 field.group(1).lower(), field.group(1).lower())
             current['fields'].setdefault(name, field.group(2).strip())
             if name == 'status' and current['status_line'] is None:
@@ -153,12 +143,8 @@ def parse_tasks(text, label):
         criteria = raw.pop('criteria')
         status_line = raw.pop('status_line')
         raw['done'] = status.startswith('done')
-        raw['fields'].setdefault('owner', 'main')
-        if not raw['fields'].get('exit'):
-            raw['fields']['exit'] = '; '.join(c['text'] for c in criteria)
-        what = raw['fields'].pop('what', '')
         ticket = _task(raw)
-        ticket.update(criteria=criteria, status_line=status_line, what=what, ticket=True)
+        ticket.update(criteria=criteria, status_line=status_line)
         result.append(ticket)
     return result, findings
 
@@ -167,20 +153,16 @@ def _task(raw):
     fields = raw.pop('fields')
     covers = fields.get('covers')
     none = re.match(r'^none\b' + DASH + r'(.*)$', covers or '', re.I)
-    files, new = [], []
+    files = []
     for part in (fields.get('files') or '').split(','):
-        is_new = bool(re.search(r'\(new\)\s*$', part))
         part = re.sub(r'\(new\)\s*$', '', part).strip().strip('`\'"').strip()
         if part and part.lower() != 'none':
             part = re.sub(r'^\./', '', part)
             files.append(part + '**' if part.endswith('/') else part)
-            if is_new:
-                new.append(files[-1])
     raw.update({'covers': [] if none or covers is None else _covers(covers),
                 'covers_given': covers is not None, 'covers_none': none.group(1).strip() if none else None,
                 'depends': re.findall(r'\bT\d+\b', fields.get('depends') or ''),
-                'owner': fields.get('owner', ''), 'files': files, 'new_files': new,
-                'exit': fields.get('exit', ''), 'test': fields.get('test', '')})
+                'files': files, 'test': fields.get('test', '')})
     return raw
 
 
@@ -277,10 +259,10 @@ def parse_config(text, label):
       {"schema": 1,
        "verify": {"cmd": "<the full test suite>",
                   "junit": "<glob of the reports it writes>" | "none — <reason>",
-                  "revert_check": true},                          optional, default true
+                  "unit": "<the fast unit-test command>"},        optional: the task loop (red, green) runs this
        "ci": "required" | "none — <reason>"}                      optional, default required
 
-    config: cmd, junit (glob or None), junit_waiver, revert_check, ci_waiver. Waivers hold the reason."""
+    config: cmd, unit (or None), junit (glob or None), junit_waiver, ci_waiver. Waivers hold the reason."""
     try:
         data = json.loads(text)
     except ValueError as err:
@@ -312,11 +294,14 @@ def parse_config(text, label):
             junit_waiver = waiver.group(1).strip()
         else:
             glob = junit.strip()
-    revert = verify.get('revert_check', True)
-    if not isinstance(revert, bool):
-        findings.append(fail(f'{label}: "verify.revert_check" must be true or false'))
-        revert = True
-    return {'cmd': cmd.strip(), 'junit': glob, 'junit_waiver': junit_waiver, 'revert_check': revert,
+    if 'revert_check' in verify:
+        findings.append(warn(f'{label}: "verify.revert_check" was removed in 8.3.0 and is ignored: delete it '
+                             '(for tests that prove nothing, run a mutation-testing tool in the pinned command)'))
+    unit = verify.get('unit')
+    if unit is not None and (not isinstance(unit, str) or not unit.strip()):
+        findings.append(fail(f'{label}: "verify.unit" must be the command that runs the fast unit tests (omit it if none)'))
+        unit = None
+    return {'cmd': cmd.strip(), 'unit': unit.strip() if unit else None, 'junit': glob, 'junit_waiver': junit_waiver,
             'ci_waiver': _switch(data.get('ci'), '"ci"', label, findings)}, findings
 
 
@@ -396,7 +381,7 @@ def review_findings(review, label):
 def parse_ship(text, label):
     meta, start = parse_frontmatter(text)
     raw, lines = strip_noise(text, fences=False), strip_noise(text)
-    ship = {'decision': (meta or {}).get('decision', ''), 'version': (meta or {}).get('version', ''),
+    ship = {'decision': (meta or {}).get('decision', ''),
             'frontmatter': meta is not None, 'sections': {}, 'ci': None, 'ci_line': None}
     for name, (head, end) in section_ranges(lines, start).items():
         ship['sections'][name] = any(x.strip() for x in raw[head + 1:end])
@@ -409,10 +394,10 @@ def parse_ship(text, label):
 
 
 def ship_findings(ship, label):
-    """Structure checks of ship.md (CI and changelog are checked by the gate)."""
+    """Structure checks of ship.md (CI is checked by the gate)."""
     findings = []
     if not ship['frontmatter']:
-        findings.append(fail(f'{label}:1: no frontmatter (decision: GO, version: …)'))
+        findings.append(fail(f'{label}:1: no frontmatter (decision: GO)'))
     if ship['decision'] != 'GO':
         findings.append(fail(f'{label}: decision is {ship["decision"] or "missing"!s}, not GO'))
     for title in ('Rollback', 'Post-release verification', 'Learn'):

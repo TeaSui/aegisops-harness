@@ -52,28 +52,6 @@ Refunds move money: authorization by role; amounts validated server side.
 ## Non-Goals
 - Partial refunds.
 """
-LEGACY_SPEC = """# Refunds
-
-## Problem Statement
-Support cannot refund captured payments.
-
-## Solution
-A refund endpoint that returns the money to the payer.
-
-## User Stories
-1. As support staff, I want to refund a captured payment, so that the customer is paid back.
-2. As support staff, I want refunds visible within 60 s (Verify: check — k6 run load/refund-visibility.js)
-
-## Implementation Decisions
-### Security
-Refunds move money: authorization by role; amounts validated server side.
-
-## Testing Decisions
-One unit test per story.
-
-## Out of Scope
-Partial refunds.
-"""
 TASKS = """# Plan
 
 ## T1: Refund model
@@ -124,7 +102,6 @@ Verdict: APPROVE
 """
 SHIP = """---
 decision: GO
-version: n/a — internal service
 ---
 ## Checks
 - CI: green
@@ -222,10 +199,10 @@ class Base(unittest.TestCase):
         except ValueError:
             self.fail(f'not JSON: {out!r} {err!r}')
 
-    def pin(self, cmd='true', junit='none — the fixture runner writes no JUnit', revert_check=False, **top):
+    def pin(self, cmd='true', junit='none — the fixture runner writes no JUnit', **top):
         """Write the repository config (.aidlc.json) in the working tree. With none on main this is onboarding mode,
         which the engine accepts with a warning; reading it from the default branch is tested in test_proof.py."""
-        config = {'schema': 1, 'verify': {'cmd': cmd, 'junit': junit, 'revert_check': revert_check},
+        config = {'schema': 1, 'verify': {'cmd': cmd, 'junit': junit},
                   'ci': 'none — the fixture has no CI'}
         config.update(top)
         return self.write('.aidlc.json', json.dumps(config, indent=2) + '\n')
@@ -274,8 +251,8 @@ class Base(unittest.TestCase):
         self.write('load/refund-visibility.js', 'export default function () {}\n')
         self.pin()
         self.commit('code')
-        self.assertEqual(self.cli('task-done', 'refunds', 'T1', '--cmd', 'true')[0], 0)
-        self.assertEqual(self.cli('task-done', 'refunds', 'T2', '--cmd', 'true')[0], 0)
+        self.assertEqual(self.cli('task-done', 'refunds', 'T1')[0], 0)
+        self.assertEqual(self.cli('task-done', 'refunds', 'T2')[0], 0)
 
     def reviewed_ready(self):
         self.verified_ready()
@@ -330,7 +307,7 @@ class DocContractTest(Base):
 
     def test_the_run_is_visible_tasks_and_foreground_commands(self):
         root = PLUGIN
-        for stage, needles in (('aidlc', ('TaskCreate', 'TaskUpdate', 'foreground')), ('build', ('TaskCreate', 'foreground')),
+        for stage, needles in (('aidlc', ('TaskCreate', 'TaskUpdate', 'foreground')), ('build', ('TaskCreate', 'foreground', 'git add -f docs/specs/<slug>')),
                                ('verify', ('foreground', 'Monitor'))):
             text = (root / 'skills' / stage / 'SKILL.md').read_text()
             for needle in needles:
@@ -346,10 +323,9 @@ class DocContractTest(Base):
         layout = (root / 'references' / 'documentation-layout.md').read_text()
         for gone in ('aidlc.py" trace', 'advance <spec> implemented', 'tickets.md', 'ledger.md', 'partially-implemented'):
             self.assertNotIn(gone, upgrade)
-            self.assertNotIn(gone, layout.replace('(Problem Statement, User Stories, `tickets.md`)', ''))
+            self.assertNotIn(gone, layout)
         self.assertIn('docs_promoted', upgrade)
         self.assertIn('upgrade-service-docs', (root / 'skills' / 'ship' / 'SKILL.md').read_text())
-        self.assertIn('upgrade-service-docs', (root / 'skills' / 'session-bootstrap' / 'SKILL.md').read_text())
 
     def test_the_shared_reference_is_gone_and_each_stage_carries_its_own_format(self):
         self.assertFalse((PLUGIN / 'references' / 'aidlc.md').exists())
@@ -402,15 +378,14 @@ class AcceptedGateTest(Base):
         self.assertEqual([c['id'] for c in criteria], ['RFD-1', 'RFD-2'])
         self.assertEqual(criteria[1]['verify'], 'check')
 
-    def test_the_old_template_is_still_accepted(self):
-        """A spec written in the 8.0.0 template (stories, Out of Scope) keeps passing: stories are the criteria."""
+    def test_the_old_template_is_refused_with_a_message_that_says_what_to_write(self):
+        """8.3.0: the Problem Statement / User Stories template is no longer read."""
+        old = '# Refunds\n\n## Problem Statement\nx\n\n## User Stories\n1. As support, I want refunds.\n\n## Out of Scope\nx\n'
         self.accepted_ready()
-        self.spec_file('spec.md', LEGACY_SPEC)
-        self.assertPasses(aidlc.check(self.spec, 'accepted'))
-        criteria, _ = aidlc.parse_spec(LEGACY_SPEC, 'spec.md', 'RFD')
-        self.assertEqual([c['id'] for c in criteria], ['RFD-1', 'RFD-2'])
-        self.spec_file('spec.md', LEGACY_SPEC.replace('Partial refunds.\n', ''))
-        self.assertFails(aidlc.check(self.spec, 'accepted'), '"## Out Of Scope" is empty')
+        self.spec_file('spec.md', old)
+        findings = aidlc.check(self.spec, 'accepted')
+        self.assertFails(findings, 'no "## Goal" section')
+        self.assertFails(findings, 'old Problem Statement / User Stories template is no longer read')
 
     def test_an_external_contract_without_a_contracts_section_warns(self):
         self.accepted_ready(contract='external')
@@ -419,10 +394,6 @@ class AcceptedGateTest(Base):
 
     def test_security_decisions_or_a_reasoned_waiver(self):
         no_security = SPEC.replace('### Security\n', '### Notes\n')
-        legacy = LEGACY_SPEC
-        self.accepted_ready()
-        self.spec_file('spec.md', legacy)
-        self.assertPasses(aidlc.check(self.spec, 'accepted'))  # the old template keeps its Implementation Decisions
         self.accepted_ready()
         self.spec_file('spec.md', no_security)
         self.assertFails(aidlc.check(self.spec, 'accepted'), 'security controls')
@@ -499,17 +470,24 @@ class PlannedGateTest(Base):
         self.spec_file('plan.md', PLAN)
         self.assertPasses(aidlc.check(self.spec, 'planned'))
 
-    def test_a_repository_with_tickets_md_still_plans_with_a_warning(self):
+    def test_tickets_md_is_no_longer_read(self):
+        """8.3.0: tasks.md only; a leftover tickets.md gets a message that says what to do."""
         self.accepted_ready(status='accepted')
         self.spec_file('tickets.md', TASKS)
-        findings = aidlc.check(self.spec, 'planned')
-        self.assertTrue(any(l == 'WARN' and 'rename' in m and 'tickets.md' in m for l, m in findings), findings)
-        self.assertFalse([m for m in self.fails(findings) if 'tickets.md' in m or 'tasks.md' in m])
         self.spec_file('plan.md', PLAN)
-        self.assertPasses(aidlc.check(self.spec, 'planned'))
-        self.assertEqual(self.cli('task-done', 'refunds', 'T1', '--cmd', 'true')[0], 0)
-        self.assertEqual((self.spec / 'tickets.md').read_text().count('Status: done'), 1)
-        self.assertFalse((self.spec / 'tasks.md').exists())
+        findings = aidlc.check(self.spec, 'planned')
+        self.assertFails(findings, 'tasks.md: missing')
+        self.assertFails(findings, 'tickets.md is no longer read: rename it to tasks.md')
+
+    def test_a_test_that_is_the_full_suite_warns(self):
+        self.pin('make test')
+        text = self.ticket('T1', covers='RFD-1').replace('Files:', 'Test: make test\nFiles:') + \
+            self.ticket('T2').replace('Files:', 'Test: make unit -k t2\nFiles:')
+        findings = self.plan(text)
+        self.assertPasses(findings)
+        warns = [m for level, m in findings if level == 'WARN']
+        self.assertTrue(any('T1' in m and 'runs the full suite' in m and 'unit command' in m for m in warns), warns)
+        self.assertFalse(any('T2' in m and 'full suite' in m for m in warns), warns)
 
     def test_oversized_tasks_warn_but_do_not_fail(self):
         big = self.ticket('T1', covers='RFD-1', files='src/api/a.py, src/db/b.py, src/ui/c.py, tests/d.py')
@@ -562,40 +540,34 @@ class BuildingGateTest(Base):
 
 
 class TaskDoneTest(Base):
-    def test_a_green_command_ticks_the_ticket_and_a_red_one_does_not(self):
+
+    def test_task_done_runs_no_test(self):
         self.building()
-        self.assertEqual(self.cli('task-done', 'refunds', 'T1', '--cmd', 'false')[0], 1)
-        self.assertNotIn('Status: done', (self.spec / 'tasks.md').read_text())
-        self.assertEqual(self.cli('task-done', 'refunds', 'T1', '--cmd', 'true')[0], 0)
+        self.spec_file('tasks.md', TASKS.replace('Test: true\n', 'Test: touch ran.marker\n', 1))
+        code, out, err = self.cli('task-done', 'refunds', 'T1')
+        self.assertEqual(code, 0, out + err)
+        self.assertFalse((self.repo / 'ran.marker').exists())
         self.assertEqual((self.spec / 'tasks.md').read_text().count('Status: done'), 1)
+        self.assertNotIn('exited', out)
+
+
 
     def test_an_unticked_criterion_blocks_done(self):
         self.building()
         self.spec_file('tasks.md', TASKS.replace('- [x] a full', '- [ ] a full'))
-        code, out, _ = self.cli('task-done', 'refunds', 'T1', '--cmd', 'true')
+        code, out, _ = self.cli('task-done', 'refunds', 'T1')
         self.assertEqual(code, 1)
         self.assertIn('acceptance criterion not ticked', out)
 
-    def test_unknown_task_and_missing_command(self):
+    def test_unknown_task(self):
         self.building()
         self.assertEqual(self.cli('task-done', 'refunds', 'T9')[0], 2)
-        self.spec_file('tasks.md', TASKS.replace('Test: true\n', ''))
-        self.assertEqual(self.cli('task-done', 'refunds', 'T1')[0], 2)
 
-    def test_tick_by_id_after_the_command_edited_the_plan(self):
-        self.building()
-        cmd = ("python3 -c \"p='docs/specs/refunds/tasks.md'; s=open(p).read(); "
-               "open(p,'w').write('# Plan\\n\\nIntro added while T1 ran.\\n' + s)\"")
-        self.assertEqual(self.cli('task-done', 'refunds', 'T1', '--cmd', cmd)[0], 0)
-        text = (self.spec / 'tasks.md').read_text()
-        self.assertIn('Intro added', text)
-        self.assertEqual(text.count('Status: done'), 1)
 
     def test_parallel_task_done_keeps_every_tick(self):
         self.building()
-        procs = [subprocess.Popen([sys.executable, str(PLUGIN / 'scripts' / 'aidlc.py'), 'task-done', 'refunds', t,
-                                   '--cmd', 'sleep 0.2'], cwd=self.repo, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-                 for t in ('T1', 'T2')]
+        procs = [subprocess.Popen([sys.executable, str(PLUGIN / 'scripts' / 'aidlc.py'), 'task-done', 'refunds', t],
+                                  cwd=self.repo, stdout=subprocess.PIPE, stderr=subprocess.PIPE) for t in ('T1', 'T2')]
         self.assertEqual([proc.wait(30) for proc in procs], [0, 0])
         self.assertEqual((self.spec / 'tasks.md').read_text().count('Status: done'), 2)
 
@@ -604,22 +576,11 @@ class TaskDoneTest(Base):
         for name in ('tasks.md', 'README.md'):
             path = self.spec / name
             path.write_bytes(path.read_bytes().replace(b'\r\n', b'\n').replace(b'\n', b'\r\n'))
-        self.assertEqual(self.cli('task-done', 'refunds', 'T1', '--cmd', 'true')[0], 0)
+        self.assertEqual(self.cli('task-done', 'refunds', 'T1')[0], 0)
         self.assertEqual(self.cli('advance', 'refunds', 'planned', '--back', '--reason', 'x')[0], 0)
         for name in ('tasks.md', 'README.md'):
             data = (self.spec / name).read_bytes()
             self.assertEqual(data.count(b'\n'), data.count(b'\r\n'), name)
-
-    def test_timeout_without_killpg(self):
-        self.building()
-        saved = os.killpg
-        del os.killpg
-        try:
-            code, out, _ = self.cli('task-done', 'refunds', 'T1', '--cmd', 'sleep 5', '--timeout', '1')
-        finally:
-            os.killpg = saved
-        self.assertEqual(code, 1)
-        self.assertIn('timed out', out)
 
 
 class VerifiedGateTest(Base):
@@ -683,11 +644,11 @@ class StatelessVerifyTest(Base):
         self.assertEqual(self.cli('advance', 'refunds', 'verified')[0], 1)
         self.assertFalse((self.repo / 'ignored' / 'ran.txt').exists())
 
-    def test_the_command_is_pinned(self):
+    def test_the_command_is_not_an_argument(self):
         self.verified_ready()
         code, _, err = self.cli('verify', 'refunds', '--cmd', 'echo hi')
         self.assertEqual(code, 2)
-        self.assertIn('pinned', err)
+        self.assertIn('unrecognized arguments', err)
 
 
 class ReviewedGateTest(Base):
@@ -812,14 +773,12 @@ class ShippedGateTest(Base):
         self.spec_file('ship.md', SHIP.replace('CI: green', 'CI: red'))
         self.assertFails(aidlc.check(self.spec, 'shipped'), 'CI is not green')
 
-    def test_changelog_must_mention_the_version(self):
+    def test_ship_md_has_no_version_and_no_changelog_check(self):
+        """8.3.0: the book does not teach a version line or a changelog gate; a leftover `version:` is ignored."""
         self.shipped_ready()
         self.write('CHANGELOG.md', '# Changelog\n## 1.0.0\n')
-        self.spec_file('ship.md', SHIP.replace('n/a — internal service', '1.2.0'))
-        self.assertFails(aidlc.check(self.spec, 'shipped'), 'does not mention version 1.2.0')
-        self.write('CHANGELOG.md', '# Changelog\n## 1.2.0\n')
+        self.spec_file('ship.md', SHIP.replace('decision: GO\n', 'decision: GO\nversion: 1.2.0\n'))
         self.assertPasses(aidlc.check(self.spec, 'shipped'))
-
 
 class AdvanceTest(Base):
     def test_one_stage_at_a_time(self):
@@ -855,13 +814,12 @@ class AdvanceTest(Base):
         self.assertNotIn('approved_by: Tea', (self.spec / 'README.md').read_text())
         self.assertEqual(self.cli('advance', 'refunds', 'accepted')[0], 1)  # it needs a new approval
 
-    def test_abandoned_and_superseded(self):
+    def test_abandoned_and_superseded_are_gone(self):
         self.accepted_ready()
-        self.assertEqual(self.cli('advance', 'refunds', 'abandoned')[0], 2)
-        self.assertEqual(self.cli('advance', 'refunds', 'superseded')[0], 1)
-        self.assertEqual(self.cli('advance', 'refunds', 'abandoned', '--reason', 'dropped')[0], 0)
-        self.assertEqual(self.cli('advance', 'refunds', 'abandoned', '--reason', 'again')[0], 2)
-
+        for side in ('abandoned', 'superseded'):
+            self.assertEqual(self.cli('advance', 'refunds', side, '--reason', 'x')[0], 2, side)
+        self.readme(status='abandoned')
+        self.assertFails(aidlc.check(self.spec, 'accepted'), 'status: abandoned is not an AIDLC stage')
 
 class ApproveTest(Base):
     def test_approve_records_the_spec_approval(self):
@@ -942,15 +900,13 @@ class StatusAndResolutionTest(Base):
         code, payload = self.cli_json('status')
         self.assertEqual((code, len(payload['specs'])), (0, 3))
 
-    def test_active_specs(self):
-        self.assertEqual(aidlc.active_specs(self.repo), [self.old, self.spec, self.payouts])
 
     def test_slug_and_path_resolution(self):
-        self.assertEqual(aidlc.find_spec(self.repo, 'refunds'), self.spec)
-        self.assertEqual(aidlc.find_spec(self.repo, 'docs/specs/refunds'), self.spec)
-        self.assertIsNone(aidlc.find_spec(self.repo, 'nope'))
+        self.assertEqual(aidlc.resolve_spec(self.repo, 'refunds')[0], self.spec)
+        self.assertEqual(aidlc.resolve_spec(self.repo, 'docs/specs/refunds')[0], self.spec)
+        self.assertIsNone(aidlc.resolve_spec(self.repo, 'nope')[0])
         self.readme(spec=self.repo / 'other' / 'docs' / 'specs' / 'refunds', key='RFX')
-        self.assertIsNone(aidlc.find_spec(self.repo, 'refunds'))
+        self.assertIsNone(aidlc.resolve_spec(self.repo, 'refunds')[0])
         code, _, err = self.cli('check', 'refunds')
         self.assertEqual(code, 2)
         self.assertIn('ambiguous', err)
@@ -960,19 +916,13 @@ class StatusAndResolutionTest(Base):
         self.assertEqual(self.cli('check', 'payouts')[0], 1)
         self.assertEqual(self.cli('check', 'refunds', '--to', 'nonsense')[0], 2)
 
-    def test_load_spec(self):
-        data = aidlc.load_spec(self.spec)
-        self.assertEqual(data['slug'], 'refunds')
-        self.assertEqual([r['id'] for r in data['requirements']], ['RFD-1', 'RFD-2'])
-        self.assertIsNone(data['tasks'])
-        self.assertEqual(data['errors'], [])
 
     def test_specs_at_any_depth_untracked_included_ignored_excluded(self):
         deep = self.repo / 'platform' / 'svc' / 'docs' / 'specs' / 'deep-one'
         self.readme(spec=deep, key='DEP')
         self.readme(spec=self.repo / 'ignored' / 'docs' / 'specs' / 'hidden', key='HID')
-        self.assertEqual(aidlc.find_spec(self.repo, 'deep-one'), deep)
-        self.assertIsNone(aidlc.find_spec(self.repo, 'hidden'))
+        self.assertEqual(aidlc.resolve_spec(self.repo, 'deep-one')[0], deep)
+        self.assertIsNone(aidlc.resolve_spec(self.repo, 'hidden')[0])
         self.readme(spec=deep, key='RFD')
         self.assertFails(aidlc.check(self.spec, 'accepted'), 'platform/svc/docs/specs/deep-one')
 
@@ -990,11 +940,6 @@ class StatusAndResolutionTest(Base):
         self.readme(spec=folder / 'a' / 'b' / 'docs' / 'specs' / 'x', key='XX')
         self.readme(spec=folder / 'node_modules' / 'p' / 'docs' / 'specs' / 'y', key='YY')
         self.assertEqual([i['slug'] for i in aidlc.status(folder)], ['x'])
-
-    def test_fast_status_runs_no_contract_gate(self):
-        self.readme(contract='external')
-        item = [i for i in aidlc.status(self.repo, fast=True) if i['slug'] == 'refunds'][0]
-        self.assertTrue(item['passes'], item)
 
 
 class RobustnessTest(Base):
@@ -1016,7 +961,7 @@ class RobustnessTest(Base):
 
     def test_every_command_prints_json(self):
         self.verified_ready()
-        commands = [('status',), ('check', 'refunds'), ('next', 'refunds'), ('task-done', 'refunds', 'T1', '--cmd', 'true'),
+        commands = [('status',), ('check', 'refunds'), ('next', 'refunds'), ('task-done', 'refunds', 'T1'),
                     ('verify', 'refunds'), ('advance', 'refunds', 'verified'), ('init', 'payouts', '--key', 'PAY'),
                     ('approve', 'refunds', '--by', 'Tea'), ('check', 'nope')]
         for argv in commands:
