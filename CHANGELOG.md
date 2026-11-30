@@ -4,6 +4,7 @@
 
 ### Fixed
 - `build` says to force-add only the spec folder when git ignores `docs/`, never `git add -f` on code paths (two trial runs committed `.pyc` files that way).
+- `aidlc advance <f> verified` can be run again when the spec is already at `verified` (it re-proves the suite and re-ticks the criteria); the `reviewed` gate told the user to do that, and the command refused it.
 
 ### Added
 - **Acceptance criteria are ticked by the engine.** `aidlc advance <f> verified`, once it succeeds, changes `- [ ]` to `- [x]` in spec.md for every `Verify: test` criterion with a passing test in the proof (all traced ones when JUnit is waived); `Verify: check|manual|none` boxes are left to the main session. Nothing else in the file changes; a failed advance and `aidlc verify` write nothing. `advance --back` to `building` or earlier unticks every criterion.

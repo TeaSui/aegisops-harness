@@ -269,7 +269,7 @@ def _advance(spec, target, args):
     if args.back:
         return _move_back(spec, current, target, args.reason, payload)
     expected = STAGES[STAGES.index(target) - 1] if target in STAGES[1:] else None
-    if expected != current:
+    if expected != current and not (target == 'verified' and current == 'verified'):  # verified re-runs: re-prove, re-tick
         raise UsageError(f'{current} cannot advance to {target} (next: {next_stage(current) or "none"}; '
                          'use --back --reason to move backwards)')
     findings = [] if spec.key else [fail(f'{spec.label("README.md")}: no valid key: — add "key: <2-6 capitals>" '

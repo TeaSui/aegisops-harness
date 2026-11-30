@@ -296,6 +296,16 @@ class TickCriteriaTest(ConfigCase):
     def ok_report(self):
         return junit(('RFD-1 refunds', 'pass'), ('RFD-3 settings', 'pass'))
 
+    def test_tick_9_verified_can_be_re_run_at_verified_to_re_prove_and_re_tick(self):
+        self.run_ready(self.ok_report())
+        self.assertEqual(self.cli('advance', 'refunds', 'verified')[0], 0)
+        ticked = self.spec_bytes()
+        (self.spec / 'spec.md').write_bytes(ticked.replace(b'- [x] RFD-1:', b'- [ ] RFD-1:'))
+        code, out, err = self.cli('advance', 'refunds', 'verified')  # already at verified: re-run, not an error
+        self.assertEqual(code, 0, out + err)
+        self.assertEqual(self.spec_bytes(), ticked)
+        self.assertIn('verified → verified', out)
+
     def test_tick_1_only_the_proven_test_criteria_change_byte_for_byte(self):
         self.run_ready(self.ok_report())
         before = self.spec_bytes()
