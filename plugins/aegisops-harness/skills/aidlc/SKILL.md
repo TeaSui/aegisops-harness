@@ -25,16 +25,12 @@ Read the stage's file, follow it to its end, go straight to the next row:
 
 ## Stops (the only ones)
 
-1. **Two stops: the spec and the plan.** At each one, ask in rounds until you are 99% sure that the stages after it can finish without asking the user anything (see Confidence below). A round is one `AskUserQuestion` call of up to 4 questions: one per concern (an open decision, a risk to accept, a point the sources do not settle, a departure from the request), 2-3 options each, the recommended one first and labelled `(Recommended)`. After each answer revise the artifact, check your confidence again, and ask the next round while you are below 99%; a round that turns up nothing new ends the loop. Then ask `Approve spec <slug> as written?` (at the plan: `Approve plan <slug> as written?`) with the options `Approve spec as written (Recommended)` and `Change something first`. Then `aidlc approve <slug>` (at the plan add `--plan`): the user's `Approve` answer lets the hook through once, and typing `/aegisops-harness:approve <slug> [--plan]` does too. After the plan approval carry straight on to `ship`: no other question and no stop between the two. Input that hands the decisions over ("do not ask", "end to end", `Status: ready-for-agent`) records `aidlc approve ... --delegated` instead (nobody read it: say so first in the report).
+1. **Two stops: the spec and the plan.** Each is the approval stop of that stage's skill (`spec` step 6, `plan` step 4); this skill adds nothing to it. After the plan approval carry straight on to `ship`: no other question and no stop between the two. Input that hands the decisions over ("do not ask", "end to end", `Status: ready-for-agent`) records `aidlc approve ... --delegated` instead (nobody read it: say so first in the report).
 2. **A missing contract:** ask once, stop BLOCKED until supplied; never assume an endpoint or field.
 3. **Stop-and-ask:** 3 failed attempts at the same cause; data deletion or a migration; code that contradicts the spec; a path the bootstrap lists for a human (migrations, auth, payments, infra, CI files, destructive SQL: stop with the diff for them to read).
 4. **Merge and deploy** need the user's words ("merge", "release", "deploy"); else stop with the PR open and `shipped`.
 
-A gate that fails is not a stop: fix what it names and rerun. Open questions are asked before the spec is written; what stays unanswered is an `Assumption:` line in spec.md Context; rulings go under Decided in PROGRESS.md.
-
-## Confidence (what 99% means)
-
-The checklist is in the stage skill (`skills/spec/SKILL.md` step 6, `skills/plan/SKILL.md` step 4): the same rounds apply whether the stage runs here or alone. For every later stage ask yourself "what would this stage have to ask me?" and ask it at the stop.
+A gate that fails is not a stop: fix what it names and rerun. Open questions are asked at those two stops; what stays unanswered is an `Assumption:` line in spec.md Context; rulings go under Decided in PROGRESS.md.
 
 ## States and PROGRESS.md
 

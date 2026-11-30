@@ -319,9 +319,9 @@ class DocContractTest(Base):
     def test_the_two_stops_ask_with_recommended_options_and_nothing_else(self):
         root = PLUGIN
         aidlc = (root / 'skills' / 'aidlc' / 'SKILL.md').read_text()
-        for needle in ('Two stops: the spec and the plan', '(Recommended)', 'Approve spec <slug> as written?',
-                       'Approve plan <slug> as written?', 'no other question', '99% sure', '## Confidence'):
-            self.assertIn(needle, aidlc)
+        self.assertIn('Two stops: the spec and the plan', aidlc)
+        self.assertIn('no other question', aidlc)
+        self.assertNotIn('99%', aidlc)  # the rounds and the checklist live in the stage skills only
         for stage in ('spec', 'plan'):  # run alone, each stage asks in rounds until 99% sure, with its own checklist
             text = (root / 'skills' / stage / 'SKILL.md').read_text()
             for needle in ('AskUserQuestion', '99% sure', 'Confidence', 'whether this stage runs alone'):
