@@ -322,7 +322,7 @@ def parse_config(text, label):
 
 def parse_review(text, label):
     """(review, findings): review.md is one checklist (`- acceptance: pass — <evidence>`), the findings
-    (`- [ ] R1 (blocker): file:line — one-line fix`, closed with `fixed:` or `cleared:`) and a `Verdict:` line."""
+    (`- [ ] R1 (blocker): file:line — one-line fix`, closed with `fixed:`, `cleared:` or `deferred:`) and a `Verdict:` line."""
     meta, start = parse_frontmatter(text)
     lines = strip_noise(text)
     review = {'round': (meta or {}).get('round', ''), 'checks': {}, 'findings': [], 'verdict': None, 'verdict_line': None}
@@ -373,8 +373,15 @@ def review_findings(review, label):
         if item['open']:
             findings.append(fail(f'{where}: open blocker {name}: {item["text"][:100]}') if item['severity'] == 'blocker'
                             else warn(f'{where}: open {item["severity"] or "finding"} {name}: {item["text"][:100]}'))
-        elif not re.search(r'\b(fixed|cleared)\s*:', item['text'], re.I):
-            findings.append(fail(f'{where}: {name} is closed but says neither "fixed:" nor "cleared:"'))
+        elif not re.search(r'\b(fixed|cleared|deferred)\s*:', item['text'], re.I):
+            findings.append(fail(f'{where}: {name} is closed but says none of "fixed:", "cleared:" or "deferred:"'))
+        elif re.search(r'\bdeferred\s*:', item['text'], re.I):
+            findings.append(warn(f'{where}: {name} is an owner decision, not a fix: it blocks shipping until the line '
+                                 f'says "resolved: <who decided what>"'))
+        elif item['severity'] == 'blocker' and re.search(r'\bcleared\s*:.*\b(non-?goals?|assumptions?|spec (line|context))\b',
+                                                         item['text'], re.I):
+            findings.append(warn(f'{where}: blocker {name} is cleared by the spec\'s own Non-Goals or Assumptions: if that '
+                                 'text did not come from the source ticket or the owner, close it "deferred:" instead'))
     if review['verdict'] is None:
         findings.append(fail(f'{label}: no "Verdict: APPROVE" or "Verdict: REQUEST_CHANGES" line'))
     elif review['verdict'] != 'APPROVE':

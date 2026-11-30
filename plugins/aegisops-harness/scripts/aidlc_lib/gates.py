@@ -155,7 +155,21 @@ def gate_shipped(spec):
     if ship is None:
         return unique(findings + (spec.missing('ship.md') if not problems else []))
     label = spec.label('ship.md')
+    findings += _open_owner_decisions(spec)
     return unique(findings + ship_findings(ship, label) + _ci_findings(spec, ship, label) + _changelog(spec, ship, label))
+
+
+def _open_owner_decisions(spec):
+    """A review finding closed `deferred:` is the owner's call: shipping waits until its line says `resolved:`."""
+    review, _ = spec.review
+    if review is None:
+        return []
+    label = spec.label('review.md')
+    return [fail(f'{label}:{item["line"]}: owner decision open for {item["id"] or "a finding"}: the line needs '
+                 f'"resolved: <who decided what>" before this ships')
+            for item in review['findings']
+            if not item['open'] and re.search(r'\bdeferred\s*:', item['text'], re.I)
+            and not re.search(r'\bresolved\s*:', item['text'], re.I)]
 
 
 def gh_checks(root, branch):

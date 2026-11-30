@@ -691,7 +691,19 @@ class ReviewedGateTest(Base):
 
     def test_a_closed_finding_says_how(self):
         self.assertFails(self.review(REVIEW.replace('fixed: guard added in 4f2a1c', 'done')),
-                         'neither "fixed:" nor "cleared:"')
+                         'none of "fixed:", "cleared:" or "deferred:"')
+
+    def test_a_deferred_finding_closes_but_warns_that_the_owner_decides(self):
+        text = REVIEW.replace('fixed: guard added in 4f2a1c', 'deferred: the ticket asks for X, the code does Y; the owner decides')
+        findings = self.review(text)
+        self.assertPasses(findings)
+        self.assertTrue(any(level == 'WARN' and 'owner decision' in m and 'R1' in m for level, m in findings))
+
+    def test_a_blocker_cleared_by_the_specs_own_assumption_or_non_goal_warns(self):
+        text = REVIEW.replace('fixed: guard added in 4f2a1c', 'cleared: the spec Non-Goals say a new message is out of scope')
+        self.assertTrue(any(level == 'WARN' and 'deferred:' in m for level, m in self.review(text)))
+        text = REVIEW.replace('fixed: guard added in 4f2a1c', 'cleared: the test DigitalProfileRestRetryTest asserts it')
+        self.assertFalse(any('deferred:' in m for level, m in self.review(text)))
 
     def test_a_finding_that_is_not_a_checkbox_is_an_open_finding(self):
         self.assertFails(self.review(REVIEW.replace('- [x] R2 (nit)', '- R2 (nit)')), 'R2 is a finding but not a checkbox')
@@ -719,6 +731,17 @@ class ShippedGateTest(Base):
         self.shipped_ready()
         self.readme(status='verified')
         self.assertFails(aidlc.check(self.spec, 'shipped'), 'stage is verified')
+
+    def test_an_unresolved_deferred_finding_blocks_shipping(self):
+        self.shipped_ready()
+        deferred = REVIEW.replace('fixed: guard added in 4f2a1c', 'deferred: the owner decides the notification text')
+        self.spec_file('review.md', deferred)
+        self.assertFails(aidlc.check(self.spec, 'shipped'), 'owner decision')
+        self.spec_file('review.md', deferred + 'resolved: owner chose the text on 2026-11-30')
+        self.assertFails(aidlc.check(self.spec, 'shipped'), 'owner decision')
+        self.spec_file('review.md', REVIEW.replace(
+            'fixed: guard added in 4f2a1c', 'deferred: the owner decides the notification text — resolved: owner chose it'))
+        self.assertPasses(aidlc.check(self.spec, 'shipped'))
 
     def test_ship_md_structure(self):
         self.shipped_ready()
