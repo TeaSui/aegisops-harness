@@ -15,7 +15,8 @@ import unittest
 from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
-SCRIPT = ROOT / 'scripts' / 'check-setup.py'
+PLUGIN = ROOT / 'plugins' / 'aegisops-harness'
+SCRIPT = PLUGIN / 'scripts' / 'check-setup.py'
 SPEC = importlib.util.spec_from_file_location('check_setup', SCRIPT)
 check_setup = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(check_setup)
@@ -149,9 +150,12 @@ class PluginIntegrityTest(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        self.root = Path(tmp.name) / 'plugin'
+        self.copy = Path(tmp.name) / 'repo'
         import shutil
-        shutil.copytree(ROOT, self.root, ignore=shutil.ignore_patterns('.git', '__pycache__', '.idea', 'node_modules'))
+        skip = shutil.ignore_patterns('.git', '__pycache__', '.idea', 'node_modules')
+        shutil.copytree(ROOT, self.copy, ignore=lambda folder, names: set(skip(folder, names)) | {
+            n for n in names if (Path(folder) / n).is_symlink()})  # no local convenience links
+        self.root = self.copy / 'plugins' / 'aegisops-harness'  # what check-setup is pointed at
 
     def check(self):
         result = subprocess.run([sys.executable, str(self.root / 'scripts' / 'check-setup.py'), '--root',
@@ -162,8 +166,24 @@ class PluginIntegrityTest(unittest.TestCase):
     def test_clean_copy_passes(self):
         self.assertEqual(self.check()['errors'], [])
 
+    def test_a_shipped_file_that_nothing_names_fails(self):
+        # CONTRIBUTING: rules/ and references/ are never auto-loaded, so a file nothing names is dead weight in every
+        # install. A skill's sibling file counts when its own folder names it.
+        (self.root / 'rules' / 'orphan.md').write_text('# Orphan\n\nNothing points here.\n')
+        (self.root / 'skills' / 'plan' / 'lonely.md').write_text('# Lonely\n')
+        errors = ' '.join(self.check()['errors'])
+        self.assertIn('rules/orphan.md is named by no other file', errors)
+        self.assertIn('skills/plan/lonely.md is named by no other file', errors)
+
+    def test_a_package_over_its_budget_fails(self):
+        (self.root / 'references' / 'aidlc.md').write_text(
+            (self.root / 'references' / 'aidlc.md').read_text() + '\n' + 'x' * (900 * 1024))
+        errors = ' '.join(self.check()['errors'])
+        self.assertIn('package budget', errors)
+        self.assertIn('KB', errors)
+
     def test_dangling_skill_reference_fails(self):
-        rule = self.root / 'rules' / 'agents.md'
+        rule = self.root / 'rules' / 'patterns.md'
         rule.write_text(rule.read_text() + '\nThen run /aegisops-harness:no-such-skill.\n')
         (self.root / 'hooks' / 'autopilot.py').write_text(
             (self.root / 'hooks' / 'autopilot.py').read_text() + '\n# see aegisops-harness:missing-command\n')
@@ -179,20 +199,20 @@ class PluginIntegrityTest(unittest.TestCase):
 
     def test_bare_agent_name_fails(self):
         # Claude Code registers plugin agents as aegisops-harness:<name>; a bare subagent_type is "not found".
-        rule = self.root / 'rules' / 'agents.md'
+        rule = self.root / 'rules' / 'patterns.md'
         rule.write_text(rule.read_text() + '\nDispatch `backend-engineer-subagent` for the API.\n')
         errors = ' '.join(self.check()['errors'])
-        self.assertIn('rules/agents.md', errors)
+        self.assertIn('rules/patterns.md', errors)
         self.assertIn('must be named aegisops-harness:backend-engineer-subagent', errors)
 
     def test_namespaced_agent_name_and_agent_file_paths_pass(self):
-        rule = self.root / 'rules' / 'agents.md'
+        rule = self.root / 'rules' / 'patterns.md'
         rule.write_text(rule.read_text() + '\nDispatch `aegisops-harness:qa-subagent`; template '
                         'skills/review/code-reviewer.md.\n')
         self.assertEqual(self.check()['errors'], [])
 
     def test_stale_map_and_unphased_skill_fail(self):
-        (self.root / 'HOW-IT-WORKS.md').write_text('# old\n')
+        (self.copy / 'HOW-IT-WORKS.md').write_text('# old\n')
         self.assertIn('HOW-IT-WORKS.md is stale', ' '.join(self.check()['errors']))
         subprocess.run([sys.executable, str(self.root / 'scripts' / 'map.py')], check=True, capture_output=True)
         new = self.root / 'skills' / 'brand-new' / 'SKILL.md'
@@ -203,17 +223,17 @@ class PluginIntegrityTest(unittest.TestCase):
     def test_eta_14_version_drift_fails(self):
         # 5.0.0 shipped a README that said 4.0.0 while check-setup said PASS.
         version = json.loads((self.root / '.claude-plugin' / 'plugin.json').read_text())['version']
-        readme = self.root / 'README.md'
+        readme = self.copy / 'README.md'
         readme.write_text(readme.read_text() + '\n**Version 0.0.1** of the plugin.\n')
         self.assertIn('README.md names version 0.0.1; plugin.json says ' + version, ' '.join(self.check()['errors']))
 
     def test_eta_14_changelog_must_lead_with_the_manifest_version(self):
-        changelog = self.root / 'CHANGELOG.md'
+        changelog = self.copy / 'CHANGELOG.md'
         changelog.write_text(changelog.read_text().replace('\n## ', '\n## 0.0.1 — 2020-01-01\n\nOld.\n\n## ', 1))
         self.assertIn('CHANGELOG.md leads with 0.0.1', ' '.join(self.check()['errors']))
 
     def test_eta_12_stale_eval_baseline_is_a_warning(self):
-        baseline = self.root / 'evals' / 'headless' / 'baseline.json'
+        baseline = self.copy / 'evals' / 'headless' / 'baseline.json'
         data = json.loads(baseline.read_text())
         for entry in data['suites'].values():
             entry['plugin_version'] = '0.1.0'
@@ -233,7 +253,7 @@ class PluginIntegrityTest(unittest.TestCase):
         self.assertIn('hooks/broken.py', ' '.join(self.check()['errors']))
 
     def test_each_root_is_checked_on_its_own(self):
-        rule = self.root / 'rules' / 'agents.md'
+        rule = self.root / 'rules' / 'patterns.md'
         rule.write_text(rule.read_text() + '\nThen run /aegisops-harness:no-such-skill.\n')
         probe = (
             'import importlib.util, json, sys, io, contextlib\n'
@@ -243,7 +263,7 @@ class PluginIntegrityTest(unittest.TestCase):
             '    sys.argv = ["x", "--root", root, "--project", root]; out = io.StringIO()\n'
             '    with contextlib.redirect_stdout(out): m.main()\n'
             '    print(json.dumps(json.loads(out.getvalue())["errors"]))\n')
-        result = subprocess.run([sys.executable, '-c', probe, str(ROOT / 'scripts' / 'check-setup.py'), str(ROOT),
+        result = subprocess.run([sys.executable, '-c', probe, str(PLUGIN / 'scripts' / 'check-setup.py'), str(PLUGIN),
                                  str(self.root)], capture_output=True, text=True, timeout=120)
         first, second = [json.loads(line) for line in result.stdout.splitlines()[-2:]]
         self.assertEqual(first, [])
@@ -264,14 +284,14 @@ class PluginIntegrityTest(unittest.TestCase):
     def test_bundled_file_ignored_by_git_fails(self):
         # Seen for real: a global `cdk*` exclude kept skills/cdk-testing out of every release.
         env = {**os.environ, **ISOLATED_ENV}
-        excludes = self.root.parent / 'excludes'
+        excludes = self.copy.parent / 'excludes'
         excludes.write_text('cdk*\n')
         for args in (['init', '-q'], ['config', 'core.excludesFile', str(excludes)]):
-            subprocess.run(['git', *args], cwd=self.root, env=env, check=True, capture_output=True)
-        gitignore = self.root / '.gitignore'
+            subprocess.run(['git', *args], cwd=self.copy, env=env, check=True, capture_output=True)
+        gitignore = self.copy / '.gitignore'
         gitignore.write_text('\n'.join(l for l in gitignore.read_text().splitlines() if 'cdk-testing' not in l) + '\n')
         result = subprocess.run([sys.executable, str(self.root / 'scripts' / 'check-setup.py'), '--root', str(self.root),
-                                 '--project', str(self.root)], capture_output=True, text=True, timeout=60, env=env)
+                                 '--project', str(self.copy)], capture_output=True, text=True, timeout=60, env=env)
         self.assertIn('skills/cdk-testing/SKILL.md', ' '.join(json.loads(result.stdout)['errors']))
 
 

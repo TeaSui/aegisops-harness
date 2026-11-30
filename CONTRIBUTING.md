@@ -32,18 +32,13 @@ This test **outranks the "it's just a curated subset" justification.** A curated
 
 Rare. If you must restate, add a provenance marker so drift is detectable: `synced from <source> as of <SHA>`.
 
-## Interaction with existing rules
-
-- **`strategic-output-persistence.md`** — its staleness check is the same concern for `docs/`; this rule is the upstream "don't create the duplicate in the first place".
-- **`reduce-hallucinations.md`** — a stale duplicate is a future false claim (it asserts what the source no longer says). Removing the duplicate removes the drift before it can mislead.
-
 ## Reachability
 
 `rules/` and `references/` are never auto-loaded. Every file in them must be named from the session bootstrap, a skill or command, an agent, or a hook message (as `${CLAUDE_PLUGIN_ROOT}/…` in agents, commands and `SKILL.md`; plugin-root-relative inside `rules/` and `references/`). Prefer one hop; a `rules/` stub that only points to a reference is a smell. `python3 scripts/check-setup.py` verifies that every `aegisops-harness:<name>` and bundled path resolves.
 
 ## This repository runs its own lifecycle
 
-A change to the engine, a hook, a stage skill or the evals goes through the plugin itself, loaded from the checkout (`claude --plugin-dir .`): `/aegisops-harness:aidlc <request>`, with the spec in `docs/specs/<slug>/`. `.aidlc.json` pins the verify command (`tests/junit_runner.py`, which writes the JUnit report the gates read), and CI runs `aidlc ci` on every pull request (`lifecycle gate`).
+A change to the engine, a hook, a stage skill or the evals goes through the plugin itself, loaded from the checkout (`claude --plugin-dir plugins/aegisops-harness`): `/aegisops-harness:aidlc <request>`, with the spec in `docs/specs/<slug>/`. `.aidlc.json` pins the verify command (`tests/junit_runner.py`, which writes the JUnit report the gates read), and CI runs `aidlc ci` on every pull request (`lifecycle gate`).
 
 - **Tests name the story they prove** (`test_rfd_1_…`): the gate needs a passing test per story in the pinned run, and the revert check needs the suite to fail without the production change. A gap found by a proof, an eval run or a review becomes a failing test first.
 - **A new gate says what it cannot stop.** A check that reads files the session can write is a guard rail; write that in its docstring and keep `references/aidlc.md` "Trust model" true.

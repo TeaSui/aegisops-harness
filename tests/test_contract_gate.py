@@ -8,8 +8,9 @@ import tempfile
 import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-GATE = ROOT / 'hooks' / 'contract-gate.py'
-PR_GATE = ROOT / 'hooks' / 'pr-review-gate.py'
+PLUGIN = ROOT / 'plugins' / 'aegisops-harness'
+GATE = PLUGIN / 'hooks' / 'contract-gate.py'
+PR_GATE = PLUGIN / 'hooks' / 'pr-review-gate.py'
 
 BAD = {'paths': {'/u': {'get': {'operationId': 'getUser', 'responses': {'200': {'description': 'ok'}}}}}}
 ERR = {'content': {'application/json': {'schema': {'type': 'object', 'properties': {'error': {
@@ -42,10 +43,17 @@ class ContractGateTest(unittest.TestCase):
 
     def spec_readme(self, **meta):
         meta = {'status': 'accepted', **meta}
+        if meta.get('contract') == 'external':
+            meta.setdefault('contract_origin', 'confluence 123')
         (self.spec / 'README.md').write_text('---\n' + '\n'.join(f'{k}: {v}' for k, v in meta.items()) + '\n---\n')
 
     def contract(self, doc):
         (self.spec / 'contracts' / 'api.json').write_text(json.dumps(doc))
+        coll = {'info': {'name': 'c', 'schema': 'https://schema.getpostman.com/json/collection/v2.1.0/collection.json'}, 'item': [
+            {'name': r, 'request': {'method': m.upper(), 'url': {'path': [x for x in r.split('/') if x]}},
+             'event': [{'listen': 'test', 'script': {'exec': ['pm.test("s", () => 1);']}}]}
+            for r, item in doc['paths'].items() for m in item]}
+        (self.spec / 'contracts' / 'api.postman_collection.json').write_text(json.dumps(coll))
 
     def hook(self, script, payload, env=None):
         full = {'session_id': 's1', 'cwd': str(self.repo), **payload}
