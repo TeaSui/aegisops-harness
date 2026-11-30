@@ -129,7 +129,7 @@ class ShipGateTest(unittest.TestCase):
         self.assertEqual(self.run_hook('gh pr merge').returncode, 0)
 
     def test_other_commands_and_finished_specs_pass(self):
-        self.spec('implemented')
+        self.spec('superseded')
         self.assertEqual(self.run_hook('gh pr merge').returncode, 0)
         self.spec('building', slug='other')
         self.assertEqual(self.run_hook('gh pr view 42').returncode, 0)
@@ -171,11 +171,12 @@ class ShipGateLifecycleTest(LifecycleBase):
         result = self.merge()
         self.assertEqual(result.returncode, 0, result.stderr)
 
-    def test_code_changed_after_shipping_is_blocked(self):
-        # H2: a shipped spec is re-checked; code edited after the review must not merge.
+    def test_a_shipped_spec_is_re_checked_at_merge_time(self):
+        # A review reopened after shipping must not merge; code drift is `aidlc ci`'s job (it recomputes the proof).
         self.shipped()
-        self.write('src/refunds/model.py', 'def refund(amount):\n    return -amount\n')
-        self.git('commit', '-qam', 'sneaky change')
+        review = self.spec / 'review.md'
+        review.write_text(review.read_text().replace('Verdict: APPROVE', 'Verdict: REQUEST_CHANGES'))
+        self.git('commit', '-qam', 'review reopened')
         result = self.merge()
         self.assertEqual(result.returncode, 2)
         self.assertIn('docs/specs/refunds', result.stderr)
@@ -205,6 +206,65 @@ class ShipGateLifecycleTest(LifecycleBase):
         result = self.merge('PR=42; gh pr merge "$PR" --squash')
         self.assertEqual(result.returncode, 2)
         self.assertIn('literal', result.stderr)
+
+
+AIDLC = 'python3 "/plugins/aegisops-harness/scripts/aidlc.py"'
+
+
+def typed(name, args=''):
+    text = (f'<command-message>aegisops-harness:{name}</command-message>\n'
+            f'<command-name>/aegisops-harness:{name}</command-name>\n<command-args>{args}</command-args>')
+    return {'type': 'user', 'message': {'role': 'user', 'content': text}}
+
+
+class ApproveGuardTest(ShipGateTest):
+    """The model does not record a person's approval: `aidlc approve` passes only when the user typed it."""
+
+    def approve(self, command, entries=None):
+        payload = {'session_id': 's1', 'cwd': str(self.repo), 'tool_name': 'Bash', 'tool_input': {'command': command}}
+        if entries is not None:
+            transcript = self.repo.parent / 'transcript.jsonl'
+            transcript.write_text('\n'.join(json.dumps(e) for e in entries) + '\n')
+            payload['transcript_path'] = str(transcript)
+        clean = {k: v for k, v in os.environ.items() if not k.startswith('AEGISOPS_HARNESS_')}
+        return subprocess.run([sys.executable, str(HOOK)], input=json.dumps(payload), capture_output=True, text=True,
+                              timeout=60, env={**clean, **GIT_ENV, 'HOME': str(self.home), 'AIDLC_GH': str(self.gh)})
+
+    def test_the_model_cannot_record_an_approval_nobody_typed(self):
+        entries = [typed('aidlc', 'Add refunds to the wallet.')]
+        for text in (AIDLC + ' approve refunds', AIDLC + ' approve refunds --by Tea', AIDLC + ' approve refunds --plan',
+                     'bash -c \'' + AIDLC + ' approve refunds\'', 'env X=1 ' + AIDLC + ' approve refunds',
+                     'python3 /p/scripts/aidlc.py --repo . approve refunds'):
+            self.assertEqual(self.approve(text, entries).returncode, 2, text)
+        self.assertIn('/aegisops-harness:approve refunds', self.approve(AIDLC + ' approve refunds', entries).stderr)
+        self.assertEqual(self.approve('echo "aidlc.py approve refunds"', entries).returncode, 0)
+        self.assertEqual(self.approve(AIDLC + ' status', entries).returncode, 0)
+
+    def test_the_users_own_command_authorises_it(self):
+        entries = [typed('aidlc', 'Add refunds.'), typed('approve', 'refunds')]
+        self.assertEqual(self.approve(AIDLC + ' approve refunds', entries).returncode, 0)
+        self.assertEqual(self.approve(AIDLC + ' approve docs/specs/refunds --by Tea', entries).returncode, 0)
+        self.assertEqual(self.approve(AIDLC + ' approve payouts', entries).returncode, 2)  # another spec than typed
+        self.assertEqual(self.approve(AIDLC + ' approve refunds', entries + [typed('build', 'refunds')]).returncode, 2)
+
+    def test_a_plan_approval_is_its_own_typed_command(self):
+        self.assertEqual(self.approve(AIDLC + ' approve refunds --plan', [typed('approve', 'refunds')]).returncode, 2)
+        self.assertEqual(self.approve(AIDLC + ' approve refunds --plan', [typed('approve', 'refunds --plan')]).returncode, 0)
+
+    def test_delegated_only_when_the_request_handed_the_decisions_over(self):
+        result = self.approve(AIDLC + ' approve refunds --delegated', [typed('aidlc', 'Add refunds to the wallet.')])
+        self.assertEqual(result.returncode, 2)
+        self.assertIn('did not hand the decisions over', result.stderr)
+        for request in ('Add refunds end to end, do not ask.', 'Status: ready-for-agent\nAdd refunds'):
+            self.assertEqual(self.approve(AIDLC + ' approve refunds --delegated', [typed('aidlc', request)]).returncode, 0)
+        self.assertEqual(self.approve(AIDLC + ' approve refunds --delegated', []).returncode, 2)  # no request to read
+        self.assertEqual(self.approve(AIDLC + ' approve refunds --delegated').returncode, 2)       # no transcript
+
+    def test_it_can_be_switched_off(self):
+        payload = {'tool_name': 'Bash', 'cwd': str(self.repo), 'tool_input': {'command': AIDLC + ' approve refunds'}}
+        result = subprocess.run([sys.executable, str(HOOK)], input=json.dumps(payload), capture_output=True, text=True,
+                                env={**os.environ, 'AEGISOPS_HARNESS_APPROVE_GUARD': 'off', 'HOME': str(self.home)})
+        self.assertEqual(result.returncode, 0)
 
 
 if __name__ == '__main__':

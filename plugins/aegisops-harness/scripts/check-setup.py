@@ -63,7 +63,7 @@ def project_warnings(project):
 
 # What an install pays for: every file here is copied to every user, and the bootstrap is injected into every session.
 # Raise a number in the change that needs it, with the reason in the changelog.
-BUDGET = {'files': 120, 'kb': 700, 'bootstrap_bytes': 6000}
+BUDGET = {'files': 60, 'kb': 500, 'bootstrap_bytes': 3000}
 TEXT_SUFFIXES = {'.md', '.py', '.sh', '.json', '.mjs', '.cjs', '.js', '.html', ''}
 
 
@@ -175,22 +175,6 @@ def version_drift(repo, version):
     return errors
 
 
-def stale_baseline(repo, version):
-    """Warn when the eval baseline was measured on another minor version: its numbers describe that plugin."""
-    try:
-        suites = json.loads((repo / 'evals' / 'headless' / 'baseline.json').read_text()).get('suites', {})
-    except (OSError, ValueError, AttributeError):
-        return []
-    now = version.split('.')[:2]
-    old = sorted({str(entry.get('plugin_version')) for entry in suites.values()
-                  if isinstance(entry, dict) and entry.get('plugin_version')
-                  and str(entry['plugin_version']).split('.')[:2] != now})
-    if not old:
-        return []
-    return ['evals/headless/baseline.json was measured on plugin %s; this is %s. Its scores describe that version: '
-            're-run the paid suites with --update-baseline.' % (', '.join(old), version)]
-
-
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--root', type=Path, default=Path(__file__).resolve().parent.parent)
@@ -230,7 +214,6 @@ def main():
             errors.append('marketplace.json version differs from plugin.json')
     if repo:
         errors.extend(version_drift(repo, str(plugin.get('version', ''))))
-        warnings.extend(stale_baseline(repo, str(plugin.get('version', ''))))
     try:
         hooks = json.loads((root / 'hooks/hooks.json').read_text())
         for command in re.findall(r'\$\{CLAUDE_PLUGIN_ROOT\}/([^"\s]+)', json.dumps(hooks)):
@@ -329,7 +312,7 @@ def main():
     if agent_names:
         bare = re.compile(r'(?<![:\w/.-])(%s)(?![\w-]|\.md)' % '|'.join(map(re.escape, sorted(agent_names))))
         for path, rel in scanned_files(root):
-            if not (rel.endswith('.md') or rel == 'hooks/autopilot.py'):
+            if not (rel.endswith('.md')):
                 continue
             for number, line in enumerate(path.read_text(errors='replace').splitlines(), 1):
                 if rel.startswith('agents/') and line.startswith('name:'):

@@ -1,5 +1,32 @@
 # Changelog
 
+## 8.0.0 — 2026-11-30
+
+A lean lifecycle: spec → plan → build → verify → review → ship, with the evidence machinery cut to what a pull request head can recompute. The plugin goes from 75 tracked files / 488 KB (122 files / 1.14 MB on disk) to 38 files and about 330 KB; `references/aidlc.md` from 28 KB to 8 KB.
+
+### Breaking
+- **State is plain files.** No `ledger.md`, `returns/`, code fingerprint, stamp, ruling or `accepted_by:`. Approvals are README `approved_by:` and `plan_approved_by:`; rulings and assumptions are plain lines in spec.md Further Notes. Existing specs need those two fields (and ship.md a `## Learn` section) before they pass their gates.
+- **`aidlc` commands removed:** `attest`, `ruling`, `stamp`, `trace`, `lint`. The `implemented` and `partially-implemented` stages are gone (a merged spec stays `shipped`); so are legacy specs (`requirements.md`, `plan.md`, `spec-check.md`, `security.md`).
+- **`review.md` has one format:** a `## Checklist` (acceptance, standards, tests, security: pass, fail or n.a.), findings `R<n> (blocker|warning|nit)`, `Verdict: APPROVE`, at most two rounds. The Spec/Standards/QA sections and `fingerprint:` are gone.
+- **`planned` needs `plan_approved_by:`** (`aidlc approve <slug> --plan`); `ship.md` needs `## Learn`.
+
+### Removed
+- **Commands:** prompt-builder, generate-service-docs, upgrade-service-docs. **Skills:** grilling, reframe, expert-lens, grounding-claims, find-docs, backend-languages, database-patterns, messaging-patterns, api-contract-testing, bdd-cucumber, cdk-testing, observability, fintech-security, receiving-code-review. **Agents:** qa-subagent, backend-engineer-subagent; code-reviewer is now the one reviewer.
+- **Hooks:** autopilot (stop reminder, subagent rules), question-gate, evidence-guard, record-returns, pr-review-gate (and `scripts/mark-pr-review.py`). `rules/`, `scripts/validate.sh`, `evals/headless/`, the eval workflow and the repository's own evidence-trust-anchor spec.
+- References: ai-integration-patterns, data-privacy-patterns, observability-patterns, model-guide, sonar-way, documentation-layout, owasp-mapping.
+
+### Changed
+- **`aidlc advance <spec> verified` runs the proof itself** (revert check, then the pinned suite, then a passing JUnit test per `Verify: test` story) instead of reading a stored log. `aidlc verify` runs the same and prints. `aidlc ci` is unchanged in intent: the base config, the head, no stored evidence.
+- **The approve guard** now lives in `hooks/ship-gate.py`: `aidlc approve` is refused to the model unless the user typed `/aegisops-harness:approve` (with `--plan` for a plan); `--delegated` only when the request text hands the decisions over.
+- Bootstrap is ten one-line rules with reasons (1.9 KB). Hooks left: tdd-gate, security-gate, contract-gate, ship-gate (+ approve guard), session-start.
+- Package budget in `check-setup.py`: 60 files, 500 KB, 3 KB of bootstrap.
+
+### Added
+- **Plan approval** as a second human gate, delegable the same way as the spec's.
+- **Learn step** in ship.md (spec accurate? plan missed trade-offs? wrong done-checks? rule, skill or test to capture? what next?); an escaped defect becomes a regression test.
+- **`PROGRESS.md`** (Decided / Done / Next) created by `aidlc init`, for resuming in a fresh session.
+- Stop-and-ask rules (three failed attempts at one cause, data deletion or a migration, a contradiction with the spec) and the path gate (migrations, auth, payments, infra, CI files, destructive SQL) in the bootstrap and the stage skills.
+
 ## 7.1.0 — 2026-11-30
 
 Interfaces get a source and a deterministic test collection; the spec stage no longer assumes a contract.

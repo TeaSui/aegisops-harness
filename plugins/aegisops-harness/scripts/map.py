@@ -4,7 +4,7 @@
   python3 scripts/map.py           write HOW-IT-WORKS.md
   python3 scripts/map.py --check   exit 1 when HOW-IT-WORKS.md is stale (scripts/check-setup.py runs this)
 
-Sources: skills/*/SKILL.md, agents/*.md and commands/*.md frontmatter. COMMANDS and SUPPORT below are the only
+Sources: skills/*/SKILL.md and agents/*.md frontmatter. COMMANDS and SUPPORT below are the only
 hand-kept grouping; check-setup fails when a skill is in neither.
 """
 import json
@@ -18,87 +18,58 @@ OUT = REPO / 'HOW-IT-WORKS.md'  # the repository's page, not part of what ships
 
 # Situation → command → what it loads. The only hand-kept part; check-setup fails when a skill is in no row.
 COMMANDS = (
-    ('New backend feature or behaviour change (a request or a pasted to-spec spec)', 'aidlc',
+    ('New backend feature or behaviour change (a request or a pasted spec)', 'aidlc',
      ('spec', 'plan', 'build', 'verify', 'review', 'ship')),
-    ('Open decisions; interview me before the spec', 'grilling', ()),
-    ('Stage 1: spec.md, security, the one approval', 'spec', ('fintech-security',)),
-    ('Approve a spec as it is written now (the one approval)', 'approve', ()),
-    ('Stage 2: tickets (vertical slices)', 'plan', ()),
+    ('Stage 1: spec.md, security, the spec approval', 'spec', ()),
+    ('Approve a spec, or with --plan its plan (your words, not the model\'s)', 'approve', ()),
+    ('Stage 2: approach, trade-offs and tickets, the plan approval', 'plan', ()),
     ('Stage 3: build the tickets test-first', 'build', ('test-driven-development', 'systematic-debugging')),
-    ('Stage 4: full suite, trace, placeholders → verified', 'verify', ()),
-    ('Stage 5: Spec + Standards review and QA → reviewed', 'review', ()),
-    ('Stage 6: PR, CI, ship.md → shipped (merge on request)', 'ship', ()),
+    ('Stage 4: the pinned suite and the revert check → verified', 'verify', ()),
+    ('Stage 5: one reviewer with a checklist → reviewed', 'review', ()),
+    ('Stage 6: PR, CI, ship.md with Learn → shipped (merge on request)', 'ship', ()),
     ('Bug fix or small change with no new decision', 'fix',
      ('systematic-debugging', 'test-driven-development', 'verify', 'review', 'ship')),
-    ('Review comments arrived', 'receiving-code-review', ('test-driven-development', 'verify')),
-    ('Challenge a plan or a belief', 'reframe', ()),
-    ('What a top practitioner would do', 'expert-lens', ()),
 )
-# Commands in commands/ with the situation they serve (their own descriptions follow in the map).
-COMMAND_FILES = {
-    'prompt-builder': 'Turn a rough idea into an input that meets the AIDLC standard (checked with aidlc lint)',
-    'upgrade-service-docs': 'After the merge: promote the spec into the living docs, close it',
-    'generate-service-docs': 'A service has no living docs yet',
-}
-# Support skills: never invoked by name; a stage Reads them when the repository (or the change) calls for them.
+# Support skills: never invoked by name; a stage Reads them when the change calls for them.
 SUPPORT = (
     ('test-driven-development', 'build, fix: before any production code'),
     ('systematic-debugging', 'fix; build when a test fails for an unexplained reason or a fix fails twice'),
-    ('grounding-claims', 'every stage: before a factual claim'),
-    ('find-docs', 'every stage: before relying on a library or cloud-service detail'),
-    ('fintech-security', 'spec and fix: when the trust-boundary check says yes'),
-    ('backend-languages', 'build.gradle, pom.xml, go.mod, Cargo.toml or a Python web framework'),
-    ('database-patterns', 'SQL migrations, ORM entities, DynamoDB or Redis clients'),
-    ('messaging-patterns', 'Kafka, RabbitMQ, SQS, SNS or EventBridge clients, an outbox table'),
-    ('api-contract-testing', 'OpenAPI, AsyncAPI, proto files or Pact'),
-    ('bdd-cucumber', '*.feature files, Cucumber or godog'),
-    ('cdk-testing', 'cdk.json'),
-    ('observability', 'dd-trace, dd-java-agent or DogStatsD dependencies'),
     ('session-bootstrap', 'injected at every session start by hooks/session-start'),
 )
 
 # Hook script → what it does to the session (one line each; the script's docstring has the detail).
 GATES = (
-    ('session-start', 'SessionStart', 'injects the command list and the stage + next command of every open spec'),
-    ('autopilot.py', 'SubagentStart', 'the rules every dispatched subagent follows'),
-    ('autopilot.py', 'Stop', 'code changed since the last test run → run the tests (once per change set)'),
+    ('session-start', 'SessionStart', 'injects ten rules and the stage + next command of every open spec'),
     ('tdd-gate.py', 'Edit / Write', 'first production edit needs a failing test run first (asks once)'),
     ('contract-gate.py', 'Edit / Write / Bash', 'external API contract must pass check-contract.py (advisory)'),
-    ('question-gate.py', 'AskUserQuestion', 'inside an AegisOps-Harness command: blocked when the input delegated every '
-     'decision; otherwise the first question before any Rovo search is sent back'),
-    ('evidence-guard.py', 'Edit / Write / Bash', 'the ledger and stored reviewer returns are written by `aidlc` only; '
-     '`aidlc approve` needs the user\'s own /aegisops-harness:approve'),
-    ('record-returns.py', 'a reviewer agent returns', 'in the review stage: stores the return verbatim in the spec '
-     'folder, for the `reviewed` gate to compare review.md with'),
     ('security-gate.py', 'git commit / push (any spelling)', 'blocked while gitleaks finds a secret'),
-    ('pr-review-gate.py', 'opening a PR (gh, API call or GitHub MCP)', 'blocked until the pre-PR review is recorded for '
-     'HEAD with 0 open findings'),
     ('ship-gate.py', 'merging a PR (gh, API call or GitHub MCP)', 'blocked until the branch\'s spec passes the '
      '`shipped` gate'),
+    ('ship-gate.py', 'aidlc approve', 'the model cannot record a person\'s approval: it needs the user\'s own '
+     '/aegisops-harness:approve (or a request that delegated the decisions)'),
 )
 
 GLOSSARY = (
     ('Command', 'the only way AegisOps-Harness starts: `/aegisops-harness:<name>`. Every skill has `disable-model-invocation: true`.'),
-    ('AIDLC', 'proposed → accepted → planned → building → verified → reviewed → shipped → implemented; '
+    ('AIDLC', 'proposed → accepted → planned → building → verified → reviewed → shipped; '
               '`scripts/aidlc.py advance` moves a stage only when its gate passes.'),
+    ('Two approvals', '`approved_by` (the spec) and `plan_approved_by` (the plan), each recorded by `aidlc approve`; '
+                      'merge and deploy need the user\'s words.'),
     ('Trust boundary', 'PII or money, auth/session/permissions, a new public endpoint, a new vendor, secrets or '
                        'security config. Unsure counts as yes.'),
-    ('Rovo first', 'a business question goes to files, then Atlassian Rovo, then a recorded assumption; a person only '
-                   'for risk, money/regulatory, irreversible or contradictory cases (`references/aidlc.md` §0).'),
-    ('spec.md', 'the to-spec template: Problem, Solution, numbered User Stories, Implementation Decisions '
-                '(incl. Security), Testing Decisions, Out of Scope, Further Notes (Sources, Assumptions).'),
-    ('Story ID', 'user story n of a spec with `key: RFD` is `RFD-n`; a test carries it in its name, and the gate needs '
-                 'that test to have run and passed in the pinned run.'),
+    ('Path gate', 'migrations, auth, payments, infra, CI files and destructive SQL: a human reads the diff first.'),
+    ('spec.md', 'Problem, Solution, numbered User Stories (testable), Implementation Decisions (incl. Security), '
+                'Testing Decisions, Out of Scope.'),
+    ('Story ID', 'user story n of a spec with `key: RFD` is `RFD-n`; a test carries it in its name, and the pinned '
+                 'run must show that test passing.'),
     ('Pinned command', 'the full-suite command in `.aidlc.json`, read from the default branch: the session that is '
                        'verified does not choose what verifies it.'),
     ('Revert check', 'the suite run with this branch\'s production source put back to its base version; it must fail, '
                      'or no test depends on the change.'),
-    ('Approval', 'a ledger event with the hash of spec.md, recorded when the user types `/aegisops-harness:approve`; an '
-                 'edit to the spec afterwards needs a new one.'),
+    ('Stateless proof', 'nothing is stored about a past run; `advance verified` and `aidlc ci` run the suite now.'),
     ('Ticket', 'one tracer-bullet vertical slice in tickets.md, with Blocked by, Covers and acceptance checkboxes.'),
-    ('Seam', 'the public interface tests go through; the fewer the better, agreed in Testing Decisions.'),
-    ('Gate', 'a hook or `aidlc` check that blocks the next step until its evidence exists; every gate up to `shipped` '
-             're-checks the gates before it.'),
+    ('Learn', 'five questions answered in ship.md; an escaped defect becomes a regression test.'),
+    ('PROGRESS.md', 'decided / done / next: where a fresh session resumes.'),
 )
 
 
@@ -137,7 +108,6 @@ def unphased():
 def render():
     skills = {p.parent.name: frontmatter(p) for p in sorted((ROOT / 'skills').glob('*/SKILL.md'))}
     agents = {p.stem: frontmatter(p) for p in sorted((ROOT / 'agents').glob('*.md'))}
-    commands = {p.stem: frontmatter(p) for p in sorted((ROOT / 'commands').glob('*.md'))}
     out = ['# How AegisOps-Harness works', '',
            '<!-- Generated by scripts/map.py from the plugin sources. Do not edit; run `python3 scripts/map.py`. -->',
            '', 'AegisOps-Harness starts only from a slash command. No prompt keyword starts anything, and the model cannot load '
@@ -145,18 +115,18 @@ def render():
            'the repository\'s files.', '',
            '## The lifecycle', '', '```text',
            '/aegisops-harness:aidlc <request or pasted spec>     (or each stage on its own)',
-           '  spec     spec.md: stories, decisions, Security, seams      gate: your approval of that text (/aegisops-harness:approve)',
-           '  plan     tickets.md: vertical slices                        gate: every story covered',
-           '  build    TDD at the seams, ticket by ticket                 reminder: failing test before code',
-           '  verify   the pinned suite at this code                      gate: red without the change, green with it,',
+           '  spec     spec.md: stories, decisions, Security              gate: your approval (/aegisops-harness:approve)',
+           '  plan     approach, trade-offs, tickets.md                   gate: your approval of the plan (approve --plan)',
+           '  build    TDD ticket by ticket, one agent                    reminder: failing test before code',
+           '  verify   the pinned suite, run now                          gate: red without the change, green with it,',
            '                                                                    a passing test per story (JUnit)',
-           '  review   Spec + Standards axes, QA                          gate: review.md = what the reviewers returned',
-           '  ship     PR, CI green, ship.md                              gate: a result from CI; then the merge',
-           'questions on the way: files → Atlassian Rovo → recorded assumption → (rarely) you',
+           '  review   one reviewer, a checklist, at most two rounds      gate: no open blocker, Verdict: APPROVE',
+           '  ship     PR, CI green, ship.md with Learn                   gate: a result from CI; then the merge',
+           'stop and ask: 3 failed attempts · data deletion or migration · code contradicting the spec · the path gate',
            '```', '',
            '## What enforces what', '',
            '| Layer | What it is | Stops |', '|---|---|---|',
-           '| Prompts | skills, rules, agents | nothing: they advise |',
+           '| Prompts | skills, agents | nothing: they advise |',
            '| Hooks and local gates | `hooks/`, `aidlc check` | the default path: a session that forgets or takes the short '
            'way. They read files the session can write, so they are a guard rail, not a control |',
            '| CI on a protected branch | `aidlc ci` as a required status check, plus a required review by a person | a '
@@ -168,8 +138,6 @@ def render():
            '| Situation | Command | Loads, in order |', '|---|---|---|']
     for situation, cmd, loads in COMMANDS:
         out.append(f'| {situation} | `/aegisops-harness:{cmd}` | {" → ".join(f"`{x}`" for x in loads) or "—"} |')
-    out += [f'| {COMMAND_FILES.get(name) or gist(meta.get("description", ""), 90)} | `/aegisops-harness:{name}` | — |'
-            for name, meta in commands.items()]
     out += ['', '## Support skills (never invoked by name)', '', '| Skill | Read when |', '|---|---|']
     out += [f'| `{name}` | {when} |' for name, when in SUPPORT if name in skills]
     out += ['', '## Agents', '', '| Agent | Job |', '|---|---|']
@@ -180,16 +148,14 @@ def render():
     out += ['', '## Files one feature leaves behind', '', '| File | Read it? | What |', '|---|---|---|',
             '| `docs/specs/<feature>/spec.md` | yes | what and why: stories, decisions, security, seams, sources |',
             '| `docs/specs/<feature>/tickets.md` | when planning | the slices and their order |',
-            '| `GLOSSARY.md`, `docs/adr/` | when a term or decision is unclear | domain words; hard-to-reverse choices |',
             '| the pull request | yes | the change, the threats checked, the review |',
-            '| `README.md`, `ledger.md`, `returns/`, `review.md`, `ship.md` in the spec folder | no | evidence the gates '
-            'check (`ledger.md` and `returns/` are written by `aidlc` only) |',
+            '| `README.md`, `review.md`, `ship.md` in the spec folder | no | state and what the gates check |',
+            '| `docs/specs/<feature>/PROGRESS.md` | when resuming | decided / done / next |',
             '| `.aidlc.json` at the repository root | once, by a person | the verify command every gate trusts; read from '
             'the default branch |',
             '', '## Words', '', '| Term | Meaning |', '|---|---|']
     out += [f'| {term} | {meaning} |' for term, meaning in GLOSSARY]
-    out += ['', 'Exact rules: `rules/workflow-routing.md` (fix or aidlc, trust boundary, stack skills), '
-            '`references/aidlc.md` (questions, lifecycle formats and gates), `skills/session-bootstrap/SKILL.md`.', '']
+    out += ['', 'Exact rules: `references/aidlc.md` (lifecycle formats and gates), `skills/session-bootstrap/SKILL.md`.', '']
     return '\n'.join(out)
 
 

@@ -1,6 +1,6 @@
 # Security review checklist
 
-Default **OWASP Top 10:2025**; a project-required edition wins, every ID edition-qualified, mapped per `owasp-mapping.md` (never by position). Decide applicability from assets, boundaries and the threat model; record evidence, gaps and justified non-applicability; keep mobile, infra, AI and regulatory risks outside the web Top 10. A ticked box is not a verdict: each applicable control maps to a finding, rule or evidence.
+Default **OWASP Top 10:2025**; a project-required edition wins, every ID edition-qualified, never mapped by position. Decide applicability from assets, boundaries and the threat model; record evidence, gaps and justified non-applicability; keep mobile, infra, AI and regulatory risks outside the web Top 10. A ticked box is not a verdict: each applicable control maps to a finding, rule or evidence.
 
 House checks beyond standard OWASP guidance:
 - **A01 Broken Access Control:** ownership checked at every boundary, default deny; tenant separation and privilege changes tested with authorized test identities; SSRF (in A01 since 2025): restrict server-side fetch destinations.
