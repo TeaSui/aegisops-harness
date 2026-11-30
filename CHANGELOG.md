@@ -1,5 +1,13 @@
 # Changelog
 
+## 8.1.2 — 2026-12-01
+
+A run you can watch.
+
+### Changed
+- **Visible progress.** `/aegisops-harness:aidlc` creates one task per stage (`TaskCreate`) and updates it as the stage starts and its gate passes; `build` creates one task per task of `tasks.md` and updates it as each is done.
+- **Long commands run in the foreground** with the Bash timeout raised, so the user sees the output. A background run or `Monitor` is for what can exceed 10 minutes, and the session first says in one line what it starts and what it waits for. No more silent waiting on a monitor.
+
 ## 8.1.1 — 2026-12-01
 
 The package no longer ships development tools.
