@@ -47,6 +47,7 @@ WORK = ('aidlc', 'spec', 'plan', 'build', 'verify', 'review', 'ship', 'fix')
 DELEGATED = re.compile(r"\b(?:do not|don't|dont|never) ask\b|\bnot available for questions\b|\bwithout asking\b"
                        r"|\bno questions\b|\bend[ -]to[ -]end\b|^\s*Status:\s*ready-for-agent\s*$", re.I | re.M)
 VALUE_OPTIONS = ('--by', '--repo')
+SUBCOMMANDS = ('status', 'check', 'advance', 'next', 'task-done', 'verify', 'ci', 'config', 'approve', 'init')
 
 
 def typed_commands(transcript):
@@ -87,10 +88,10 @@ def approve_calls(command):
         for index, token in enumerate(tokens):
             if pathlib.PurePosixPath(token.replace('\\', '/')).name != 'aidlc.py':
                 continue
-            rest, at = tokens[index + 1:], 0
-            while at < len(rest) and rest[at].startswith('-'):  # `--repo .` takes a value: it is not the subcommand
-                at += 2 if rest[at] in VALUE_OPTIONS else 1
-            if at < len(rest) and rest[at] == 'approve':
+            rest = tokens[index + 1:]
+            # the first word that names a subcommand, whatever options (and their values) come before it
+            at = next((i for i, word in enumerate(rest) if word in SUBCOMMANDS), None)
+            if at is not None and rest[at] == 'approve':
                 calls.append(rest[at + 1:])
     return calls
 
@@ -118,7 +119,7 @@ def approve_refusal(arguments, transcript):
                     f'that started this work did not hand the decisions over. Present it and {ask}.')
         return None
     latest = commands[-1] if commands else None
-    if latest and latest[0] == 'approve' and slug in re.split(r'[\s/]+', latest[1].strip()) \
+    if latest and latest[0] == 'approve' and slug and slug in re.split(r'[\s/]+', latest[1].strip()) \
             and ('--plan' in arguments) == ('--plan' in latest[1].split()):
         return None
     return (f'approve-guard: an approval is the user\'s act. Present the {"plan" if "--plan" in arguments else "spec"}, '

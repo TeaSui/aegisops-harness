@@ -240,6 +240,15 @@ class ApproveGuardTest(ShipGateTest):
         self.assertEqual(self.approve('echo "aidlc.py approve refunds"', entries).returncode, 0)
         self.assertEqual(self.approve(AIDLC + ' status', entries).returncode, 0)
 
+    def test_a_bare_approve_or_an_unknown_option_before_it_is_still_a_refused_approval(self):
+        entries = [typed('aidlc', 'Add refunds.')]
+        for text in (AIDLC + ' approve', AIDLC + ' approve --plan',
+                     'python3 /p/scripts/aidlc.py --timeout 5 approve refunds',
+                     'python3 /p/scripts/aidlc.py --json --repo . approve other'):
+            self.assertEqual(self.approve(text, entries).returncode, 2, text)
+        typed_bare = [typed('approve', '')]
+        self.assertEqual(self.approve(AIDLC + ' approve', typed_bare).returncode, 2)  # no slug: nothing approved by name
+
     def test_the_users_own_command_authorises_it(self):
         entries = [typed('aidlc', 'Add refunds.'), typed('approve', 'refunds')]
         self.assertEqual(self.approve(AIDLC + ' approve refunds', entries).returncode, 0)
