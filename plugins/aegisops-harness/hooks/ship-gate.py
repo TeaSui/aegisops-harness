@@ -328,6 +328,13 @@ def main():
         return 0
     if not isinstance(payload, dict):
         return 0
+    if payload.get('tool_name') == 'Skill':
+        name = str((payload.get('tool_input') or {}).get('skill', '')).strip().lower()
+        if name.split(':')[-1] == 'approve' and os.environ.get('AEGISOPS_HARNESS_APPROVE_GUARD', '').lower() != 'off':
+            return deny(['approve-guard: a person\'s sign-off is typed or answered by the user, never invoked by the model. '
+                         'Ask the user to answer "Approve spec|plan <slug> as written?" or to type '
+                         '/aegisops-harness:approve <slug> [--plan].'])
+        return 0
     if payload.get('tool_name') == 'Bash' and os.environ.get('AEGISOPS_HARNESS_APPROVE_GUARD', '').lower() != 'off':
         for arguments in approve_calls(str((payload.get('tool_input') or {}).get('command', ''))):
             refusal = approve_refusal(arguments, payload.get('transcript_path'), payload.get('session_id') or '')

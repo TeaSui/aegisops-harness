@@ -240,6 +240,20 @@ class ApproveGuardTest(ShipGateTest):
         self.assertEqual(self.approve('echo "aidlc.py approve refunds"', entries).returncode, 0)
         self.assertEqual(self.approve(AIDLC + ' status', entries).returncode, 0)
 
+    def test_the_model_cannot_invoke_the_approve_skill(self):
+        """Skills are model-invocable, so the Skill tool must refuse `approve`: a person's sign-off is typed, never invoked."""
+        def skill(name):
+            payload = {'session_id': 's1', 'cwd': str(self.repo), 'tool_name': 'Skill', 'tool_input': {'skill': name}}
+            clean = {k: v for k, v in os.environ.items() if not k.startswith('AEGISOPS_HARNESS_')}
+            return subprocess.run([sys.executable, str(HOOK)], input=json.dumps(payload), capture_output=True, text=True,
+                                  timeout=60, env={**clean, **GIT_ENV, 'HOME': str(self.home), 'AIDLC_GH': str(self.gh)})
+        for name in ('aegisops-harness:approve', 'approve', 'aegisops-harness:Approve'):
+            result = skill(name)
+            self.assertEqual(result.returncode, 2, name)
+            self.assertIn('/aegisops-harness:approve', result.stderr)
+        for name in ('aegisops-harness:spec', 'aegisops-harness:build', 'code-review'):
+            self.assertEqual(skill(name).returncode, 0, name)
+
     def test_a_bare_approve_or_an_unknown_option_before_it_is_still_a_refused_approval(self):
         entries = [typed('aidlc', 'Add refunds.')]
         for text in (AIDLC + ' approve', AIDLC + ' approve --plan',
