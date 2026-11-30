@@ -39,8 +39,6 @@ CODE_EXT = tuple(_tdd.CODE_EXT) + ('.feature', '.sql', '.proto', '.graphql')  # 
 TEST_PATH = _tdd.TEST_PATH
 SPEC_README = re.compile(r'(^|/)docs/specs/([^/]+)/README\.md$')
 STAGES = ('proposed', 'accepted', 'planned', 'building', 'verified', 'reviewed', 'shipped')
-ACTIVE = STAGES
-SIDE = ('superseded', 'abandoned')
 # Files that are not code: docs, specs, changelogs, licences (a change to them is not an uncommitted code change).
 NOT_CODE = re.compile(r'^docs/|(^|/)docs/specs/|\.md$|(^|/)(CHANGELOG|LICENSE)[^/]*$', re.I)
 KEY = re.compile(r'^[A-Z]{2,6}$')
@@ -52,13 +50,11 @@ DASH = r'\s*(?:—|–|--|-|:)?\s*'
 VERIFY = re.compile(r'^(test|check|manual|none)\b' + DASH + r'(.*)$', re.I)
 STORY_VERIFY = re.compile(r'\s*[\[(]?\bverify\s*:\s*([^\])]*?)[\])]?\s*$', re.I)
 SPEC_SECTIONS = ('goal', 'context', 'constraints', 'acceptance criteria', 'non-goals')
-LEGACY_SECTIONS = ('problem statement', 'solution', 'user stories', 'implementation decisions', 'testing decisions',
-                   'out of scope')  # the 8.0.0 template, still accepted: stories are criteria, Out of Scope is Non-Goals
 PLAN_SECTIONS = ('approach', 'trade-offs', 'files affected', 'sequencing')
 CRITERION = re.compile(r'^(?:[-*+]\s+\[[ xX]\]\s+|\d+[.)]\s+)(.*\S)')
 CRITERION_ID = re.compile(r'^[*_`]*([A-Za-z][A-Za-z0-9]*)-(\d+)[*_`]*\s*:\s*(.*\S)')
 SECURITY_DECISION = re.compile(r'^\s*(?:#{3,6}\s+|[-*+]\s+\*\*|\*\*)security\b', re.I)
-TICKET_FIELD = re.compile(r'^[*_]*(blocked[ -]by|covers|status|test|files|owner|what to build|exit)[*_]*\s*:[*_]*\s*(.*)$',
+TICKET_FIELD = re.compile(r'^[*_]*(blocked[ -]by|covers|status|test|files)[*_]*\s*:[*_]*\s*(.*)$',
                           re.I)
 NOT_APPLICABLE = re.compile(r'^not-applicable\b' + DASH + r'(.*)$', re.I)
 PLAIN_FINDING = re.compile(r'^\s*[-*+]\s+(?!\[[ xX]\])[*_`]*([A-Z]+\d+)\b')
@@ -71,7 +67,6 @@ GH_STATES = ('pass', 'fail', 'pending', 'skipping', 'cancel')
 TAIL_BYTES = 2048
 DEFAULT_TIMEOUT = 1800
 CONFIG_NAME = '.aidlc.json'  # the repository config: pins the verify command (parse_config)
-REVERT_MARKER = 'aidlc-revert-check.json'  # in the git dir while a revert check has production files rewritten
 SCHEMA = 1  # of the repository config; a file written for a newer schema is refused
 WAIVER = re.compile(r'^none\b' + DASH + r'(.*)$', re.I)
 NO_CONFIG = ('no pinned verify command: {name} is on neither the default branch nor this branch. The command that '

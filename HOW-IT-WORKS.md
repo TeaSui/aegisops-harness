@@ -91,7 +91,6 @@ Setup for the last row, once per repository: `aidlc config init` (pins the verif
 | spec.md | Goal, Context, Constraints (incl. Security), Contracts, Acceptance Criteria (testable), Non-Goals. |
 | Criterion ID | acceptance criterion n of a spec with `key: RFD` is `RFD-n`; a test carries it in its name, and the pinned run must show that test passing. |
 | Pinned command | the full-suite command in `.aidlc.json`, read from the default branch: the session that is verified does not choose what verifies it. |
-| Revert check (optional) | the suite run with this branch's production source put back to its base version; it must fail, or no test depends on the change. |
 | Stateless proof | nothing is stored about a past run; `advance verified` and `aidlc ci` run the suite now. |
 | Task | one agent session in tasks.md, with Blocked by, Covers and done checks; plan.md holds approach and trade-offs. |
 | Learn | five questions answered in ship.md; an escaped defect becomes a regression test. |

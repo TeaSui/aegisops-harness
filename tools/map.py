@@ -66,8 +66,6 @@ GLOSSARY = (
                  'run must show that test passing.'),
     ('Pinned command', 'the full-suite command in `.aidlc.json`, read from the default branch: the session that is '
                        'verified does not choose what verifies it.'),
-    ('Revert check (optional)', 'the suite run with this branch\'s production source put back to its base version; it must fail, '
-                     'or no test depends on the change.'),
     ('Stateless proof', 'nothing is stored about a past run; `advance verified` and `aidlc ci` run the suite now.'),
     ('Task', 'one agent session in tasks.md, with Blocked by, Covers and done checks; plan.md holds approach and trade-offs.'),
     ('Learn', 'five questions answered in ship.md; an escaped defect becomes a regression test.'),

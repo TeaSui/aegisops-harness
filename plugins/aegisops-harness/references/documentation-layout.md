@@ -67,13 +67,11 @@ The integrating (main) session writes every file. `aidlc advance` edits README `
 | `PROGRESS.md` | Decided / Done / Next: the handoff between sessions | every spec |
 | `review.md` / `ship.md` | checklist and findings / GO-NO-GO, version, checks, rollback, post-release verification, Learn (skill `ship`) | before `reviewed` / `shipped` |
 
-A spec written with the old template (Problem Statement, User Stories, `tickets.md`) still passes the gates.
-
 README frontmatter is the only lifecycle metadata in the folder:
 
 ```yaml
 ---
-status: proposed        # stage or side state; set only by `aidlc advance`
+status: proposed        # a stage; set only by `aidlc advance`
 key: RFD                # 2-6 capital letters, unique per repository; acceptance criterion n is RFD-n
 branch: feat/<slug>     # written by `aidlc advance building`
 security: required      # or: not-applicable — <reason> (no trust boundary)
@@ -83,7 +81,7 @@ approved_by: <name> (<date>)        # written by `aidlc approve`: a person's app
 plan_approved_by: <name> (<date>)   # written by `aidlc approve --plan`
 source_revision: [<repo>@<sha>, ...] # set on promotion; one per affected repo
 docs_promoted: YYYY-MM-DD           # set by upgrade-service-docs once the living docs were updated
-superseded_by: <slug>
+superseded_by: <slug>                # set on the old spec when a new one replaces it; its status stays shipped
 contract: external                  # none only if no consumer outside the module; omitted = auto-detect from contracts/
 contract_source: <path>             # optional: OpenAPI file for the compatibility check
 breaking: approved                  # optional: breaking change explicitly approved
@@ -113,8 +111,8 @@ Only `aidlc advance` changes `status:`; never edit it by hand.
 
 ## 7. Staleness
 
-Applies to living files and active specs. A promoted spec (`docs_promoted` set), `superseded` and `abandoned` specs are history, never refreshed; read living files for current behaviour.
+Applies to living files and active specs. A promoted spec (`docs_promoted` set) and a spec with `superseded_by` are history, never refreshed; read living files for current behaviour.
 
 ## 8. Legacy path mapping
 
-`docs/requirements/<f>.md` → `specs/<f>/spec.md`; `docs/security/{threat-model,rules,stride}-*.md` → the spec's `### Security` + living register; `docs/contracts/*.yaml` → `specs/<f>/contracts/` (proposed) or the authoritative source (implemented); ADRs under `docs/contracts/` → `docs/adr/`; `docs/design/<f>.md` → `specs/<f>/spec.md` Implementation Decisions; `docs/domain/*` → top-scope `GLOSSARY.md`, `data-model.md`, `shared-concepts.md`; a one-change `docs/plans/YYYY-MM-DD-*.md` → `specs/<f>/tasks.md`; contracts in module READMEs → `api-contracts.md` + authoritative source (README keeps a pointer).
+`docs/requirements/<f>.md` → `specs/<f>/spec.md`; `docs/security/{threat-model,rules,stride}-*.md` → the spec's `### Security` + living register; `docs/contracts/*.yaml` → `specs/<f>/contracts/` (proposed) or the authoritative source (implemented); ADRs under `docs/contracts/` → `docs/adr/`; `docs/design/<f>.md` → `specs/<f>/plan.md` (approach, trade-offs); `docs/domain/*` → top-scope `GLOSSARY.md`, `data-model.md`, `shared-concepts.md`; a one-change `docs/plans/YYYY-MM-DD-*.md` → `specs/<f>/tasks.md`; contracts in module READMEs → `api-contracts.md` + authoritative source (README keeps a pointer).

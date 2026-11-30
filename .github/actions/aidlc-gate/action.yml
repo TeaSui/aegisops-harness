@@ -1,7 +1,6 @@
 name: AegisOps-Harness lifecycle gate
 description: >
-  Recompute the lifecycle evidence on the pull request head: run the verify command pinned on the base branch, prove
-  the suite goes red without the production change, and check every spec bound to the branch with that fresh result.
+  Recompute the lifecycle evidence on the pull request head: run the verify command pinned on the base branch, and check every spec bound to the branch with that fresh result.
   Make it a required status check; local gates and hooks are guard rails, this is the enforcement.
 inputs:
   base:

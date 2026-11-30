@@ -129,8 +129,6 @@ class ShipGateTest(unittest.TestCase):
         self.assertEqual(self.run_hook('gh pr merge').returncode, 0)
 
     def test_other_commands_and_finished_specs_pass(self):
-        self.spec('superseded')
-        self.assertEqual(self.run_hook('gh pr merge').returncode, 0)
         self.spec('building', slug='other')
         self.assertEqual(self.run_hook('gh pr view 42').returncode, 0)
         self.assertEqual(self.run_hook('git status').returncode, 0)
@@ -181,14 +179,15 @@ class ShipGateLifecycleTest(LifecycleBase):
         self.assertEqual(result.returncode, 2)
         self.assertIn('docs/specs/refunds', result.stderr)
 
-    def test_abandoned_spec_blocks_the_merge_of_its_branch(self):
+    def test_a_spec_left_in_a_removed_side_state_blocks_the_merge_of_its_branch(self):
         self.shipped_ready()
-        self.cli('advance', 'refunds', 'abandoned', '--reason', 'superseded by a vendor feature')
-        self.git('add', '-A')
-        self.git('commit', '-qm', 'abandon')
+        readme = self.repo / 'docs' / 'specs' / 'refunds' / 'README.md'
+        import re
+        readme.write_text(re.sub(r'status: \w+', 'status: abandoned', readme.read_text(), count=1))  # a side state of 8.2.1
+        self.git('commit', '-qam', 'abandon')
         result = self.merge()
         self.assertEqual(result.returncode, 2)
-        self.assertIn('abandoned', result.stderr)
+        self.assertIn('abandoned is not an AIDLC stage', result.stderr)
 
     def test_merging_another_branch_checks_that_branch(self):
         # H3: from main, `gh pr merge feat/refunds` must evaluate the spec on feat/refunds, not main's tree.

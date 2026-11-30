@@ -82,11 +82,11 @@ def cmd_next(args):
     spec = spec_arg(args)
     tasks, findings = spec.tasks
     if not tasks or failed(findings):
-        findings = findings or (spec.missing(spec.tasks_name) if tasks is None
-                                else plan_findings([], None, spec.label(spec.tasks_name)))
+        findings = findings or (spec.missing('tasks.md') if tasks is None
+                                else plan_findings([], None, spec.label('tasks.md')))
         return finding_result(findings, {'spec': spec.repo.rel(spec.dir), 'batches': []})
     groups = batches(tasks)
-    lines = [f'batch {i}: ' + ', '.join(f'{t["id"]} ({t["owner"] or "no owner"}: {", ".join(t["files"]) or "files not declared, runs alone"})' for t in g)
+    lines = [f'batch {i}: ' + ', '.join(f'{t["id"]} ({", ".join(t["files"]) or "files not declared, runs alone"})' for t in g)
              for i, g in enumerate(groups, 1)]
     if not groups:
         lines = ['all tasks are done'] if all(t['done'] for t in tasks) else ['no task is ready (open dependencies)']
@@ -112,181 +112,6 @@ def _clear_reports(config):
             pass
 
 
-def _git_dir(repo):
-    result = repo.git('rev-parse', '--absolute-git-dir') if repo.is_git else None
-    if result is None or result.returncode != 0 or not result.stdout.strip():
-        return None
-    return pathlib.Path(result.stdout.strip())
-
-
-def production_changes(repo, base):
-    """[(status, path)] of the production source that differs between commit `base` and HEAD: A added, M modified,
-    D deleted (a rename is a D and an A). Production source is code that is not a test (the TDD gate's rule)."""
-    listing = repo._z('diff', '--name-status', '--no-renames', '-z', base, 'HEAD') or []
-    return [(status[:1], path) for status, path in zip(listing[0::2], listing[1::2]) if _tdd.is_prod_code(path)]
-
-
-class RevertRefused(Exception):
-    """The revert check would touch work it cannot get back; nothing was changed."""
-
-
-def _unsafe(repo, changes):
-    """Why the revert check must not rewrite these files, or None: uncommitted work in them (docs/ and names such as license_*.py
-    are not code to `code_dirty`, so it cannot see it), or a symbolic link."""
-    paths = [path for _, path in changes]
-    result = repo.git('status', '--porcelain', '--untracked-files=all', '--', *paths)
-    if result is None or result.returncode != 0:
-        return 'git status failed, so it is not known that these files are clean'
-    dirty = [line[3:] for line in result.stdout.splitlines()]
-    if dirty:
-        return (f'uncommitted changes in {", ".join(dirty[:5])}: the revert check rewrites {"them" if len(dirty) > 1 else "it"}; '
-                'commit or stash them first')
-    for path in paths:
-        probe = repo.root / path
-        while probe != repo.root and probe != probe.parent:
-            if probe.is_symlink():
-                return f'{path} is, or sits behind, a symbolic link: the revert check does not write through links'
-            probe = probe.parent
-    return None
-
-
-def _put_back(repo, changes):
-    """Give the files a revert check rewrote the content HEAD holds. False when git could not restore them."""
-    inside = [(status, path) for status, path in changes
-              if repo.root in (repo.root / path).resolve().parents]  # never follow a path out of the repository
-    for status, path in inside:  # first: on a case-insensitive filesystem a deleted `Foo.py` and an added `foo.py`
-        if status == 'D':        # are one file, and unlinking it after the checkout would delete what was restored
-            try:
-                (repo.root / path).unlink()
-            except OSError:
-                pass
-    at_head = [path for status, path in inside if status != 'D']
-    restored = True
-    if at_head:
-        result = repo.git('checkout', 'HEAD', '--', *at_head)
-        restored = result is not None and result.returncode == 0
-    return restored
-
-
-def heal_revert(root):
-    """Finish the restore of a revert check that was killed mid-run; a note for the user, or None."""
-    repo = Repo(root)
-    folder = _git_dir(repo)
-    marker = folder / REVERT_MARKER if folder else None
-    if marker is None or not marker.is_file():
-        return None
-    try:
-        data = json.loads(marker.read_text())
-        changes = [(str(status), str(path)) for status, path in data['changes']]
-        head = data.get('head')
-    except (OSError, ValueError, TypeError, KeyError, AttributeError):
-        changes, head = [], None
-    now = repo.git('rev-parse', 'HEAD')
-    now = now.stdout.strip() if now is not None and now.returncode == 0 else None
-    if head and now != head:  # the work was moved on since: HEAD is no longer what the check was restoring to
-        try:
-            marker.unlink()
-        except OSError:
-            pass
-        return ('aidlc: an interrupted revert check was found, but HEAD is not the commit it ran on: the files were '
-                'not touched. Run `git status` and compare src with the branch before trusting the tree')
-    if not _put_back(repo, changes):
-        return ('aidlc: an interrupted revert check left production files at their base version and they could not be '
-                'restored from HEAD (the marker is kept): run `git status`, then `git checkout HEAD -- <file>`')
-    try:
-        marker.unlink()
-    except OSError:
-        pass
-    return (f'aidlc: an interrupted revert check had left {len(changes)} production file(s) at their base version; '
-            'restored from HEAD')
-
-
-def revert_check(spec, config, timeout):
-    """Does any test depend on the production change? Put the production source of this branch back to the merge base
-    with the trusted ref, run the pinned command (it must fail), restore HEAD. findings, nothing is written.
-    The caller made sure the code is committed, so HEAD is the way back."""
-    repo = Repo(spec.repo.root, base=spec.repo.base)
-    before = repo.code_changes()
-
-    def skipped(reason):
-        return [warn(f'revert check skipped: {reason}')]
-
-    trusted = repo.trusted_ref
-    if not trusted:
-        return skipped('no default branch to compare this branch with')
-    merge = repo.git('merge-base', 'HEAD', trusted)
-    base = merge.stdout.strip() if merge is not None and merge.returncode == 0 else ''
-    if not base:
-        return skipped(f'no merge base with {trusted} (a shallow clone? fetch the history)')
-    changes = production_changes(repo, base)
-    if not changes:
-        return skipped(f'no production source changed since {trusted}')
-    problem = _unsafe(repo, changes)
-    if problem:
-        raise RevertRefused(problem)
-    folder = _git_dir(repo)
-    marker = folder / REVERT_MARKER if folder else None
-    head = repo.git('rev-parse', 'HEAD')
-    head = head.stdout.strip() if head is not None and head.returncode == 0 else None
-    if marker is not None:
-        marker.write_text(json.dumps({'head': head, 'changes': changes}))
-    started, junit, restored = time.time(), None, True
-    previous = {}
-
-    def terminate(signum, frame):
-        raise SystemExit(128 + signum)  # the `finally` below puts the tree back
-
-    try:
-        for name in ('SIGTERM', 'SIGHUP'):
-            if hasattr(signal, name):
-                previous[getattr(signal, name)] = signal.signal(getattr(signal, name), terminate)
-    except ValueError:  # not the main thread: no handler, the next command heals
-        previous = {}
-    try:
-        for status, path in changes:  # added files go first (see _put_back): a case-only rename is a D and an A
-            if status == 'A':
-                try:
-                    (repo.root / path).unlink()
-                except OSError:
-                    pass
-        for status, path in changes:
-            if status == 'A':
-                continue
-            data = repo.show(base, path)
-            if data is None:
-                raise OSError(f'cannot read {path} at {base[:12]}')
-            target = repo.root / path
-            target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_bytes(data)
-        # No bytecode: a same-size edit within one second would leave a stale __pycache__ that outlives the restore.
-        _clear_reports(config)
-        code, _ = run_command(config['cmd'], config['dir'], timeout, env={'PYTHONDONTWRITEBYTECODE': '1'})
-        if config['junit']:
-            junit, _ = _junit_results(config['junit'], started, spec, repo, config['dir'])
-    finally:
-        restored = _put_back(repo, changes)
-        if marker is not None and restored:
-            try:
-                marker.unlink()
-            except OSError:
-                pass
-        for number, handler in previous.items():
-            signal.signal(number, handler)
-    usable = isinstance(junit, dict) and not junit.get('unreadable') and junit.get('cases')
-    tested = _tested(spec)
-    still = sorted(set(junit['req_pass']) & set(tested)) if usable else []
-    findings = []
-    if not restored or Repo(repo.root).code_changes() != before:
-        findings.append(fail('the revert check could not restore the tree: run `git status`, then restore the '
-                             'production files with `git checkout HEAD -- <file>` (the next aidlc command also tries)'))
-    level, message = _revert_verdict(code, junit if usable else None, still, tested)
-    findings.append((level, f'revert check ({len(changes)} production file(s) put back to {trusted}): {message}'))
-    if level != 'FAIL' and still:
-        findings.append(warn(f'{", ".join(still)}: the tests that name these criteria pass without the production change '
-                             '(existing behaviour, or tests that prove nothing)'))
-    return findings
-
-
 def pinned_config(spec, args):
     """The usable config of a spec, or raise UsageError; (None, result) when the config itself has failures."""
     config = spec.config
@@ -294,16 +119,6 @@ def pinned_config(spec, args):
         raise UsageError(NO_CONFIG.format(name=CONFIG_NAME))
     if failed(config['findings']):
         return None, finding_result(config['findings'], {'spec': spec.repo.rel(spec.dir), 'command_exit': None})
-    source = f'{config["label"]} on {config["ref"]}' if config['source'] == 'base' else config['label']
-    given = getattr(args, 'cmd', None)
-    if given is not None and not same_command(given, config['cmd']):
-        raise UsageError(f'the verify command is pinned by {source}: {config["cmd"]!r}. Run `aidlc verify '
-                         f'{args.spec}` without --cmd; another command is not gate evidence (change the pin in its '
-                         'own change, read by a person)')
-    given = getattr(args, 'junit', None)
-    if given is not None and given != config['junit']:
-        raise UsageError(f'the JUnit reports are pinned by {source}: {config["junit"] or "waived"}. Run `aidlc verify '
-                         f'{args.spec}` without --junit')
     return config, None
 
 
@@ -329,12 +144,11 @@ def _waivers(config):
     return lines
 
 
-def _ci_summary(head, branch, trusted, rows, findings, reverted=False):
+def _ci_summary(head, branch, trusted, rows, findings):
     bound = any(row['stage'] != '-' for row in rows)
-    ran = (('The suite and the revert check were run' if reverted else 'The suite was run') +
-           ' by this job; nothing was taken from a stored log.' if bound else
-           'No spec is bound to this branch. Only the pinned suite was run by this job (no revert check, no stage '
-           'required); nothing was taken from a stored log.')
+    ran = ('The suite was run by this job; nothing was taken from a stored log.' if bound else
+           'No spec is bound to this branch. Only the pinned suite was run by this job (no stage required); '
+           'nothing was taken from a stored log.')
     lines = [f'## Lifecycle gate: {"FAIL" if failed(findings) else "PASS"}', '',
              f'Head `{head}` ({branch or "detached"}) against `{trusted}`. {ran}', '']
     for row in rows:
@@ -398,25 +212,10 @@ def run_pinned(spec, config, timeout):
                       'command_exit': code, 'junit': junit, 'output_tail': tail}
 
 
-def run_verification(spec, config, timeout, in_ci=False):
-    """The proof, computed now: the revert check (red without the production change), then the pinned suite, then
-    every `Verify: test` criterion must have a passing test in the JUnit reports. (findings, payload)."""
+def run_verification(spec, config, timeout):
+    """The proof, computed now: the pinned suite once, then every `Verify: test` criterion must have a passing test
+    in the JUnit reports. (findings, payload)."""
     notes = [f for f in config['findings'] if f[0] == 'WARN']
-    blank = {'spec': spec.repo.rel(spec.dir), 'command_exit': None}
-    if config['revert_check'] and not (in_ci and spec.repo.code_dirty):  # red first: reports end on the real code
-        if spec.repo.code_dirty:
-            return notes + [fail('commit the code first: the revert check puts production files back to their base '
-                                 'version and restores them from HEAD, so nothing uncommitted may be in its way')], blank
-        try:
-            findings = revert_check(spec, config, timeout)
-        except RevertRefused as refused:
-            return notes + [fail(str(refused))], blank
-        notes += findings
-        if in_ci and any('no merge base' in m for _, m in findings):
-            notes.append(fail('no merge base with the base ref (a shallow checkout): the revert check cannot run, so '
-                              'this job cannot vouch for the tests; fetch the history (actions/checkout fetch-depth: 0)'))
-        if failed(notes):
-            return notes, blank
     findings, payload = run_pinned(spec, config, timeout)
     findings = notes + findings
     junit = payload['junit']
@@ -430,7 +229,7 @@ def run_verification(spec, config, timeout, in_ci=False):
 
 
 def cmd_verify(args):
-    """Run the proof now (pinned suite, JUnit per story; the revert check when enabled) and print it. Writes nothing."""
+    """Run the proof now (the pinned suite once, JUnit per criterion) and print it. Writes nothing."""
     spec = spec_arg(args)
     config, refused = pinned_config(spec, args)
     if refused:
@@ -442,7 +241,7 @@ def cmd_verify(args):
 
 def cmd_status(args):
     root = repo_arg(args)
-    items = status(root, fast=args.fast)
+    items = status(root)
     lines = []
     for item in items:
         state = {True: 'PASS', False: 'BLOCKED', None: ''}[item['passes']]
@@ -469,28 +268,20 @@ def _advance(spec, target, args):
     payload = {'spec': spec.repo.rel(spec.dir), 'from': current, 'to': target, 'advanced': False}
     if args.back:
         return _move_back(spec, current, target, args.reason, payload)
-    if target == 'abandoned' and not args.reason:
-        raise UsageError('abandoned needs --reason')
-    if target in ('abandoned', 'superseded'):
-        if current not in ACTIVE:
-            raise UsageError(f'{target} applies to an active spec; this one is {current}')
-        findings = [] if target == 'abandoned' or spec.meta.get('superseded_by') else [
-            fail(f'{spec.label("README.md")}: superseded needs superseded_by: <slug>')]
-    else:
-        expected = STAGES[STAGES.index(target) - 1] if target in STAGES[1:] else None
-        if expected != current:
-            raise UsageError(f'{current} cannot advance to {target} (next: {next_stage(current) or "none"}; '
-                             'use --back --reason to move backwards)')
-        findings = [] if spec.key else [fail(f'{spec.label("README.md")}: no valid key: — add "key: <2-6 capitals>" '
-                                             '(unique per repository) before advancing')]
-        findings += _check(spec, target)
-        if target == 'verified' and not failed(findings):  # stateless: the suite runs now, nothing stored is trusted
-            config, refused = pinned_config(spec, args)
-            if refused:
-                return refused
-            proof, payload_run = run_verification(spec, config, args.timeout)
-            findings = [f for f in findings if f[0] != 'OK'] + proof
-            payload['command_exit'] = payload_run['command_exit']
+    expected = STAGES[STAGES.index(target) - 1] if target in STAGES[1:] else None
+    if expected != current:
+        raise UsageError(f'{current} cannot advance to {target} (next: {next_stage(current) or "none"}; '
+                         'use --back --reason to move backwards)')
+    findings = [] if spec.key else [fail(f'{spec.label("README.md")}: no valid key: — add "key: <2-6 capitals>" '
+                                         '(unique per repository) before advancing')]
+    findings += _check(spec, target)
+    if target == 'verified' and not failed(findings):  # stateless: the suite runs now, nothing stored is trusted
+        config, refused = pinned_config(spec, args)
+        if refused:
+            return refused
+        proof, payload_run = run_verification(spec, config, args.timeout)
+        findings = [f for f in findings if f[0] != 'OK'] + proof
+        payload['command_exit'] = payload_run['command_exit']
     if failed(findings):
         return finding_result(findings, payload)
     updates = {'status': target, 'updated': today()}
@@ -517,36 +308,23 @@ def _move_back(spec, current, target, reason, payload):
 
 
 def cmd_task_done(args):
-    """Set `Status: done` once every check is ticked. No test runs (the agent saw red, then green, on the unit
-    command); --run runs the task's `Test:` (or --cmd) first and refuses done when it fails."""
-    if args.cmd and not args.run:
-        raise UsageError('--cmd needs --run: task-done runs no test unless asked')
+    """Set `Status: done` once every check of the task is ticked. Runs no test: the agent saw red, then green, on the
+    unit command, and the full suite runs once at verify."""
     spec = spec_arg(args)
     tasks, problems = spec.tasks
     task = next((t for t in tasks or [] if t['id'] == args.task), None)
     if task is None:
-        raise UsageError(f'{args.task} is not a task in {spec.label(spec.tasks_name)}')
-    open_criteria = [fail(f'{spec.label(spec.tasks_name)}:{c["line"]}: {task["id"]} acceptance criterion not ticked: '
+        raise UsageError(f'{args.task} is not a task in {spec.label("tasks.md")}')
+    open_criteria = [fail(f'{spec.label("tasks.md")}:{c["line"]}: {task["id"]} acceptance criterion not ticked: '
                           f'{c["text"][:80]}') for c in task.get('criteria', []) if not c['done']]
     if open_criteria:  # the implementer ticks each criterion once a test shows it; done means all of them
-        return finding_result(open_criteria, {'spec': spec.repo.rel(spec.dir), 'task': task['id'],
-                                              'command_exit': None, 'ticked': False, 'output_tail': ''})
+        return finding_result(open_criteria, {'spec': spec.repo.rel(spec.dir), 'task': task['id'], 'ticked': False})
     done = {t['id'] for t in tasks if t['done']}
     findings = [warn(f'{task["id"]} depends on open {d}') for d in task['depends'] if d not in done]
-    code, tail = None, ''
-    if args.run:
-        cmd = args.cmd or task['test']
-        if not cmd:
-            raise UsageError(f'{args.task} has no "test:" field; pass --cmd')
-        code, tail = run_command(cmd, spec.repo.root, args.timeout)
-    payload = {'spec': spec.repo.rel(spec.dir), 'task': task['id'], 'command_exit': code, 'ticked': False,
-               'output_tail': tail}
-    if code:
-        findings.append(fail(f'{task["id"]}: command exited {code}; {spec.tasks_name} unchanged\n{tail}'))
-        return finding_result(findings, payload)
-    with spec_lock(spec.dir):  # the plan may have changed while the command ran: re-read, tick by ID
-        if not _tick(spec.dir / spec.tasks_name, task['id']):
-            findings.append(fail(f'{task["id"]} is no longer in {spec.label(spec.tasks_name)}; nothing ticked'))
+    payload = {'spec': spec.repo.rel(spec.dir), 'task': task['id'], 'ticked': False}
+    with spec_lock(spec.dir):
+        if not _tick(spec.dir / 'tasks.md', task['id']):
+            findings.append(fail(f'{task["id"]} is no longer in {spec.label("tasks.md")}; nothing ticked'))
             return finding_result(findings, payload)
     payload.update(ticked=True)
     return finding_result(findings + [('OK', f'{task["id"]} done')], payload)
@@ -574,8 +352,7 @@ def cmd_approve(args):
     refuses it to the model unless the user typed it or the request delegated the decisions."""
     spec = spec_arg(args)
     name = 'plan.md' if args.plan else 'spec.md'
-    inflight = args.plan and spec.tasks_name == 'tickets.md'  # a spec on 8.0.0's tickets.md has no plan.md
-    if not (spec.dir / name).is_file() and not inflight:
+    if not (spec.dir / name).is_file():
         raise UsageError(f'{spec.label(name)} does not exist: nothing to approve')
     by = args.by
     if not by:
@@ -620,8 +397,8 @@ def cmd_ci(args):
     head = repo.git('rev-parse', 'HEAD')
     head = head.stdout.strip()[:12] if head is not None and head.returncode == 0 else '?'
     specs = [spec for spec in (Spec(folder, repo) for folder in repo.spec_dirs())
-             if branch and spec.meta.get('branch') == branch and spec.stage in ACTIVE]
-    findings, rows, reverted = [], [], False
+             if branch and spec.meta.get('branch') == branch and spec.stage in STAGES]
+    findings, rows = [], []
     if repo.code_dirty:
         findings.append(fail('the checkout has uncommitted code: this check judges a commit'))
     for spec in specs or [Unbound(repo)]:
@@ -638,12 +415,7 @@ def cmd_ci(args):
             continue
         row.update(config=f'`{config["cmd"]}` ({config["label"]}, {config["source"]})',
                    claims=_claims(spec, config) if bound else _waivers(config))
-        if bound:
-            reverted = reverted or config['revert_check']
-            proof, _ = run_verification(spec, config, args.timeout, in_ci=True)
-        else:
-            config = dict(config, revert_check=False)
-            proof, _ = run_verification(spec, config, args.timeout, in_ci=True)
+        proof, _ = run_verification(spec, config, args.timeout)
         findings += proof
         if not bound:
             findings.append(('OK', f'no spec is bound to {branch or "this checkout"}: only the pinned suite was run'))
@@ -653,7 +425,7 @@ def cmd_ci(args):
                                  '(finish the stages, commit the spec folder and push)'))
         findings += _check(spec, CI_GATE[spec.stage]) if spec.stage in CI_GATE else []
     findings = unique(findings)
-    summary = _ci_summary(head, branch, trusted, rows, findings, reverted)
+    summary = _ci_summary(head, branch, trusted, rows, findings)
     target = args.summary or os.environ.get('GITHUB_STEP_SUMMARY')
     if target:
         try:
@@ -665,47 +437,33 @@ def cmd_ci(args):
                                      'specs': [row['name'] for row in rows], 'summary': summary})
 
 
-CONFIG_SKELETON = {'schema': SCHEMA, 'verify': {'cmd': '', 'junit': '', 'revert_check': False}}
+CONFIG_SKELETON = {'schema': SCHEMA, 'verify': {'cmd': '', 'junit': ''}}
 
 
 def cmd_config(args):
-    """init: write the repository config (never overwrites). show: the config the gates use here, and where from."""
+    """init: write the repository config (never overwrites)."""
     root = repo_arg(args)
     folder = (root / args.dir).resolve() if args.dir else root
     path = folder / CONFIG_NAME
-    if args.action == 'init':
-        if path.exists():
-            raise UsageError(f'{path} already exists: edit it (in its own change, read by a person)')
-        if not args.cmd or not args.junit:
-            raise UsageError('config init needs --cmd "<full test suite>" and --junit "<report glob>" '
-                             '(or --junit "none — <reason>")')
-        data = json.loads(json.dumps(CONFIG_SKELETON))
-        data['verify'].update(cmd=args.cmd, junit=args.junit, revert_check=args.revert_check)
-        if args.unit:
-            data['verify']['unit'] = args.unit
-        text = json.dumps(data, indent=2, ensure_ascii=False) + '\n'
-        _, findings = parse_config(text, CONFIG_NAME)
-        if failed(findings):
-            raise UsageError('; '.join(m for level, m in findings if level == 'FAIL'))
-        folder.mkdir(parents=True, exist_ok=True)
-        path.write_text(text, encoding='utf-8')
-        rel = Repo(root).rel(path)
-        return 0, {'path': rel, 'config': data}, [
-            f'OK wrote {rel}', 'Keep the JUnit reports and build output git-ignored, protect this file '
-            '(CODEOWNERS), and merge it to the default branch: until then the gates run in onboarding mode.']
-    repo = Repo(root)
-    config = load_config(repo, [folder] if folder == root else [folder, root])
-    if config is None:
-        return finding_result([fail(NO_CONFIG.format(name=CONFIG_NAME))], {'config': None})
-    shown = {k: (str(v) if isinstance(v, pathlib.Path) else v) for k, v in config.items() if k != 'findings'}
-    lines = [f'{config["label"]}: {config["source"]}' + (f' (read from {config["ref"]})' if config['source'] == 'base'
-                                                         else ' (only on this branch)'),
-             f'  verify.cmd: {config.get("cmd")}', f'  verify.unit: {config.get("unit") or "none"}',
-             f'  verify.junit: {config.get("junit") or "none — " + str(config.get("junit_waiver"))}',
-             f'  verify.revert_check: {config.get("revert_check")}',
-             f'  ci: {"none — " + config["ci_waiver"] if config.get("ci_waiver") else "required"}']
-    code, payload, found = finding_result(config['findings'], {'config': shown})
-    return code, payload, lines + found
+    if path.exists():
+        raise UsageError(f'{path} already exists: edit it (in its own change, read by a person)')
+    if not args.cmd or not args.junit:
+        raise UsageError('config init needs --cmd "<full test suite>" and --junit "<report glob>" '
+                         '(or --junit "none — <reason>")')
+    data = json.loads(json.dumps(CONFIG_SKELETON))
+    data['verify'].update(cmd=args.cmd, junit=args.junit)
+    if args.unit:
+        data['verify']['unit'] = args.unit
+    text = json.dumps(data, indent=2, ensure_ascii=False) + '\n'
+    _, findings = parse_config(text, CONFIG_NAME)
+    if failed(findings):
+        raise UsageError('; '.join(m for level, m in findings if level == 'FAIL'))
+    folder.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding='utf-8')
+    rel = Repo(root).rel(path)
+    return 0, {'path': rel, 'config': data}, [
+        f'OK wrote {rel}', 'Keep the JUnit reports and build output git-ignored, protect this file '
+        '(CODEOWNERS), and merge it to the default branch: until then the gates run in onboarding mode.']
 
 
 README_SKELETON = """---
@@ -769,9 +527,8 @@ TASKS_SKELETON = """# Tasks — {slug}
 Blocked by: none
 Covers: {key}-1..{key}-3
 Status: ready-for-agent        (aidlc task-done sets: done)
-What to build: <end-to-end behaviour, from the user's side>
 - [ ] <done check: an objective result>
-Test: <a test or command>      (the unit command for red and green; `task-done --run` runs it)
+Test: <a test or command>      (the unit command for red and green)
 Files: <glob>, <glob>          (optional: needed to run tasks in parallel; at most 3 files across layers)
 -->
 """

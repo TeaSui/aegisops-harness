@@ -31,13 +31,13 @@ Invoke the stage's skill with the Skill tool, follow it to its end, go straight 
 3. **Stop-and-ask:** 3 failed attempts at the same cause; data deletion or a migration; code that contradicts the spec; a path that needs a human (migrations, auth, payments, infra, CI files, destructive SQL: stop with the diff for them to read).
 4. **Merge and deploy** need the user's words ("merge", "release", "deploy"); else stop with the PR open and `shipped`.
 
-A gate that fails is not a stop: fix what it names and rerun. Open questions are asked at those two stops; what stays unanswered is an `Assumption:` line in spec.md Context; rulings go under Decided in PROGRESS.md.
+A gate that fails is not a stop: fix what it names and rerun. Open questions are asked at those two stops; what stays unanswered is an `Assumption:` line in spec.md Context; routine choices go under Decided in PROGRESS.md.
 
 ## States and PROGRESS.md
 
-Stages: `proposed → accepted → planned → building → verified → reviewed → shipped`; `aidlc status` shows them, `aidlc check <f> --to <stage>` names what a gate lacks. Only `aidlc advance` moves README `status:`. `advance <f> <stage> --back --reason "…"` goes back (to `accepted` or earlier it clears `plan_approved_by`, to `proposed` also `approved_by`). Side states: `abandoned --reason`, `superseded` (README `superseded_by:`).
+Stages: `proposed → accepted → planned → building → verified → reviewed → shipped`; `aidlc status` shows them, `aidlc check <f> --to <stage>` names what a gate lacks. Only `aidlc advance` moves README `status:`. `advance <f> <stage> --back --reason "…"` goes back (to `accepted` or earlier it clears `plan_approved_by`, to `proposed` also `approved_by`).
 
-PROGRESS.md is the handoff for a fresh session; update it at the end of each stage: `## Decided` (rulings: `Ruling: <what> — why: <evidence> — if wrong: <cost>`), `## Done`, `## Next`.
+PROGRESS.md is the handoff for a fresh session; update it at the end of each stage: `## Decided` (routine choices no criterion fixes, each with its reason), `## Done`, `## Next`.
 
 ## Report
-Stage reached, PR link, assumptions and rulings, open risks, the Learn answers, next command.
+Stage reached, PR link, assumptions and decisions, open risks, the Learn answers, next command.
