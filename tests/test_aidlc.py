@@ -328,6 +328,14 @@ class DocContractTest(Base):
                 self.assertIn(needle, text, stage)
         self.assertNotIn('ask the user to type', (root / 'skills' / 'spec' / 'SKILL.md').read_text())
 
+    def test_the_run_is_visible_tasks_and_foreground_commands(self):
+        root = PLUGIN
+        for stage, needles in (('aidlc', ('TaskCreate', 'TaskUpdate', 'foreground')), ('build', ('TaskCreate', 'foreground')),
+                               ('verify', ('foreground', 'Monitor'))):
+            text = (root / 'skills' / stage / 'SKILL.md').read_text()
+            for needle in needles:
+                self.assertIn(needle, text, stage)
+
     def test_the_docs_commands_are_restored_and_speak_the_lean_lifecycle(self):
         root = PLUGIN
         for name in ('generate-service-docs', 'upgrade-service-docs'):

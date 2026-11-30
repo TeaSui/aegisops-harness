@@ -12,6 +12,8 @@ disable-model-invocation: true
 - **Empty:** `aidlc status`; one row per spec (stage, first blocker, next command) and stop.
 - **A slug** `aidlc status` knows: resume at its stage. **Anything else:** a new feature, start at `spec`.
 
+**Show progress.** At the start create one task per remaining stage with `TaskCreate` (spec, plan, build, verify, review, ship); mark each `in_progress` with `TaskUpdate` when its stage starts and `completed` when its gate passes, and say in one line what the stage is doing as it starts. **Long commands in the foreground.** Run the suite and other long commands in the foreground with the Bash timeout raised (up to 600000 ms) so the user watches the output. Use a background run or `Monitor` only when it can exceed 10 minutes, and then say in one line what you start and what you wait for, and say when it finishes: never wait on a background run silently.
+
 Read the stage's file, follow it to its end, go straight to the next row:
 
 | Spec stage | Follow | Ends at |

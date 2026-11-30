@@ -79,7 +79,7 @@ def package_findings(root):
     errors, kb = [], sum(p.stat().st_size for p in files) / 1024
     if len(files) > BUDGET['files'] or kb > BUDGET['kb']:
         errors.append('package budget exceeded: %d files, %.0f KB (budget %d files, %d KB): move what is not loaded '
-                      'at run time out of the plugin folder, or raise BUDGET in scripts/check-setup.py with the reason'
+                      'at run time out of the plugin folder, or raise BUDGET in tools/check-setup.py with the reason'
                       % (len(files), kb, BUDGET['files'], BUDGET['kb']))
     corpus = {}
     for path in files:
@@ -177,7 +177,7 @@ def version_drift(repo, version):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--root', type=Path, default=Path(__file__).resolve().parent.parent)
+    parser.add_argument('--root', type=Path, default=Path(__file__).resolve().parent.parent / 'plugins' / 'aegisops-harness')
     parser.add_argument('--project', type=Path, default=Path.cwd(),
                         help='target project whose git setup is checked (warnings only)')
     args = parser.parse_args()
@@ -200,12 +200,12 @@ def main():
             manifests[name] = json.loads((folder / '.claude-plugin' / name).read_text())
         except (OSError, ValueError) as error:
             errors.append('.claude-plugin/%s unreadable: %s' % (name, type(error).__name__))
-    map_script = root / 'scripts' / 'map.py'
+    map_script = root.parent.parent / 'tools' / 'map.py'
     if map_script.is_file():  # HOW-IT-WORKS.md is generated; stale or a skill in no phase is an error
         result = subprocess.run([sys.executable, str(map_script), '--check'], capture_output=True, text=True,
                                 timeout=60, cwd=str(root))
         if result.returncode != 0:
-            errors.append((result.stderr.strip() or 'scripts/map.py --check failed').splitlines()[-1])
+            errors.append((result.stderr.strip() or 'tools/map.py --check failed').splitlines()[-1])
     plugin = manifests.get('plugin.json', {})
     if plugin and not re.fullmatch(r'\d+\.\d+\.\d+', str(plugin.get('version', ''))):
         errors.append('plugin.json version must be semver')

@@ -1,4 +1,4 @@
-"""Tests for the target-repository warnings in scripts/check-setup.py.
+"""Tests for the target-repository warnings in tools/check-setup.py.
 
 Every git call runs with GIT_CONFIG_GLOBAL=/dev/null and GIT_CONFIG_NOSYSTEM=1, so the
 user's real global config and excludes file are never read or changed.
@@ -16,7 +16,7 @@ from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
 PLUGIN = ROOT / 'plugins' / 'aegisops-harness'
-SCRIPT = PLUGIN / 'scripts' / 'check-setup.py'
+SCRIPT = PLUGIN.parent.parent / 'tools' / 'check-setup.py'
 SPEC = importlib.util.spec_from_file_location('check_setup', SCRIPT)
 check_setup = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(check_setup)
@@ -158,7 +158,7 @@ class PluginIntegrityTest(unittest.TestCase):
         self.root = self.copy / 'plugins' / 'aegisops-harness'  # what check-setup is pointed at
 
     def check(self):
-        result = subprocess.run([sys.executable, str(self.root / 'scripts' / 'check-setup.py'), '--root',
+        result = subprocess.run([sys.executable, str(self.copy / 'tools' / 'check-setup.py'), '--root',
                                  str(self.root), '--project', str(self.root)], capture_output=True, text=True,
                                 timeout=60)
         return json.loads(result.stdout)
@@ -214,7 +214,7 @@ class PluginIntegrityTest(unittest.TestCase):
     def test_stale_map_and_unphased_skill_fail(self):
         (self.copy / 'HOW-IT-WORKS.md').write_text('# old\n')
         self.assertIn('HOW-IT-WORKS.md is stale', ' '.join(self.check()['errors']))
-        subprocess.run([sys.executable, str(self.root / 'scripts' / 'map.py')], check=True, capture_output=True)
+        subprocess.run([sys.executable, str(self.copy / 'tools' / 'map.py')], check=True, capture_output=True)
         new = self.root / 'skills' / 'brand-new' / 'SKILL.md'
         new.parent.mkdir()
         new.write_text('---\nname: brand-new\ndescription: Use when testing.\n---\n# x\n')
@@ -247,7 +247,7 @@ class PluginIntegrityTest(unittest.TestCase):
             '    sys.argv = ["x", "--root", root, "--project", root]; out = io.StringIO()\n'
             '    with contextlib.redirect_stdout(out): m.main()\n'
             '    print(json.dumps(json.loads(out.getvalue())["errors"]))\n')
-        result = subprocess.run([sys.executable, '-c', probe, str(PLUGIN / 'scripts' / 'check-setup.py'), str(PLUGIN),
+        result = subprocess.run([sys.executable, '-c', probe, str(ROOT / 'tools' / 'check-setup.py'), str(PLUGIN),
                                  str(self.root)], capture_output=True, text=True, timeout=120)
         first, second = [json.loads(line) for line in result.stdout.splitlines()[-2:]]
         self.assertEqual(first, [])
@@ -259,7 +259,7 @@ class PluginIntegrityTest(unittest.TestCase):
         stale.parent.mkdir(parents=True)
         stale.write_text('{}')
         os.utime(stale, (0, 0))
-        subprocess.run([sys.executable, str(self.root / 'scripts' / 'check-setup.py'), '--root', str(self.root),
+        subprocess.run([sys.executable, str(self.copy / 'tools' / 'check-setup.py'), '--root', str(self.root),
                         '--project', str(self.root)], capture_output=True, text=True, timeout=60,
                        env={**os.environ, 'HOME': str(home)})
         self.assertTrue(stale.exists())
@@ -274,7 +274,7 @@ class PluginIntegrityTest(unittest.TestCase):
             subprocess.run(['git', *args], cwd=self.copy, env=env, check=True, capture_output=True)
         gitignore = self.copy / '.gitignore'
         gitignore.write_text('\n'.join(l for l in gitignore.read_text().splitlines() if 'verify' not in l) + '\n')
-        result = subprocess.run([sys.executable, str(self.root / 'scripts' / 'check-setup.py'), '--root', str(self.root),
+        result = subprocess.run([sys.executable, str(self.copy / 'tools' / 'check-setup.py'), '--root', str(self.root),
                                  '--project', str(self.copy)], capture_output=True, text=True, timeout=60, env=env)
         self.assertIn('skills/verify/SKILL.md', ' '.join(json.loads(result.stdout)['errors']))
 

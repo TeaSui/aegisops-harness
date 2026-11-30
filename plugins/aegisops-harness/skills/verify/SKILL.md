@@ -15,6 +15,7 @@ disable-model-invocation: true
 3. The pinned command is `.aidlc.json` on the default branch (format below); you do not choose it. None yet: `aidlc config init --cmd "<the project's full lint, types, tests, secrets and contract-diff command>" --junit "<report glob>"`, make the runner write that report to a git-ignored folder, commit, and name the file first in the report: a person must read it before the merge.
 4. A suite that stays green without the change proves nothing: write the test that exercises it, never weaken the check. A criterion with no passing test: write it test-first.
 5. Integration or contract tests that need no new service: run them; one that needs a service you cannot start is BLOCKED, named in the report.
+6. Run long commands in the foreground with the Bash timeout raised (up to 600000 ms) so the user sees the output; a background run or `Monitor` only past 10 minutes, after saying what you wait for.
 
 Update PROGRESS.md. Next: `/aegisops-harness:review`.
 

@@ -2,7 +2,7 @@
 """Description lint for skills/*/SKILL.md and commands/*.md: the menu text a person reads when choosing a command.
 
 Deterministic and free. Per file:
-  - frontmatter present and valid YAML (the same Ruby YAML check as scripts/check-setup.py; skipped with a warning
+  - frontmatter present and valid YAML (the same Ruby YAML check as tools/check-setup.py; skipped with a warning
     when Ruby is missing), a `description`, and for skills a `name` equal to the folder name;
   - `disable-model-invocation: true` (AegisOps-Harness runs only from slash commands; the description is menu text, not a
     trigger), with a warning when it still reads like a model trigger ("when the user says …");
@@ -38,9 +38,9 @@ TOKEN = re.compile(r'[a-z][a-z0-9+#.-]*[a-z0-9+#]|[a-z]')
 
 
 def load_check_setup(root):
-    """scripts/check-setup.py as a module (its file name has a hyphen); None when it cannot be loaded."""
+    """tools/check-setup.py as a module (its file name has a hyphen); None when it cannot be loaded."""
     try:
-        spec = importlib.util.spec_from_file_location('aegisops_harness_check_setup_eval', root / 'scripts' / 'check-setup.py')
+        spec = importlib.util.spec_from_file_location('aegisops_harness_check_setup_eval', root.parent.parent / 'tools' / 'check-setup.py')
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
         return module
@@ -126,7 +126,7 @@ def lint(root, items, check_setup=None):
         else:
             errors.extend(e.replace(str(root) + '/', '') for e in parsed)
     else:
-        warnings.append('scripts/check-setup.py could not be loaded; full YAML parsing skipped.')
+        warnings.append('tools/check-setup.py could not be loaded; full YAML parsing skipped.')
     return errors, warnings, descriptions
 
 

@@ -109,7 +109,7 @@ Only `aidlc advance` changes `status:`; never edit it by hand.
 4. **Authoritative contract source.** Contract-first: the schema folder the build consumes (`api/`, `openapi/`, `proto/`). Code-first (springdoc, NestJS, FastAPI): the code, with `api-contracts.md` linking the generated spec. Prose links, never re-types, schemas.
 5. **Glossary.** Top-scope `GLOSSARY.md` (system root, or repo root for single repos; an existing `glossary.md` or `CONTEXT.md` is it): domain terms only, written during grilling. ADRs in `docs/adr/NNNN-<slug>.md`, only for hard-to-reverse, surprising, real trade-offs. Per-service entities in `data-model.md`; cross-service in `03-cross-cutting/shared-concepts.md`.
 6. **`/aegisops-harness:fix`** creates no spec folder; if it changes documented behaviour, update the living file in the same change.
-7. **Docs are tracked.** If `git check-ignore -q docs/specs/x.md` succeeds (often a personal `core.excludesFile`), add `!/docs/` and `!/docs/**` to the repo `.gitignore`. `scripts/check-setup.py` warns about this.
+7. **Docs are tracked.** If `git check-ignore -q docs/specs/x.md` succeeds (often a personal `core.excludesFile`), add `!/docs/` and `!/docs/**` to the repo `.gitignore`. `tools/check-setup.py` (a development tool, not shipped) warns about this.
 
 ## 7. Staleness
 
