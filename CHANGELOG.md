@@ -2,7 +2,7 @@
 
 ## 8.0.0 — 2026-11-30
 
-A lean lifecycle: spec → plan → build → verify → review → ship, with the evidence machinery cut to what a pull request head can recompute. The plugin goes from 75 tracked files / 488 KB (122 files / 1.14 MB on disk) to 38 files and about 330 KB; `references/aidlc.md` from 28 KB to 8 KB.
+A lean lifecycle: spec → plan → build → verify → review → ship, with the evidence machinery cut to what a pull request head can recompute. The plugin goes from 75 tracked files / 488 KB (122 files / 1.14 MB on disk) to 38 files and 290 KB; `references/aidlc.md` from 28 KB to 8 KB.
 
 ### Breaking
 - **State is plain files.** No `ledger.md`, `returns/`, code fingerprint, stamp, ruling or `accepted_by:`. Approvals are README `approved_by:` and `plan_approved_by:`; rulings and assumptions are plain lines in spec.md Further Notes. Existing specs need those two fields (and ship.md a `## Learn` section) before they pass their gates.
