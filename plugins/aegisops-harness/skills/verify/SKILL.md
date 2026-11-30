@@ -22,14 +22,7 @@ Update PROGRESS.md. Next: `/aegisops-harness:review`.
 Run the full suite and read exit code and counts; the regression test was seen failing before the fix.
 
 ## 3. Evidence for any claim
-| Claim | Needs | Not enough |
-|---|---|---|
-| Tests pass | 0 failures, full suite, this code | a stale run; a selection |
-| Bug fixed | the symptom no longer reproduces | code changed |
-| Regression test | failed before the fix, passes after | passes once |
-| Stage reached | `aidlc check <f> --to <stage>` passes, quoted | your reading of the files |
-
-Keep PASS, FAIL, SKIPPED and BLOCKED distinct. "Should" and "probably" are claims ahead of evidence.
+A claim carries the command output behind it: the exit code and counts of the full suite on this code, the symptom no longer reproducing, `aidlc check <f> --to <stage>` quoted for a stage reached. Keep PASS, FAIL, SKIPPED and BLOCKED distinct; "should" and "probably" are claims ahead of evidence.
 
 ## Format: `.aidlc.json`
 

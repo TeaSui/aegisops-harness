@@ -46,7 +46,7 @@ Releases are driven by `version` in `plugins/aegisops-harness/.claude-plugin/plu
 
 ### Bitbucket Cloud
 
-`scripts/pr.py` picks Bitbucket when `origin` is on `bitbucket.org` (SSH or HTTPS). Pushing uses your git credentials, as today. The API calls (create, checks, merge, comments) read these from the environment, for example in `~/.claude/settings.json` under `env` or your shell profile:
+`scripts/pr.py` picks Bitbucket when `origin` is on `bitbucket.org` (SSH or HTTPS). Pushing uses your git credentials, as today. The API calls (create, checks, merge) read these from the environment, for example in `~/.claude/settings.json` under `env` or your shell profile:
 
 | Variable | Value |
 |---|---|

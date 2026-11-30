@@ -40,13 +40,9 @@ Cannot see how to test it → write the wished-for API and the assertion first. 
 
 Preserve it. Write the test from the requirement, then show it failing against the pre-change behavior: in an isolated copy or worktree, or by temporarily reversing only your own known patch (keep a recoverable copy including untracked files; restore it after). Never use blanket delete, reset or checkout as recovery. With interleaved edits or unclear provenance use an isolated reproduction; if red cannot be established safely, report that, and never present a passing-only test as a red-green cycle.
 
-## Mocks and test code
+## Mocks
 
-- Assert real behavior, never a mock's presence (`*-mock` test IDs).
-- No test-only methods on production classes; cleanup lives in test utilities.
-- Before mocking, know which side effects of the real method the test relies on; mock the slow or external layer beneath it. Unsure → run against the real implementation first.
-- Mock data mirrors the complete real schema, not only the fields this test reads.
-- Mock setup outweighs the test, or everything must be mocked → use an integration test or simplify the design (dependency injection).
+Assert real behaviour, never that a mock was called; mock only the slow or external layer, with data that mirrors the real schema. Mock setup that outweighs the test means an integration test fits better.
 
 ## Done when
 

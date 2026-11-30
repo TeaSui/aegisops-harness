@@ -8,9 +8,6 @@
   pr.py checks [PR] [--branch B] [--watch] [--interval S] [--timeout S] [--json]
                                       exit 0 all green, 1 a check failed, 8 still pending, 2 no checks reported
   pr.py merge [PR] [--strategy squash|merge|rebase] [--delete-branch]
-  pr.py comments [PR]                 JSON [{id, parent, path, line, author, body}]
-  pr.py reply PR COMMENT_ID (--body B | --body-file F)
-  pr.py default-branch
 
 PR = number or URL; omitted = the PR of the current branch. Provider: AEGISOPS_HARNESS_PR_PROVIDER (github | bitbucket),
 else bitbucket when origin's host is bitbucket.org (incl. ssh.bitbucket.org), else github, where `gh` decides
@@ -205,29 +202,6 @@ class Bitbucket:
                 raise PRError(f'merge task ended {task.get("task_status")}')
         return self.shape(data) if data else dict(pr, state='MERGING')
 
-    def comments(self, target=None):
-        pr = self.find(target)
-        if not pr:
-            raise PRError('no pull request for this branch')
-        out = []
-        for c in self.pages(f'/pullrequests/{pr["number"]}/comments?pagelen=100'):
-            if c.get('deleted'):
-                continue
-            inline = c.get('inline') or {}
-            out.append({'id': c.get('id'), 'parent': (c.get('parent') or {}).get('id'), 'path': inline.get('path'),
-                        'line': inline.get('to') or inline.get('from'),
-                        'author': (c.get('user') or {}).get('display_name'),
-                        'body': (c.get('content') or {}).get('raw')})
-        return out
-
-    def reply(self, target, comment_id, body):
-        pr = self.find(target)
-        if not pr:
-            raise PRError('no pull request for this branch')
-        _, data, _ = self.request('POST', f'/pullrequests/{pr["number"]}/comments',
-                                  {'content': {'raw': body}, 'parent': {'id': int(comment_id)}})
-        return {'id': data.get('id'), 'url': ((data.get('links') or {}).get('html') or {}).get('href')}
-
 
 # ---------------------------------------------------------------- GitHub (gh)
 
@@ -283,25 +257,6 @@ class GitHub:
         self.run(args)
         return self.find(target) or {'state': 'MERGED'}
 
-    def comments(self, target=None):
-        pr = self.find(target)
-        if not pr:
-            raise PRError('no pull request for this branch')
-        out = self.run(['api', '--paginate', f'repos/{{owner}}/{{repo}}/pulls/{pr["number"]}/comments']).stdout
-        rows = json.loads(out or '[]')
-        return [{'id': c.get('id'), 'parent': c.get('in_reply_to_id'), 'path': c.get('path'),
-                 'line': c.get('line') or c.get('original_line'), 'author': (c.get('user') or {}).get('login'),
-                 'body': c.get('body')} for c in rows]
-
-    def reply(self, target, comment_id, body):
-        pr = self.find(target)
-        if not pr:
-            raise PRError('no pull request for this branch')
-        out = self.run(['api', '-X', 'POST', f'repos/{{owner}}/{{repo}}/pulls/{pr["number"]}/comments/{comment_id}'
-                        '/replies', '-f', f'body={body}']).stdout
-        data = json.loads(out or '{}')
-        return {'id': data.get('id'), 'url': data.get('html_url')}
-
 
 def client(cwd=None):
     name, _ = provider(cwd)
@@ -330,7 +285,6 @@ def main(argv=None):
     sub = parser.add_subparsers(dest='cmd', required=True)
     sub.add_parser('provider')
     sub.add_parser('auth')
-    sub.add_parser('default-branch')
     view = sub.add_parser('view')
     view.add_argument('pr', nargs='?')
     view.add_argument('--branch')
@@ -352,14 +306,6 @@ def main(argv=None):
     merge.add_argument('pr', nargs='?')
     merge.add_argument('--strategy', choices=sorted(BB_STRATEGY), default='squash')
     merge.add_argument('--delete-branch', action='store_true')
-    comments = sub.add_parser('comments')
-    comments.add_argument('pr', nargs='?')
-    reply = sub.add_parser('reply')
-    reply.add_argument('pr')
-    reply.add_argument('comment_id')
-    rbody = reply.add_mutually_exclusive_group(required=True)
-    rbody.add_argument('--body')
-    rbody.add_argument('--body-file')
     args = parser.parse_args(argv)
     try:
         if args.cmd == 'provider':
@@ -379,9 +325,6 @@ def main(argv=None):
             print(f'github ({why}): ' + ('gh is signed in' if result.returncode == 0 else 'run `gh auth login`'))
             return result.returncode and 1
         api = client()
-        if args.cmd == 'default-branch':
-            print(api.default_branch())
-            return 0
         if args.cmd == 'view':
             pr = api.find(args.pr, args.branch)
             print(json.dumps(pr) if pr else 'no pull request for this branch')
@@ -407,12 +350,6 @@ def main(argv=None):
         if args.cmd == 'merge':
             pr = api.merge(args.pr, args.strategy, args.delete_branch)
             print(json.dumps(pr))
-            return 0
-        if args.cmd == 'comments':
-            print(json.dumps(api.comments(args.pr), indent=1))
-            return 0
-        if args.cmd == 'reply':
-            print(json.dumps(api.reply(args.pr, args.comment_id, read_body(args))))
             return 0
     except PRError as error:
         print(f'pr.py: {error}', file=sys.stderr)

@@ -1,5 +1,27 @@
 # Changelog
 
+## 8.3.0 — 2026-12-04
+
+Stay close to the book: features that *AI-Native Software Engineering* (chapters 5-10) does not teach and nothing in the plugin needs are deleted. The two approvals, the single reviewer, the contract rules, the docs commands, the question rounds, the task list, the three test runs, the TDD and secret gates, the ship gate and `aidlc ci`, PROGRESS.md and Learn, and the `deferred:` / `resolved:` guard stay.
+
+### Breaking
+- **The revert check is gone** (code, `verify.revert_check`, `aidlc config init --revert-check`, the `aidlc ci` part, the CI action text). The book's test-quality gate is mutation testing: run a mutation tool on the touched files inside the pinned `verify.cmd`. A leftover `verify.revert_check` key in `.aidlc.json` is ignored with a WARN; delete it.
+- **`aidlc task-done` takes only the spec and the task.** `--run` and `--cmd` are removed (unknown arguments); it sets `Status: done` once every check is ticked. The done check is a ticked box backed by the red and green runs.
+- **`aidlc verify` takes no `--cmd` or `--junit`**: the command is pinned by `.aidlc.json` on the default branch, so there is nothing to pass.
+- **`aidlc config show` and `aidlc status --fast` are removed.** `aidlc config init` stays; `aidlc status` always evaluates the gates.
+- **The old spec template (Problem Statement / User Stories / Implementation Decisions / Testing Decisions / Out of Scope) and `tickets.md` are no longer read.** `aidlc check` fails them with a message naming the book's sections (Goal, Context, Constraints, Acceptance Criteria, Non-Goals) and `tasks.md`. Rewrite the spec; rename `tickets.md` to `tasks.md`.
+- **The side states `abandoned` and `superseded` are removed.** `aidlc advance <f> abandoned|superseded` is an unknown stage and a README with that `status:` fails with "not an AIDLC stage". Delete the spec folder of dropped work; a replaced spec keeps `status: shipped` and gets `superseded_by: <slug>` (the docs commands still write that key). The ship gate no longer special-cases them.
+- **ship.md has no `version:` line and the shipped gate no longer checks CHANGELOG.md.** A leftover `version:` is ignored.
+- **The task fields `Owner:`, `Exit:` and `What to build:` are no longer parsed** (nothing read them); `aidlc next` prints only the files of a task.
+- **The `Ruling: <what> — why: … — if wrong: …` line is dropped.** Routine choices still go under Decided in PROGRESS.md, in plain words with their reason.
+- **The agent `aegisops-harness:security-engineer-subagent` and the skill `aegisops-harness:systematic-debugging` are removed.** The spec's `### Security` section is written by the main session (assets, threats, numbered controls `SEC-1`, ...) and the reviewer walks `references/security-review/checklist.md` against it; `fix` and `build` say how to find a root cause in two lines.
+- **`pr.py comments`, `pr.py reply` and `pr.py default-branch` are removed** (no skill ran them).
+- **Python API of `aidlc.py`:** `find_spec`, `load_spec`, `active_specs` and `next_batches` are removed (the hooks use `stage`, `check`, `specs_for_branch`; `resolve_spec` and `status` stay).
+
+### Changed
+- `verify` §3 (evidence for a claim) is one paragraph; `test-driven-development` keeps one short Mocks section.
+- documentation-layout.md: no old-template sentence, `superseded_by` marks a replaced spec.
+
 ## 8.2.1 — 2026-12-03
 
 Three test runs per task: red, green, and the full suite once.

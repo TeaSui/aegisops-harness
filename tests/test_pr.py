@@ -74,8 +74,6 @@ class FakeBitbucket(http.server.BaseHTTPRequestHandler):
             if 'page2' in query:
                 return self.reply(200, {'values': values[1:]})
             return self.reply(200, {'values': values[:1], 'next': f'http://{self.headers["Host"]}{path}?page2=1'})
-        if match.group(2) == '/comments':
-            return self.reply(200, {'values': s['comments']})
         return self.reply(200, self.pr_json(p))
 
     def do_POST(self):
@@ -88,14 +86,11 @@ class FakeBitbucket(http.server.BaseHTTPRequestHandler):
                            'base': body['destination']['branch']['name'], 'sha': s['sha'],
                            'description': body['description']}
             return self.reply(201, self.pr_json(s['prs'][n]))
-        match = re.fullmatch(r'/2.0/repositories/ws/repo/pullrequests/(\d+)/(merge|comments)', path)
+        match = re.fullmatch(r'/2.0/repositories/ws/repo/pullrequests/(\d+)/(merge)', path)
         p = s['prs'][int(match.group(1))]
-        if match.group(2) == 'merge':
-            s['merged'] = body
-            p['state'] = 'MERGED'
-            return self.reply(200, self.pr_json(p))
-        s['replies'].append(body)
-        return self.reply(201, {'id': 99, 'links': {'html': {'href': 'https://bitbucket.org/c/99'}}})
+        s['merged'] = body
+        p['state'] = 'MERGED'
+        return self.reply(200, self.pr_json(p))
 
 
 class Base(unittest.TestCase):
@@ -111,7 +106,7 @@ class Base(unittest.TestCase):
         self.git('commit', '-qm', 'base')
         self.git('checkout', '-q', '-b', 'feat/x')
         self.sha = self.git('rev-parse', 'HEAD')
-        FakeBitbucket.state = {'prs': {}, 'statuses': [], 'comments': [], 'replies': [], 'sha': self.sha}
+        FakeBitbucket.state = {'prs': {}, 'statuses': [], 'sha': self.sha}
         self.server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), FakeBitbucket)
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
         self.env = {k: v for k, v in os.environ.items() if not k.startswith(('BITBUCKET_', 'AEGISOPS_HARNESS_'))}
@@ -184,19 +179,10 @@ class BitbucketTest(Base):
         self.assertEqual((code, json.loads(out)['state']), (0, 'MERGED'))
         self.assertEqual(FakeBitbucket.state['merged'], {'merge_strategy': 'squash', 'close_source_branch': True})
 
-    def test_comments_and_reply(self):
-        self.cli('create', '--title', 'T', '--body', 'b')
-        FakeBitbucket.state['comments'] = [
-            {'id': 5, 'content': {'raw': 'rename this'}, 'inline': {'path': 'src/a.js', 'to': 3},
-             'user': {'display_name': 'Ann'}},
-            {'id': 6, 'deleted': True, 'content': {'raw': 'x'}}]
-        rows = json.loads(self.cli('comments')[1])
-        self.assertEqual(rows, [{'id': 5, 'parent': None, 'path': 'src/a.js', 'line': 3, 'author': 'Ann',
-                                 'body': 'rename this'}])
-        code, out, _ = self.cli('reply', '1', '5', '--body', 'Fixed in abc123.')
-        self.assertEqual(code, 0)
-        self.assertEqual(FakeBitbucket.state['replies'], [{'content': {'raw': 'Fixed in abc123.'}, 'parent': {'id': 5}}])
-
+    def test_comments_reply_and_default_branch_commands_are_gone(self):
+        """8.3.0: no skill reads or answers PR comments by script, and nothing asks for the default branch."""
+        for argv in (('comments',), ('reply', '1', '5', '--body', 'x'), ('default-branch',)):
+            self.assertEqual(self.cli(*argv)[0], 2, argv)
     def test_aidlc_ci_gate_reads_bitbucket_statuses(self):
         self.cli('create', '--title', 'T', '--body', 'b')
         FakeBitbucket.state['statuses'] = [{'key': 'b', 'name': 'build', 'state': 'FAILED'}]
