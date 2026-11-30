@@ -9,7 +9,7 @@ disable-model-invocation: true
 
 Input: `$ARGUMENTS`. Read each file named below when you reach its step.
 
-1. **Scope.** Stop and name `/aegisops-harness:aidlc` (one line, why) when the change adds an endpoint, event, schema, migration or dependency, needs more than one story, or makes a new decision at a trust boundary (PII, auth, money, a new external surface or vendor). A touch of an already-decided trust-boundary path is allowed if it is at most 30 production lines in 3 files and an existing security decision covers it (cite it); then before the first edit write 3-6 lines of assets, threats and controls, test the security behaviour, and list the threats in the PR.
+1. **Scope.** Stop and name `/aegisops-harness:aidlc` (one line, why) when the change adds an endpoint, event, schema, migration or dependency, needs more than one acceptance criterion, or makes a new decision at a trust boundary (PII, auth, money, a new external surface or vendor). A touch of an already-decided trust-boundary path is allowed if it is at most 30 production lines in 3 files and an existing security decision covers it (cite it); then before the first edit write 3-6 lines of assets, threats and controls, test the security behaviour, and list the threats in the PR.
 2. **Root cause** (a bug or failing test): `${CLAUDE_PLUGIN_ROOT}/skills/systematic-debugging/SKILL.md`. Reproduce first.
 3. **Test first:** `${CLAUDE_PLUGIN_ROOT}/skills/test-driven-development/SKILL.md`. The regression test fails for the expected reason before the fix and passes after. Every escaped defect leaves one.
 4. **Verify:** `${CLAUDE_PLUGIN_ROOT}/skills/verify/SKILL.md` §2.

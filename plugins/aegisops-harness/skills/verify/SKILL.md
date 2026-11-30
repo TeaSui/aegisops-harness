@@ -1,6 +1,6 @@
 ---
 name: verify
-description: "Stage 4 of the backend lifecycle — prove the built change works now: aidlc advance verified runs the pinned suite and the revert check itself and traces every story to a passing test. Also the evidence rules for any done, fixed or passing claim."
+description: "Stage 4 of the backend lifecycle — prove the built change works now: aidlc advance verified runs the pinned suite and the revert check itself and traces every acceptance criterion to a passing test. Also the evidence rules for any done, fixed or passing claim."
 argument-hint: "[spec slug]"
 disable-model-invocation: true
 ---
@@ -10,10 +10,10 @@ disable-model-invocation: true
 `aidlc` = `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/aidlc.py"`, `<f>` = spec folder or slug.
 
 ## 1. Spec stage
-1. The spec is `building` with every ticket done, the code committed. A version bump in a manifest goes in now.
-2. **One deterministic gate, until green before any review:** `aidlc advance <f> verified`. It checks the files, then runs the revert check (the suite must go red with this branch's production code put back to its base) and the pinned suite, and needs a passing JUnit test per `Verify: test` story. Nothing is stored: the green result is the one just run. `aidlc verify <f>` runs the same without moving the stage.
+1. The spec is `building` with every task done, the code committed. A version bump in a manifest goes in now.
+2. **One deterministic gate, until green before any review:** `aidlc advance <f> verified`. It checks the files, then runs the revert check (the suite must go red with this branch's production code put back to its base) and the pinned suite, and needs a passing JUnit test per `Verify: test` criterion. Nothing is stored: the green result is the one just run. `aidlc verify <f>` runs the same without moving the stage.
 3. The pinned command is `.aidlc.json` on the default branch (`references/aidlc.md` §4); you do not choose it. None yet: `aidlc config init --cmd "<the project's full lint, types, tests, secrets and contract-diff command>" --junit "<report glob>"`, make the runner write that report to a git-ignored folder, commit, and name the file first in the report: a person must read it before the merge.
-4. A suite that stays green without the change proves nothing: write the test that exercises it, never weaken the check. A story with no passing test: write it test-first.
+4. A suite that stays green without the change proves nothing: write the test that exercises it, never weaken the check. A criterion with no passing test: write it test-first.
 5. Integration or contract tests that need no new service: run them; one that needs a service you cannot start is BLOCKED, named in the report.
 
 Update PROGRESS.md. Next: `/aegisops-harness:review`.

@@ -9,7 +9,7 @@ AegisOps-Harness: spec → plan → build → verify → review → ship. Work a
 2. Write a failing test and run it before the first production edit. Why: a test that never failed shows nothing.
 3. Stop and ask after 3 failed attempts at the same cause, before deleting data or running a migration, or when the code contradicts the spec. Why: loops and guesses on data are expensive.
 4. Migrations, auth, payments, infra, CI files and destructive SQL need a human to read the diff before it ships. Why: they fail silently and cannot be undone.
-5. State lives in `docs/specs/<feature>/` (README, spec.md, tickets.md, PROGRESS.md); keep PROGRESS.md current. Why: a fresh session resumes from files, not from chat.
+5. State lives in `docs/specs/<feature>/` (README, spec.md, plan.md, tasks.md, PROGRESS.md); keep PROGRESS.md current. Why: a fresh session resumes from files, not from chat.
 6. Run `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/aidlc.py"` (status, check, advance) instead of reading gate rules; `references/aidlc.md` only when it fails. Why: the script is the rule.
 7. One agent by default; a subagent only for read-heavy or independent work. Why: handoffs drop detail.
 8. A gate that blocks says why: do what it says; never look for a way round it. Why: the block is the control.

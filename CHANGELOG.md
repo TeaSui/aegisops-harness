@@ -2,10 +2,10 @@
 
 ## 8.0.0 — 2026-11-30
 
-A lean lifecycle: spec → plan → build → verify → review → ship, with the evidence machinery cut to what a pull request head can recompute. The plugin goes from 75 tracked files / 488 KB (122 files / 1.14 MB on disk) to 38 files and 290 KB; `references/aidlc.md` from 28 KB to 8 KB.
+A lean lifecycle: spec → plan → build → verify → review → ship, with the evidence machinery cut to what a pull request head can recompute. The plugin goes from 75 tracked files / 488 KB (122 files / 1.14 MB on disk) to 38 files and 291 KB; `references/aidlc.md` from 28 KB to 8.5 KB.
 
 ### Breaking
-- **State is plain files.** No `ledger.md`, `returns/`, code fingerprint, stamp, ruling or `accepted_by:`. Approvals are README `approved_by:` and `plan_approved_by:`; rulings and assumptions are plain lines in spec.md Further Notes. Existing specs need those two fields (and ship.md a `## Learn` section) before they pass their gates.
+- **State is plain files.** No `ledger.md`, `returns/`, code fingerprint, stamp, ruling or `accepted_by:`. Approvals are README `approved_by:` and `plan_approved_by:`; assumptions are `Assumption:` lines in spec.md Context and rulings go under Decided in PROGRESS.md. Existing specs need those two fields (and ship.md a `## Learn` section) before they pass their gates.
 - **`aidlc` commands removed:** `attest`, `ruling`, `stamp`, `trace`, `lint`. The `implemented` and `partially-implemented` stages are gone (a merged spec stays `shipped`); so are legacy specs (`requirements.md`, `plan.md`, `spec-check.md`, `security.md`).
 - **`review.md` has one format:** a `## Checklist` (acceptance, standards, tests, security: pass, fail or n.a.), findings `R<n> (blocker|warning|nit)`, `Verdict: APPROVE`, at most two rounds. The Spec/Standards/QA sections and `fingerprint:` are gone.
 - **`planned` needs `plan_approved_by:`** (`aidlc approve <slug> --plan`); `ship.md` needs `## Learn`.
@@ -22,6 +22,8 @@ A lean lifecycle: spec → plan → build → verify → review → ship, with t
 - Package budget in `check-setup.py`: 60 files, 500 KB, 3 KB of bootstrap.
 
 ### Added
+- **Book-shaped templates** (Graziano, *AI-Native Software Engineering*, ch. 6). `spec.md` is `# SPEC:` with Goal, Context (assumptions marked `Assumption:` with a source or `no source`), Constraints (`### Security` for a trust boundary), Contracts (only `contract: external`), Acceptance Criteria (`- [ ] KEY-n: …` or a numbered list, `(Verify: …)` tags unchanged; money, data, security and external-integration changes add failure-mode, concurrency, observability and rollback criteria) and Non-Goals. The spec skill asks the open questions before it drafts. The 8.0.0 template (Problem Statement, User Stories, Out of Scope) is still accepted: stories read as criteria.
+- **`plan.md`** (Approach, Trade-offs, Files Affected, Sequencing, no code), written from the spec and the code and approved with `aidlc approve --plan`; the `planned` gate needs the four sections. **`tasks.md`** replaces `tickets.md` (same parser, `aidlc next`, `task-done`); a repository that still has `tickets.md` is read as `tasks.md` with a WARN to rename. The gate warns on a task whose `Files:` spans more than 3 files across directories or whose title or done check says "and" more than once. `aidlc init` writes the new skeletons; `risks.md`, `rollback.md` and `adr.md` stay optional.
 - **Plan approval** as a second human gate, delegable the same way as the spec's.
 - **Learn step** in ship.md (spec accurate? plan missed trade-offs? wrong done-checks? rule, skill or test to capture? what next?); an escaped defect becomes a regression test.
 - **`PROGRESS.md`** (Decided / Done / Next) created by `aidlc init`, for resuming in a fresh session.

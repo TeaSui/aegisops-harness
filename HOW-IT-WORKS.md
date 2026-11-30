@@ -8,11 +8,11 @@ AegisOps-Harness starts only from a slash command. No prompt keyword starts anyt
 
 ```text
 /aegisops-harness:aidlc <request or pasted spec>     (or each stage on its own)
-  spec     spec.md: stories, decisions, Security              gate: your approval (/aegisops-harness:approve)
-  plan     approach, trade-offs, tickets.md                   gate: your approval of the plan (approve --plan)
-  build    TDD ticket by ticket, one agent                    reminder: failing test before code
+  spec     spec.md: goal, criteria, constraints, Security     gate: your approval (/aegisops-harness:approve)
+  plan     plan.md (trade-offs) + tasks.md                    gate: your approval of the plan (approve --plan)
+  build    TDD task by task, one agent                        reminder: failing test before code
   verify   the pinned suite, run now                          gate: red without the change, green with it,
-                                                                    a passing test per story (JUnit)
+                                                                    a passing test per criterion (JUnit)
   review   one reviewer, a checklist, at most two rounds      gate: no open blocker, Verdict: APPROVE
   ship     PR, CI green, ship.md with Learn                   gate: a result from CI; then the merge
 stop and ask: 3 failed attempts · data deletion or migration · code contradicting the spec · the path gate
@@ -35,8 +35,8 @@ Setup for the last row, once per repository: `aidlc config init` (pins the verif
 | New backend feature or behaviour change (a request or a pasted spec) | `/aegisops-harness:aidlc` | `spec` → `plan` → `build` → `verify` → `review` → `ship` |
 | Stage 1: spec.md, security, the spec approval | `/aegisops-harness:spec` | — |
 | Approve a spec, or with --plan its plan (your words, not the model's) | `/aegisops-harness:approve` | — |
-| Stage 2: approach, trade-offs and tickets, the plan approval | `/aegisops-harness:plan` | — |
-| Stage 3: build the tickets test-first | `/aegisops-harness:build` | `test-driven-development` → `systematic-debugging` |
+| Stage 2: plan.md, tasks.md, the plan approval | `/aegisops-harness:plan` | — |
+| Stage 3: build the tasks test-first | `/aegisops-harness:build` | `test-driven-development` → `systematic-debugging` |
 | Stage 4: the pinned suite and the revert check → verified | `/aegisops-harness:verify` | — |
 | Stage 5: one reviewer with a checklist → reviewed | `/aegisops-harness:review` | — |
 | Stage 6: PR, CI, ship.md with Learn → shipped (merge on request) | `/aegisops-harness:ship` | — |
@@ -72,8 +72,8 @@ Setup for the last row, once per repository: `aidlc config init` (pins the verif
 
 | File | Read it? | What |
 |---|---|---|
-| `docs/specs/<feature>/spec.md` | yes | what and why: stories, decisions, security, seams, sources |
-| `docs/specs/<feature>/tickets.md` | when planning | the slices and their order |
+| `docs/specs/<feature>/spec.md` | yes | what and why: goal, constraints, security, criteria, contracts |
+| `docs/specs/<feature>/plan.md`, `tasks.md` | when planning | approach, trade-offs; the tasks and their order |
 | the pull request | yes | the change, the threats checked, the review |
 | `README.md`, `review.md`, `ship.md` in the spec folder | no | state and what the gates check |
 | `docs/specs/<feature>/PROGRESS.md` | when resuming | decided / done / next |
@@ -88,12 +88,12 @@ Setup for the last row, once per repository: `aidlc config init` (pins the verif
 | Two approvals | `approved_by` (the spec) and `plan_approved_by` (the plan), each recorded by `aidlc approve`; merge and deploy need the user's words. |
 | Trust boundary | PII or money, auth/session/permissions, a new public endpoint, a new vendor, secrets or security config. Unsure counts as yes. |
 | Path gate | migrations, auth, payments, infra, CI files and destructive SQL: a human reads the diff first. |
-| spec.md | Problem, Solution, numbered User Stories (testable), Implementation Decisions (incl. Security), Testing Decisions, Out of Scope. |
-| Story ID | user story n of a spec with `key: RFD` is `RFD-n`; a test carries it in its name, and the pinned run must show that test passing. |
+| spec.md | Goal, Context, Constraints (incl. Security), Contracts, Acceptance Criteria (testable), Non-Goals. |
+| Criterion ID | acceptance criterion n of a spec with `key: RFD` is `RFD-n`; a test carries it in its name, and the pinned run must show that test passing. |
 | Pinned command | the full-suite command in `.aidlc.json`, read from the default branch: the session that is verified does not choose what verifies it. |
 | Revert check | the suite run with this branch's production source put back to its base version; it must fail, or no test depends on the change. |
 | Stateless proof | nothing is stored about a past run; `advance verified` and `aidlc ci` run the suite now. |
-| Ticket | one tracer-bullet vertical slice in tickets.md, with Blocked by, Covers and acceptance checkboxes. |
+| Task | one agent session in tasks.md, with Blocked by, Covers and done checks; plan.md holds approach and trade-offs. |
 | Learn | five questions answered in ship.md; an escaped defect becomes a regression test. |
 | PROGRESS.md | decided / done / next: where a fresh session resumes. |
 
