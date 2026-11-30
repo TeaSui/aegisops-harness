@@ -1,90 +1,27 @@
 {
-  "description": "AegisOps-Harness gates (secrets, pre-PR review, TDD, contract, ship, verification, Rovo-first questions, evidence guard) and the session snapshot; no prompt routing: workflows start only from AegisOps-Harness slash commands",
+  "description": "AegisOps-Harness gates: TDD (a failing test before production code), secret scan on commit and push, contract gate, ship gate (no merge before the shipped gate; the approve guard) and a short session snapshot. No prompt routing: workflows start only from slash commands.",
   "hooks": {
     "PreToolUse": [
       {
         "matcher": "Bash",
         "hooks": [
-          {
-            "type": "command",
-            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/security-gate.py\"",
-            "timeout": 200
-          },
-          {
-            "type": "command",
-            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/pr-review-gate.py\"",
-            "timeout": 60
-          },
-          {
-            "type": "command",
-            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/ship-gate.py\"",
-            "timeout": 60
-          },
-          {
-            "type": "command",
-            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/tdd-gate.py\" check",
-            "timeout": 10
-          },
-          {
-            "type": "command",
-            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/contract-gate.py\"",
-            "timeout": 20
-          },
-          {
-            "type": "command",
-            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/evidence-guard.py\"",
-            "timeout": 10
-          }
+          {"type": "command", "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/security-gate.py\"", "timeout": 200},
+          {"type": "command", "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/ship-gate.py\"", "timeout": 60},
+          {"type": "command", "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/tdd-gate.py\" check", "timeout": 10},
+          {"type": "command", "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/contract-gate.py\"", "timeout": 20}
         ]
       },
       {
         "matcher": "Edit|Write|MultiEdit",
         "hooks": [
-          {
-            "type": "command",
-            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/tdd-gate.py\" check",
-            "timeout": 10
-          },
-          {
-            "type": "command",
-            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/contract-gate.py\"",
-            "timeout": 20
-          },
-          {
-            "type": "command",
-            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/evidence-guard.py\"",
-            "timeout": 10
-          }
-        ]
-      },
-      {
-        "matcher": "AskUserQuestion",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/question-gate.py\"",
-            "timeout": 10
-          }
-        ]
-      },
-      {
-        "matcher": "mcp__.*__create_pull_request",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/pr-review-gate.py\"",
-            "timeout": 60
-          }
+          {"type": "command", "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/tdd-gate.py\" check", "timeout": 10},
+          {"type": "command", "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/contract-gate.py\"", "timeout": 20}
         ]
       },
       {
         "matcher": "mcp__.*__(merge_pull_request|enable_pr_auto_merge)",
         "hooks": [
-          {
-            "type": "command",
-            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/ship-gate.py\"",
-            "timeout": 60
-          }
+          {"type": "command", "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/ship-gate.py\"", "timeout": 60}
         ]
       }
     ],
@@ -92,11 +29,7 @@
       {
         "matcher": "startup|resume|clear|compact",
         "hooks": [
-          {
-            "type": "command",
-            "command": "/bin/bash \"${CLAUDE_PLUGIN_ROOT}/hooks/session-start\"",
-            "timeout": 10
-          }
+          {"type": "command", "command": "/bin/bash \"${CLAUDE_PLUGIN_ROOT}/hooks/session-start\"", "timeout": 10}
         ]
       }
     ],
@@ -104,58 +37,7 @@
       {
         "matcher": "Bash",
         "hooks": [
-          {
-            "type": "command",
-            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/tdd-gate.py\" record",
-            "timeout": 10
-          },
-          {
-            "type": "command",
-            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/autopilot.py\" post",
-            "timeout": 10
-          }
-        ]
-      },
-      {
-        "matcher": "Edit|Write|MultiEdit",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/autopilot.py\" post",
-            "timeout": 10
-          }
-        ]
-      },
-      {
-        "matcher": "Agent|Task",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/record-returns.py\"",
-            "timeout": 20
-          }
-        ]
-      }
-    ],
-    "Stop": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/autopilot.py\" stop",
-            "timeout": 10
-          }
-        ]
-      }
-    ],
-    "SubagentStart": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/autopilot.py\" subagent",
-            "timeout": 10
-          }
+          {"type": "command", "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/tdd-gate.py\" record", "timeout": 10}
         ]
       }
     ]

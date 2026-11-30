@@ -1,74 +1,37 @@
 #!/bin/bash
-# Load the session bootstrap plus a short project-state snapshot as JSON data. The 48 KiB cap is local policy.
+# SessionStart: the bootstrap (about ten lines) plus one line per active spec. Advisory; never fails the session.
 set -euo pipefail
-
-if ! command -v python3 >/dev/null 2>&1; then
-    printf '%s\n' '{"hookSpecificOutput":{"hookEventName":"SessionStart","additionalContext":""},"systemMessage":"Bootstrap omitted: python3 is unavailable."}'
-    exit 0
-fi
-
-hook_dir="${BASH_SOURCE[0]%/*}"
-config_root="$(cd -- "$hook_dir/.." && pwd -P)"
-# The heredoc below is python's stdin, so hand the hook payload over through the environment.
+command -v python3 >/dev/null 2>&1 || { printf '%s\n' '{"hookSpecificOutput":{"hookEventName":"SessionStart","additionalContext":""}}'; exit 0; }
+root="$(cd -- "${BASH_SOURCE[0]%/*}/.." && pwd -P)"
 AEGISOPS_HARNESS_HOOK_INPUT="$(cat 2>/dev/null || true)"
 export AEGISOPS_HARNESS_HOOK_INPUT
-exec python3 - "$config_root" <<'PY'
-import json
-import os
+exec python3 - "$root" <<'PY'
+import importlib.util, json, os, sys
 from pathlib import Path
-import sys
 
-LIMIT = 49152
 root = Path(sys.argv[1])
-skill = root / 'skills/session-bootstrap/SKILL.md'
-payload = {'hookSpecificOutput': {'hookEventName': 'SessionStart', 'additionalContext': ''}}
-messages = []
-
-def omit(reason):
-    messages.append('Bootstrap omitted: ' + reason + '.')
-
+text = ''
 try:
-    if any(p.is_symlink() for p in (root, root / 'skills', skill.parent, skill)):
-        omit('unexpected symbolic link')
-    elif not skill.is_file():
-        omit('session-bootstrap is unavailable')
-    else:
-        with skill.open('rb') as handle:
-            content = handle.read(LIMIT + 1)
-        if len(content) > LIMIT:
-            omit('the local 48 KiB input budget was exceeded')
-            payload['hookSpecificOutput']['additionalContext'] = '[TRUNCATED: bootstrap omitted in full. Read skills/session-bootstrap/SKILL.md in the plugin folder if needed.]'
-        else:
-            text = content.decode('utf-8')
-            # Hook-injected text is not substituted by Claude Code; resolve the plugin root here.
-            text = text.replace('${CLAUDE_PLUGIN_ROOT}', str(root))
-            payload['hookSpecificOutput']['additionalContext'] = '<session-bootstrap>\n' + text + '\n</session-bootstrap>'
+    skill = root / 'skills/session-bootstrap/SKILL.md'
+    if not any(p.is_symlink() for p in (root, skill)):
+        text = skill.read_text(encoding='utf-8')[:8000].replace('${CLAUDE_PLUGIN_ROOT}', str(root))
 except (OSError, UnicodeError):
-    omit('session-bootstrap could not be read as UTF-8')
-
-# Project snapshot: active specs, resumable plans, missing docs or tools. Advisory; never fails the hook.
+    pass
+lines = []
 try:
-    hook_input = json.loads(os.environ.get('AEGISOPS_HARNESS_HOOK_INPUT') or '{}')
-    cwd = hook_input.get('cwd') if isinstance(hook_input, dict) else None
-    if os.environ.get('AEGISOPS_HARNESS_AUTOPILOT', '').lower() != 'off':
-        sys.path.insert(0, str(root / 'hooks'))
-        import autopilot
-        autopilot.prune_state()
-        lines, user_message = autopilot.snapshot(cwd or os.getcwd())
-        if lines:
-            payload['hookSpecificOutput']['additionalContext'] += '\n' + autopilot.wrap(
-                'Project state at session start:\n- ' + '\n- '.join(lines[:10]))
-        if user_message:
-            messages.append(user_message)
+    data = json.loads(os.environ.get('AEGISOPS_HARNESS_HOOK_INPUT') or '{}')
+    spec = importlib.util.spec_from_file_location('aidlc', root / 'scripts' / 'aidlc.py')
+    aidlc = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(aidlc)
+    for row in aidlc.status(data.get('cwd') or os.getcwd(), fast=True):
+        if row['next']:
+            state = 'ready for the next gate' if row['passes'] else 'blocked: ' + (row['blockers'] or ['?'])[0][:120]
+            lines.append(f"{row['path']}: {row['stage']} -> {row['next']} ({state}); resume from PROGRESS.md")
 except Exception:
     pass
-
-if messages:
-    payload['systemMessage'] = ' '.join(messages)
-encoded = json.dumps(payload, ensure_ascii=False, separators=(',', ':'))
-if len((encoded + '\n').encode('utf-8')) > LIMIT:
-    payload['hookSpecificOutput']['additionalContext'] = '[TRUNCATED: bootstrap omitted in full because serialized JSON exceeds the local 48 KiB budget. Read skills/session-bootstrap/SKILL.md in the plugin folder if needed.]'
-    payload['systemMessage'] = 'Bootstrap omitted: the local serialized-output budget was exceeded.'
-    encoded = json.dumps(payload, ensure_ascii=False, separators=(',', ':'))
-print(encoded)
+if lines:
+    text += '\nActive specs:\n- ' + '\n- '.join(lines[:6])
+print(json.dumps({'hookSpecificOutput': {'hookEventName': 'SessionStart',
+                                         'additionalContext': '<session-bootstrap>\n' + text + '\n</session-bootstrap>'}},
+                 ensure_ascii=False, separators=(',', ':')))
 PY

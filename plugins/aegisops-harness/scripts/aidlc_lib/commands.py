@@ -6,17 +6,6 @@ from aidlc_lib.model import *  # noqa: F401,F403
 from aidlc_lib.gates import *  # noqa: F401,F403
 from aidlc_lib.api import *  # noqa: F401,F403
 
-def append_ledger(spec, event):
-    """Append one event (the caller holds spec_lock); keeps the file's line ends."""
-    path = spec.dir / 'ledger.md'
-    if not path.exists():
-        path.write_text(LEDGER_SKELETON.format(slug=spec.slug), encoding='utf-8')
-    text, newline = read_for_edit(path)
-    prefix = '' if text.endswith('\n') or not text else newline
-    with open(path, 'ab') as handle:
-        handle.write(f'{prefix}- {utc_now()} {event}{newline}'.encode('utf-8'))
-    return event
-
 
 def quoted(text):
     return json.dumps(' '.join(str(text).split()), ensure_ascii=False)
@@ -89,97 +78,12 @@ def parse_junit(paths, req_ids, repo):
     return summary, findings
 
 
-def cmd_status(args):
-    root = repo_arg(args)
-    items = status(root, fast=args.fast)
-    lines = []
-    for item in items:
-        state = {True: 'PASS', False: 'BLOCKED', None: ''}[item['passes']]
-        lines.append(f'{item["path"]}  {item["stage"]} → {item["next"] or "-"}  {state}'
-                     + ('  (legacy: no key)' if item['legacy'] else ''))
-        lines += [f'    {b}' for b in item['blockers'][:3]]
-    return 0, {'repo': str(root), 'specs': items}, lines or ['no specs under docs/specs/ or */docs/specs/']
-
-
-def cmd_check(args):
-    spec = spec_arg(args)
-    findings = _check(spec, args.to)
-    return finding_result(findings, {'spec': spec.repo.rel(spec.dir), 'stage': spec.stage,
-                                     'target': args.to or next_stage(spec.stage)})
-
-
-def cmd_advance(args):
-    spec = spec_arg(args)
-    with spec_lock(spec.dir):
-        return _advance(spec, args.stage, args)
-
-
-def _advance(spec, target, args):
-    current = spec.stage
-    payload = {'spec': spec.repo.rel(spec.dir), 'from': current, 'to': target, 'advanced': False}
-    if args.back:
-        return _move_back(spec, current, target, args.reason, payload)
-    if target == 'abandoned' and not args.reason:
-        raise UsageError('abandoned needs --reason')
-    if target in ('abandoned', 'superseded'):
-        if current not in ACTIVE:
-            raise UsageError(f'{target} applies to an active spec; this one is {current}')
-        findings = [] if target == 'abandoned' or spec.meta.get('superseded_by') else [
-            fail(f'{spec.label("README.md")}: superseded needs superseded_by: <slug>')]
-    else:
-        expected = 'shipped' if target == 'partially-implemented' else (
-            STAGES[STAGES.index(target) - 1] if target in STAGES[1:] else None)
-        if expected != current:
-            raise UsageError(f'{current} cannot advance to {target} (next: {next_stage(current) or "none"}; '
-                             'use --back --reason to move backwards)')
-        findings = [] if spec.key else [fail(f'{spec.label("README.md")}: no valid key: — add "key: <2-6 capitals>" '
-                                             '(unique per repository) before advancing')]
-        findings += _check(spec, target)
-    if failed(findings):
-        return finding_result(findings, payload)
-    if target == 'reviewed':
-        findings += _record_pre_pr(spec)
-        if failed(findings):
-            return finding_result(findings, payload)
-    updates = {'status': target, 'updated': today()}
-    if target == 'building':
-        updates['branch'] = spec.repo.branch()
-    set_frontmatter(spec.dir / 'README.md', updates)
-    reason = f' reason={quoted(args.reason)}' if args.reason else ''
-    payload.update(advanced=True, ledger=append_ledger(spec, f'advance {current}→{target}{reason}'))
-    return finding_result(findings + [('OK', f'{payload["spec"]}: {current} → {target}')], payload)
-
-
-def _move_back(spec, current, target, reason, payload):
-    if not reason:
-        raise UsageError('--back needs --reason')
-    if current not in STAGES or target not in STAGES or STAGES.index(target) >= STAGES.index(current):
-        raise UsageError(f'--back moves to an earlier stage than {current}')
-    updates = {'status': target, 'updated': today()}
-    if target == 'proposed':
-        updates['accepted_by'] = ''  # a spec sent back to proposed needs a fresh approval
-    set_frontmatter(spec.dir / 'README.md', updates)
-    payload.update(advanced=True, ledger=append_ledger(spec, f'advance {current}→{target} back reason={quoted(reason)}'))
-    return 0, payload, [f'OK {payload["spec"]}: {current} → {target} (back)']
-
-
-def _record_pre_pr(spec):
-    top, head = spec.repo.git('rev-parse', '--show-toplevel'), spec.repo.git('rev-parse', 'HEAD')
-    if top is None or head is None or top.returncode or head.returncode:
-        return [fail('no commit at HEAD: cannot record the pre-PR review')]
-    review = spec.review[0] or {}
-    marker = _load('aidlc_mark_pr_review', HERE / 'mark-pr-review.py')
-    marker.record(top.stdout.strip(), head.stdout.strip(), f'aidlc ({review.get("reviewers") or "review.md"})', 0,
-                  f'aidlc advance reviewed: {spec.repo.rel(spec.dir)} fingerprint={short(spec.repo.fingerprint)}')
-    return [('OK', f'pre-PR review recorded for HEAD {head.stdout.strip()[:12]}')]
-
-
 def cmd_next(args):
     spec = spec_arg(args)
     tasks, findings = spec.tasks
     if not tasks or failed(findings):
-        findings = findings or (spec.missing(spec.plan_name) if tasks is None
-                                else plan_findings([], None, spec.label(spec.plan_name)))
+        findings = findings or (spec.missing(spec.tasks_name) if tasks is None
+                                else plan_findings([], None, spec.label(spec.tasks_name)))
         return finding_result(findings, {'spec': spec.repo.rel(spec.dir), 'batches': []})
     groups = batches(tasks)
     lines = [f'batch {i}: ' + ', '.join(f'{t["id"]} ({t["owner"] or "no owner"}: {", ".join(t["files"]) or "files not declared, runs alone"})' for t in g)
@@ -189,57 +93,6 @@ def cmd_next(args):
     return 0, {'spec': spec.repo.rel(spec.dir), 'batches': groups}, lines
 
 
-def cmd_task_done(args):
-    spec = spec_arg(args)
-    tasks, problems = spec.tasks
-    task = next((t for t in tasks or [] if t['id'] == args.task), None)
-    if task is None:
-        raise UsageError(f'{args.task} is not a task in {spec.label(spec.plan_name)}')
-    unticked = _open_criteria(spec, task)
-    if unticked:  # the implementer ticks each criterion once a test shows it; done means all of them
-        return finding_result(unticked, {'spec': spec.repo.rel(spec.dir), 'task': task['id'], 'command_exit': None,
-                                         'ticked': False, 'output_tail': ''})
-    cmd = args.cmd or task['test']
-    if not cmd:
-        raise UsageError(f'{args.task} has no "test:" field; pass --cmd')
-    done = {t['id'] for t in tasks if t['done']}
-    findings = [warn(f'{task["id"]} depends on open {d}') for d in task['depends'] if d not in done]
-    code, tail = run_command(cmd, spec.repo.root, args.timeout)
-    payload = {'spec': spec.repo.rel(spec.dir), 'task': task['id'], 'command_exit': code, 'ticked': False,
-               'output_tail': tail}
-    if code != 0:
-        findings.append(fail(f'{task["id"]}: command exited {code}; {spec.plan_name} and ledger.md unchanged\n{tail}'))
-        return finding_result(findings, payload)
-    with spec_lock(spec.dir):  # the plan may have changed while the command ran: re-read, tick by ID
-        if not _tick(spec.dir / spec.plan_name, task['id']):
-            findings.append(fail(f'{task["id"]} is no longer in {spec.label(spec.plan_name)}; nothing ticked'))
-            return finding_result(findings, payload)
-        fp = Repo(spec.repo.root).fingerprint
-        event = append_ledger(spec, f'task-done {task["id"]} exit=0 fingerprint={fp} cmd={quoted(cmd)}')
-    payload.update(ticked=True, ledger=event)
-    return finding_result(findings + [('OK', f'{task["id"]} done')], payload)
-
-
-def _tick(plan, task_id):
-    """plan.md: tick the task's box; tickets.md: set the ticket's `Status:` to done."""
-    text, newline = read_for_edit(plan)
-    tickets = plan.name == 'tickets.md'
-    tasks, _ = (parse_tickets if tickets else parse_plan)(text, plan.name)
-    task = next((t for t in tasks if t['id'] == task_id), None)
-    if task is None:
-        return False
-    lines = text.split('\n')
-    if not tickets:
-        lines[task['line'] - 1] = re.sub(r'\[ \]', '[x]', lines[task['line'] - 1], count=1)
-    elif task['status_line']:
-        line = lines[task['status_line'] - 1]
-        lines[task['status_line'] - 1] = line[:len(line) - len(line.lstrip())] + 'Status: done'
-    else:
-        lines.insert(task['line'], 'Status: done')
-    write_atomic(plan, '\n'.join(lines), newline)
-    return True
-
-
 def _clear_reports(config):
     """Delete the old JUnit reports before a run: a build tool that finds its outputs unchanged (Gradle's UP-TO-DATE or
     FROM-CACHE) writes no new report, and the run could not be tied to a test. Only git-ignored reports (build output) are deleted."""
@@ -247,7 +100,7 @@ def _clear_reports(config):
         return
     found = [p for p in globlib.glob(os.path.join(str(config['dir']), config['junit']), recursive=True)
              if os.path.isfile(p) and not os.path.islink(p)]
-    try:  # only what git ignores: a tracked report is code to the fingerprint
+    try:  # only what git ignores: a tracked report is code
         listed = subprocess.run(['git', 'check-ignore', '-z', '--stdin'], cwd=config['dir'], capture_output=True, text=True,
                                 input='\0'.join(found), timeout=60).stdout.split('\0') if found else []
     except (OSError, subprocess.SubprocessError):
@@ -257,32 +110,6 @@ def _clear_reports(config):
             os.unlink(path)
         except OSError:
             pass
-
-
-def run_pinned(spec, config, timeout):
-    """Run the pinned verify command once in the config's folder: (ledger text of the event, findings, payload).
-    Nothing is written; the caller logs the event (`aidlc verify`) or uses it as it is (`aidlc ci`)."""
-    root = spec.repo.root
-    before = Repo(root).fingerprint
-    _clear_reports(config)
-    started = time.time()
-    code, tail = run_command(config['cmd'], config['dir'], timeout)
-    repo = Repo(root)
-    findings, junit = [], None
-    event = f'verify exit={code} fingerprint={repo.fingerprint} cmd={quoted(config["cmd"])} pinned={config["source"]}'
-    if code != 0:
-        findings.append(fail(f'the pinned command exited {code}\n{tail}'))
-    if before != repo.fingerprint:  # the tests did not run against one version of the code: not green
-        findings.append(fail('the test command changed code files during the run (reports and build output belong '
-                             'in git-ignored paths); fix that and re-run'))
-        event += f' before={before}'
-    if config['junit']:
-        junit, problems, marker = _junit_results(config['junit'], started, spec, repo, config['dir'])
-        findings += problems
-        event += marker
-    return event, findings, {'spec': repo.rel(spec.dir), 'pinned_command': config['cmd'], 'pinned': config['source'],
-                             'command_exit': code, 'fingerprint': repo.fingerprint, 'junit': junit,
-                             'output_tail': tail, 'ledger': event}
 
 
 def _git_dir(repo):
@@ -304,8 +131,8 @@ class RevertRefused(Exception):
 
 
 def _unsafe(repo, changes):
-    """Why the revert check must not rewrite these files, or None: uncommitted work in them (the code fingerprint
-    leaves out docs/ and names such as license_*.py, so `code_dirty` cannot see it), or a symbolic link."""
+    """Why the revert check must not rewrite these files, or None: uncommitted work in them (docs/ and names such as license_*.py
+    are not code to `code_dirty`, so it cannot see it), or a symbolic link."""
     paths = [path for _, path in changes]
     result = repo.git('status', '--porcelain', '--untracked-files=all', '--', *paths)
     if result is None or result.returncode != 0:
@@ -376,14 +203,13 @@ def heal_revert(root):
 
 def revert_check(spec, config, timeout):
     """Does any test depend on the production change? Put the production source of this branch back to the merge base
-    with the trusted ref, run the pinned command (it must fail), restore HEAD. (ledger text of the event, findings);
-    nothing is written to the ledger. The caller made sure the code is committed, so HEAD is the way back."""
+    with the trusted ref, run the pinned command (it must fail), restore HEAD. findings, nothing is written.
+    The caller made sure the code is committed, so HEAD is the way back."""
     repo = Repo(spec.repo.root, base=spec.repo.base)
-    current = repo.fingerprint
+    before = repo.code_changes()
 
     def skipped(reason):
-        return (f'revert-check skipped fingerprint={current} reason={quoted(reason)}',
-                [warn(f'revert check skipped: {reason}')])
+        return [warn(f'revert check skipped: {reason}')]
 
     trusted = repo.trusted_ref
     if not trusted:
@@ -436,7 +262,7 @@ def revert_check(spec, config, timeout):
         _clear_reports(config)
         code, _ = run_command(config['cmd'], config['dir'], timeout, env={'PYTHONDONTWRITEBYTECODE': '1'})
         if config['junit']:
-            junit, _, _ = _junit_results(config['junit'], started, spec, repo, config['dir'])
+            junit, _ = _junit_results(config['junit'], started, spec, repo, config['dir'])
     finally:
         restored = _put_back(repo, changes)
         if marker is not None and restored:
@@ -449,21 +275,16 @@ def revert_check(spec, config, timeout):
     usable = isinstance(junit, dict) and not junit.get('unreadable') and junit.get('cases')
     tested = _tested(spec)
     still = sorted(set(junit['req_pass']) & set(tested)) if usable else []
-    event = f'revert-check exit={code} fingerprint={current} base={base[:12]} files={len(changes)}'
-    if usable:
-        event += f' junit={junit["passed"]} passed, {junit["failed"]} failed'
-    if still:
-        event += f' still-green={",".join(still)}'
     findings = []
-    if not restored or Repo(repo.root).fingerprint != current:
+    if not restored or Repo(repo.root).code_changes() != before:
         findings.append(fail('the revert check could not restore the tree: run `git status`, then restore the '
                              'production files with `git checkout HEAD -- <file>` (the next aidlc command also tries)'))
     level, message = _revert_verdict(code, junit if usable else None, still, tested)
     findings.append((level, f'revert check ({len(changes)} production file(s) put back to {trusted}): {message}'))
     if level != 'FAIL' and still:
-        findings.append(warn(f'{", ".join(still)}: the tests that name these stories pass without the production change '
+        findings.append(warn(f'{", ".join(still)}: the tests that name these criteria pass without the production change '
                              '(existing behaviour, or tests that prove nothing)'))
-    return event, findings
+    return findings
 
 
 def pinned_config(spec, args):
@@ -486,226 +307,6 @@ def pinned_config(spec, args):
     return config, None
 
 
-def cmd_verify(args):
-    spec = spec_arg(args)
-    config, refused = pinned_config(spec, args)
-    if refused:
-        return refused
-    notes = [f for f in config['findings'] if f[0] == 'WARN']
-    if config['revert_check']:  # red first, so that reports and build output end on the run of the real code
-        blank = {'spec': spec.repo.rel(spec.dir), 'command_exit': None}
-        if spec.repo.code_dirty:
-            return finding_result(notes + [fail(
-                'commit the code first: the revert check puts production files back to their base version and '
-                'restores them from HEAD, so nothing uncommitted may be in its way')], blank)
-        try:
-            event, findings = revert_check(spec, config, args.timeout)
-        except RevertRefused as refused:
-            return finding_result(notes + [fail(str(refused))], blank)
-        with spec_lock(spec.dir):
-            append_ledger(spec, event)
-        notes += findings
-        if failed(findings):
-            return finding_result(notes, dict(blank, ledger=event))
-    event, findings, payload = run_pinned(spec, config, args.timeout)
-    with spec_lock(spec.dir):
-        append_ledger(spec, event)
-    return finding_result(notes + findings + [('OK', f'verify logged: exit={payload["command_exit"]}')], payload)
-
-
-def _junit_results(pattern, started, spec, repo, folder=None):
-    """(summary or None, findings, ledger suffix). Reports older than the run (1 s clock slack) are ignored."""
-    paths = sorted(p for p in globlib.glob(os.path.join(str(folder or repo.root), pattern), recursive=True)
-                   if os.path.isfile(p))
-    fresh = [p for p in paths if os.path.getmtime(p) >= started - 1]
-    findings = [warn(f'ignored {len(paths) - len(fresh)} JUnit file(s) older than this run')] if len(fresh) < len(paths) else []
-    if not fresh:
-        return None, findings + [fail(f'verify.junit {pattern} matches no report written by this run')], ' junit=missing'
-    junit, problems = parse_junit(fresh, [r['id'] for r in spec.requirements[0] or []], repo)
-    findings += problems
-    if junit['unreadable']:
-        return junit, findings, ' junit=unreadable'
-    if not junit['cases']:
-        return junit, findings + [fail(f'verify.junit {pattern}: the reports hold no test case')], ' junit=missing'
-    marker = f' junit={junit["passed"]} passed, {junit["failed"]} failed'
-    marker += ''.join(f' {k.replace("_", "-")}={",".join(junit[k])}' for k in ('req_pass', 'req_fail') if junit[k])
-    if junit['req_fail']:
-        findings.append(fail(f'requirement tests failed: {", ".join(junit["req_fail"])}'))
-    return junit, findings, marker
-
-
-def cmd_ruling(args):
-    spec = spec_arg(args)
-    task = ''
-    if args.task:
-        tasks = spec.tasks[0] or []
-        if not TASK_ID.match(args.task) or args.task not in {t['id'] for t in tasks}:
-            raise UsageError(f'{args.task} is not a task in {spec.label(spec.plan_name)}')
-        task = f'{args.task}: '
-    clean = [' '.join(str(x).split()) for x in (args.decision, args.why, args.if_wrong)]
-    if not all(clean):
-        raise UsageError('--decision, --why and --if-wrong must not be empty')
-    with spec_lock(spec.dir):
-        event = append_ledger(spec, f'ruling {task}{clean[0]} — why: {clean[1]} — if wrong: {clean[2]}')
-    return 0, {'spec': spec.repo.rel(spec.dir), 'ledger': event}, [f'OK {event}']
-
-
-def cmd_approve(args):
-    """Record that a person approved this spec text (or that the request delegated the decision)."""
-    spec = spec_arg(args)
-    digest = spec_digest(spec)
-    if digest is None:
-        raise UsageError(f'{spec.label(spec.spec_name)} does not exist: nothing to approve')
-    by = args.by
-    if not by:
-        user = spec.repo.git('config', 'user.name')
-        by = user.stdout.strip() if user is not None and user.returncode == 0 else ''
-    by = ' '.join(str(by or '').split())
-    if not by:
-        raise UsageError('pass --by "<name>" (git user.name is not set)')
-    how = 'delegated' if args.delegated else 'approved'
-    stamp = f'{by} (delegated in request)' if args.delegated else f'{by} ({today()})'
-    with spec_lock(spec.dir):
-        set_frontmatter(spec.dir / 'README.md', {'accepted_by': stamp})
-        event = append_ledger(spec, f'approve spec={digest} by={quoted(by)} how={how}')
-    return 0, {'spec': spec.repo.rel(spec.dir), 'approved': digest, 'by': by, 'how': how, 'ledger': event}, [
-        f'OK {event}', f'accepted_by: {stamp}. The approval is of {spec.spec_name} as it is now ({short(digest)}): '
-                       'an edit needs a new approval.']
-
-
-def cmd_attest(args):
-    """Store what a reviewer returned (a file, or standard input). The plugin's hook does this when a reviewer agent
-    returns; a person uses it for a review that happened elsewhere."""
-    spec = spec_arg(args)
-    if args.file:
-        text, error = read_text(args.file, str(args.file))
-        if text is None:
-            raise UsageError(error or f'{args.file}: not readable')
-    else:
-        text = sys.stdin.read()
-    if not text.strip():
-        raise UsageError('nothing to store: the return is empty')
-    path, written = record_return(spec.dir, args.agent, args.axis, text)
-    rel = spec.repo.rel(path)
-    return 0, {'spec': spec.repo.rel(spec.dir), 'path': rel, 'written': written}, [
-        f'OK stored {rel}' if written else f'OK already stored as {rel}']
-
-
-def cmd_stamp(args):
-    spec = spec_arg(args)
-    review = spec.dir / 'review.md'
-    if not review.is_file():
-        raise UsageError(f'{spec.label("review.md")} does not exist: write the review first')
-    fp = spec.repo.fingerprint
-    with spec_lock(spec.dir):
-        set_frontmatter(review, {'fingerprint': fp})
-        event = append_ledger(spec, f'stamp review fingerprint={fp}')
-    return 0, {'spec': spec.repo.rel(spec.dir), 'fingerprint': fp, 'ledger': event}, [f'OK {event}']
-
-
-def trace_rows(spec):
-    tasks = spec.tasks[0] or []
-    event, current = spec.last('verify'), spec.repo.fingerprint
-    rows = []
-    for req in spec.requirements[0] or []:
-        tests = spec.repo.tests_referencing(req['id'])
-        rows.append({'id': req['id'], 'title': req['title'],
-                     'verify': req['verify'] + (f' — {req["verify_detail"]}' if req['verify_detail'] else ''),
-                     'tasks': [t['id'] for t in tasks if req['id'] in t['covers']], 'tests': tests,
-                     'result': _result(req, tests, event, current)})
-    return rows
-
-
-def _result(req, tests, event, current):
-    if req['verify'] != 'test':
-        return f'{req["verify"]}: {req["verify_detail"]}'
-    if not tests:
-        return 'no test'
-    if event is None:
-        return 'not run'
-    if not fp_matches(event['fingerprint'], current):
-        return 'stale'
-    if event['exit'] != 0 or req['id'] in event['req_fail']:
-        return 'fail'
-    if isinstance(event.get('junit'), dict) and req['id'] not in event['req_pass']:
-        return 'no passing test'  # the report is the evidence: an ID in a comment ran nothing
-    return 'pass'
-
-
-def trace_table(rows):
-    cell = lambda value: str(value).replace('|', '\\|') or '-'  # noqa: E731
-    lines = ['| Requirement | Title | Verify | Tasks | Tests | Result |', '|---|---|---|---|---|---|']
-    for row in rows:
-        lines.append('| ' + ' | '.join(cell(x) for x in (row['id'], row['title'], row['verify'], ', '.join(row['tasks']),
-                                                          ', '.join(row['tests']), row['result'])) + ' |')
-    return lines
-
-
-def cmd_lint(args):
-    """Check a standalone spec.md (e.g. a drafted prompt) against the accepted gate's spec.md rules."""
-    path = pathlib.Path(args.file)
-    text, error = read_text(path, str(path))
-    if text is None:
-        raise UsageError(error or f'{path}: not readable')
-    if not KEY.match(args.key):
-        raise UsageError(f'--key {args.key!r} must be 2-6 capital letters')
-    label = path.name
-    stories, findings = parse_spec(text, label, args.key)
-    findings += spec_findings(text, label, stories)
-    if not args.no_security and not spec_security(text):
-        findings.append(fail(f'{label}: Implementation Decisions has no security decisions (a "### Security" heading '
-                             'or a "**Security**" bullet: assets, threats, controls); pass --no-security only when '
-                             'the trust-boundary check is all NO'))
-    if not re.search(r'^\s*Status:\s*ready-for-agent\b', text, re.M | re.I):
-        findings.append(warn(f'{label}: no "Status: ready-for-agent" line: the spec stage will ask for approval'))
-    findings += lint_open_decisions(text, label, args.no_security)
-    if not failed(findings):
-        findings.append(('OK', f'{label}: {len(stories)} stories, every template section filled'))
-    return finding_result(findings, {'file': str(path), 'stories': [s['id'] for s in stories]})
-
-
-NATIONAL_ID = re.compile(r'\b(?:SAID|NRIC|national ID|ID number|passport number|social security)\b', re.I)
-ID_RULE = re.compile(r'\b(?:mask\w*|pseudonym\w*|tokeni[sz]\w*|profile ?id|internal id|hash\w*|never (?:log|sen[dt]))',
-                     re.I)
-REGIME = re.compile(r'\b(?:compliance|regime|POPIA|PDPA|GDPR|PCI[ -]?DSS|SARB|MAS|CCPA|LGPD)\b', re.I)
-
-
-def lint_open_decisions(text, label, no_security):
-    """Warnings for what a security review would otherwise have to settle (and might ask about): the compliance
-    regime, and a national ID with no rule for events and logs."""
-    if no_security:
-        return []
-    out = []
-    if not REGIME.search(text):
-        out.append(warn(f'{label}: no compliance regime named (e.g. "Compliance: POPIA + SARB"): the security '
-                        'review will have to assume one'))
-    if NATIONAL_ID.search(text) and not ID_RULE.search(text):
-        out.append(warn(f'{label}: a national ID is used but no decision says how it appears in events and logs '
-                        '(masked, replaced by the profile ID, never logged)'))
-    return out
-
-
-class Unbound:
-    """What `aidlc ci` runs the pinned suite for when no spec is bound to the branch (a fix, a chore)."""
-
-    def __init__(self, repo):
-        self.repo, self.dir, self.requirements = repo, repo.root, ([], [])
-
-
-CI_GATE = {'accepted': 'accepted', 'planned': 'planned', 'building': 'planned', 'verified': 'verified',
-           'reviewed': 'reviewed', 'shipped': 'reviewed'}  # `shipped` itself waits for this check's result
-
-
-def _fresh(text):
-    """The text of a ledger event as the event the gates read, marked as produced by this run."""
-    kind, _, rest = text.partition(' ')
-    event, problem = _event(kind, rest)
-    if event is None:
-        raise ValueError(problem[1])
-    event.update(kind=kind, ts=utc_now(), line=None, fresh=True)
-    return event
-
-
 def _ci_base(args):
     if args.base:
         return args.base
@@ -715,38 +316,293 @@ def _ci_base(args):
     return None
 
 
-def _claims(spec, config):
-    """What CI cannot check and a person should read: who is said to have approved and reviewed, and every waiver."""
-    lines = [f'accepted_by: {spec.meta.get("accepted_by") or "(not set)"}']
-    review = spec.review[0]
-    if review:
-        lines.append(f'reviewers: {review["reviewers"] or "(not named)"}; QA verdict: {review["qa"] or "(none)"}')
-    for event in spec.ledger[0]:
-        if event['kind'] == 'ruling' and 'RISK-ACCEPTANCE NEEDED' in (event.get('decision') or ''):
-            lines.append(f'ruling: {event["decision"]}')
-    return lines + _waivers(config)
-
-
 def _waivers(config):
     lines = []
     if config['source'] == 'onboarding':
         lines.append(f'ONBOARDING: the verify command comes from this change ({config["label"]} is not on '
                      f'{config["ref"] or "the default branch"} yet): read that file before approving')
     if config.get('junit_waiver'):
-        lines.append(f'JUnit is waived ({config["junit_waiver"]}): stories are traced by a text search, not by a test '
+        lines.append(f'JUnit is waived ({config["junit_waiver"]}): criteria are traced by a text search, not by a test '
                      'that ran')
     if not config.get('revert_check'):
         lines.append('the revert check is off: nothing shows that the tests depend on the change')
     if config.get('ci_waiver'):
         lines.append(f'CI is waived ({config["ci_waiver"]})')
-    if config.get('returns_waiver'):
-        lines.append(f'reviewer returns are waived ({config["returns_waiver"]}): review.md is the session\'s own account')
     return lines
 
 
+def _ci_summary(head, branch, trusted, rows, findings):
+    bound = any(row['stage'] != '-' for row in rows)
+    ran = ('The suite and the revert check were run by this job; nothing was taken from a stored log.' if bound else
+           'No spec is bound to this branch. Only the pinned suite was run by this job (no revert check, no stage '
+           'required); nothing was taken from a stored log.')
+    lines = [f'## Lifecycle gate: {"FAIL" if failed(findings) else "PASS"}', '',
+             f'Head `{head}` ({branch or "detached"}) against `{trusted}`. {ran}', '']
+    for row in rows:
+        lines.append(f'- **{row["name"]}**, stage `{row["stage"]}`, verify command {row["config"] or "(none)"}')
+    claims = [(row['name'], claim) for row in rows for claim in row['claims']]
+    if claims:
+        lines += ['', '### Not checked by this job (read it)', ''] + [f'- {name}: {claim}' for name, claim in claims]
+    shown = [(level, message) for level, message in findings if level != 'OK']
+    if shown:
+        lines += ['', '### Findings', ''] + [f'- **{level}** {message.splitlines()[0]}' for level, message in shown]
+    return lines
+
+
+class Unbound:
+    """What `aidlc ci` runs the pinned suite for when no spec is bound to the branch (a fix, a chore)."""
+
+    def __init__(self, repo):
+        self.repo, self.dir, self.requirements = repo, repo.root, ([], [])
+
+
+def _junit_results(pattern, started, spec, repo, folder=None):
+    """(summary or None, findings). Reports older than the run (1 s clock slack) are ignored."""
+    paths = sorted(p for p in globlib.glob(os.path.join(str(folder or repo.root), pattern), recursive=True)
+                   if os.path.isfile(p))
+    fresh = [p for p in paths if os.path.getmtime(p) >= started - 1]
+    findings = [warn(f'ignored {len(paths) - len(fresh)} JUnit file(s) older than this run')] if len(fresh) < len(paths) else []
+    if not fresh:
+        return None, findings + [fail(f'verify.junit {pattern} matches no report written by this run')]
+    junit, problems = parse_junit(fresh, [r['id'] for r in spec.requirements[0] or []], repo)
+    findings += problems
+    if junit['unreadable']:
+        return junit, findings
+    if not junit['cases']:
+        return junit, findings + [fail(f'verify.junit {pattern}: the reports hold no test case')]
+    if junit['req_fail']:
+        findings.append(fail(f'requirement tests failed: {", ".join(junit["req_fail"])}'))
+    return junit, findings
+
+
+def run_pinned(spec, config, timeout):
+    """Run the pinned verify command once in the config's folder: (findings, payload). Nothing is written."""
+    root = spec.repo.root
+    before = Repo(root).code_changes()
+    _clear_reports(config)
+    started = time.time()
+    code, tail = run_command(config['cmd'], config['dir'], timeout)
+    repo = Repo(root)
+    findings, junit = [], None
+    if code != 0:
+        findings.append(fail(f'the pinned command exited {code}\n{tail}'))
+    if before != repo.code_changes():  # the tests did not run against one version of the code: not green
+        findings.append(fail('the test command changed code files during the run (reports and build output belong '
+                             'in git-ignored paths); fix that and re-run'))
+    if config['junit']:
+        junit, problems = _junit_results(config['junit'], started, spec, repo, config['dir'])
+        findings += problems
+        if code == 0 and junit and junit.get('failed'):
+            findings.append(fail(f'the JUnit results hold {junit["failed"]} failed test(s) although the pinned command '
+                                 'exited 0 (a runner that ignores failures is not a green suite)'))
+    return findings, {'spec': repo.rel(spec.dir), 'pinned_command': config['cmd'], 'pinned': config['source'],
+                      'command_exit': code, 'junit': junit, 'output_tail': tail}
+
+
+def run_verification(spec, config, timeout, in_ci=False):
+    """The proof, computed now: the revert check (red without the production change), then the pinned suite, then
+    every `Verify: test` criterion must have a passing test in the JUnit reports. (findings, payload)."""
+    notes = [f for f in config['findings'] if f[0] == 'WARN']
+    blank = {'spec': spec.repo.rel(spec.dir), 'command_exit': None}
+    if config['revert_check'] and not (in_ci and spec.repo.code_dirty):  # red first: reports end on the real code
+        if spec.repo.code_dirty:
+            return notes + [fail('commit the code first: the revert check puts production files back to their base '
+                                 'version and restores them from HEAD, so nothing uncommitted may be in its way')], blank
+        try:
+            findings = revert_check(spec, config, timeout)
+        except RevertRefused as refused:
+            return notes + [fail(str(refused))], blank
+        notes += findings
+        if in_ci and any('no merge base' in m for _, m in findings):
+            notes.append(fail('no merge base with the base ref (a shallow checkout): the revert check cannot run, so '
+                              'this job cannot vouch for the tests; fetch the history (actions/checkout fetch-depth: 0)'))
+        if failed(notes):
+            return notes, blank
+    findings, payload = run_pinned(spec, config, timeout)
+    findings = notes + findings
+    junit = payload['junit']
+    if isinstance(junit, dict) and not junit.get('unreadable'):
+        findings += [fail(f'{rid} has no passing test in the JUnit results (skipped or absent)')
+                     for rid in _tested(spec) if rid not in junit['req_pass'] and rid not in junit['req_fail']]
+    elif config.get('junit_waiver') and _tested(spec):
+        findings.append(warn(f'traceability is static (test files name the story IDs; no test is known to have run for '
+                             f'them). JUnit is waived in {config["label"]}: {config["junit_waiver"]}'))
+    return findings, payload
+
+
+def cmd_verify(args):
+    """Run the proof now (revert check, pinned suite, JUnit per story) and print it. Writes nothing."""
+    spec = spec_arg(args)
+    config, refused = pinned_config(spec, args)
+    if refused:
+        return refused
+    findings, payload = run_verification(spec, config, args.timeout)
+    ok = [('OK', f'verify: the pinned command exited {payload["command_exit"]}')] if not failed(findings) else []
+    return finding_result(findings + ok, payload)
+
+
+def cmd_status(args):
+    root = repo_arg(args)
+    items = status(root, fast=args.fast)
+    lines = []
+    for item in items:
+        state = {True: 'PASS', False: 'BLOCKED', None: ''}[item['passes']]
+        lines.append(f'{item["path"]}  {item["stage"]} → {item["next"] or "-"}  {state}')
+        lines += [f'    {b}' for b in item['blockers'][:3]]
+    return 0, {'repo': str(root), 'specs': items}, lines or ['no specs under docs/specs/ or */docs/specs/']
+
+
+def cmd_check(args):
+    spec = spec_arg(args)
+    findings = _check(spec, args.to)
+    return finding_result(findings, {'spec': spec.repo.rel(spec.dir), 'stage': spec.stage,
+                                     'target': args.to or next_stage(spec.stage)})
+
+
+def cmd_advance(args):
+    spec = spec_arg(args)
+    with spec_lock(spec.dir):
+        return _advance(spec, args.stage, args)
+
+
+def _advance(spec, target, args):
+    current = spec.stage
+    payload = {'spec': spec.repo.rel(spec.dir), 'from': current, 'to': target, 'advanced': False}
+    if args.back:
+        return _move_back(spec, current, target, args.reason, payload)
+    if target == 'abandoned' and not args.reason:
+        raise UsageError('abandoned needs --reason')
+    if target in ('abandoned', 'superseded'):
+        if current not in ACTIVE:
+            raise UsageError(f'{target} applies to an active spec; this one is {current}')
+        findings = [] if target == 'abandoned' or spec.meta.get('superseded_by') else [
+            fail(f'{spec.label("README.md")}: superseded needs superseded_by: <slug>')]
+    else:
+        expected = STAGES[STAGES.index(target) - 1] if target in STAGES[1:] else None
+        if expected != current:
+            raise UsageError(f'{current} cannot advance to {target} (next: {next_stage(current) or "none"}; '
+                             'use --back --reason to move backwards)')
+        findings = [] if spec.key else [fail(f'{spec.label("README.md")}: no valid key: — add "key: <2-6 capitals>" '
+                                             '(unique per repository) before advancing')]
+        findings += _check(spec, target)
+        if target == 'verified' and not failed(findings):  # stateless: the suite runs now, nothing stored is trusted
+            config, refused = pinned_config(spec, args)
+            if refused:
+                return refused
+            proof, payload_run = run_verification(spec, config, args.timeout)
+            findings = [f for f in findings if f[0] != 'OK'] + proof
+            payload['command_exit'] = payload_run['command_exit']
+    if failed(findings):
+        return finding_result(findings, payload)
+    updates = {'status': target, 'updated': today()}
+    if target == 'building':
+        updates['branch'] = spec.repo.branch()
+    set_frontmatter(spec.dir / 'README.md', updates)
+    payload.update(advanced=True)
+    return finding_result(findings + [('OK', f'{payload["spec"]}: {current} → {target}')], payload)
+
+
+def _move_back(spec, current, target, reason, payload):
+    if not reason:
+        raise UsageError('--back needs --reason')
+    if current not in STAGES or target not in STAGES or STAGES.index(target) >= STAGES.index(current):
+        raise UsageError(f'--back moves to an earlier stage than {current}')
+    updates = {'status': target, 'updated': today()}
+    if STAGES.index(target) <= STAGES.index('accepted'):
+        updates['plan_approved_by'] = ''  # the plan is reworked: it needs its own approval again
+    if target == 'proposed':
+        updates['approved_by'] = ''  # a spec sent back to proposed needs a fresh approval
+    set_frontmatter(spec.dir / 'README.md', updates)
+    payload.update(advanced=True, reason=reason)
+    return 0, payload, [f'OK {payload["spec"]}: {current} → {target} (back: {reason})']
+
+
+def cmd_task_done(args):
+    spec = spec_arg(args)
+    tasks, problems = spec.tasks
+    task = next((t for t in tasks or [] if t['id'] == args.task), None)
+    if task is None:
+        raise UsageError(f'{args.task} is not a task in {spec.label(spec.tasks_name)}')
+    open_criteria = [fail(f'{spec.label(spec.tasks_name)}:{c["line"]}: {task["id"]} acceptance criterion not ticked: '
+                          f'{c["text"][:80]}') for c in task.get('criteria', []) if not c['done']]
+    if open_criteria:  # the implementer ticks each criterion once a test shows it; done means all of them
+        return finding_result(open_criteria, {'spec': spec.repo.rel(spec.dir), 'task': task['id'],
+                                              'command_exit': None, 'ticked': False, 'output_tail': ''})
+    cmd = args.cmd or task['test']
+    if not cmd:
+        raise UsageError(f'{args.task} has no "test:" field; pass --cmd')
+    done = {t['id'] for t in tasks if t['done']}
+    findings = [warn(f'{task["id"]} depends on open {d}') for d in task['depends'] if d not in done]
+    code, tail = run_command(cmd, spec.repo.root, args.timeout)
+    payload = {'spec': spec.repo.rel(spec.dir), 'task': task['id'], 'command_exit': code, 'ticked': False,
+               'output_tail': tail}
+    if code != 0:
+        findings.append(fail(f'{task["id"]}: command exited {code}; {spec.tasks_name} unchanged\n{tail}'))
+        return finding_result(findings, payload)
+    with spec_lock(spec.dir):  # the plan may have changed while the command ran: re-read, tick by ID
+        if not _tick(spec.dir / spec.tasks_name, task['id']):
+            findings.append(fail(f'{task["id"]} is no longer in {spec.label(spec.tasks_name)}; nothing ticked'))
+            return finding_result(findings, payload)
+    payload.update(ticked=True)
+    return finding_result(findings + [('OK', f'{task["id"]} done')], payload)
+
+
+def _tick(plan, task_id):
+    """Set the task's `Status:` to done."""
+    text, newline = read_for_edit(plan)
+    tasks, _ = parse_tasks(text, plan.name)
+    task = next((t for t in tasks if t['id'] == task_id), None)
+    if task is None:
+        return False
+    lines = text.split('\n')
+    if task['status_line']:
+        line = lines[task['status_line'] - 1]
+        lines[task['status_line'] - 1] = line[:len(line) - len(line.lstrip())] + 'Status: done'
+    else:
+        lines.insert(task['line'], 'Status: done')
+    write_atomic(plan, '\n'.join(lines), newline)
+    return True
+
+
+def cmd_approve(args):
+    """Record who approved the spec (or, with --plan, the plan) in the README. A person's act: hooks/ship-gate.py
+    refuses it to the model unless the user typed it or the request delegated the decisions."""
+    spec = spec_arg(args)
+    name = 'plan.md' if args.plan else 'spec.md'
+    inflight = args.plan and spec.tasks_name == 'tickets.md'  # a spec on 8.0.0's tickets.md has no plan.md
+    if not (spec.dir / name).is_file() and not inflight:
+        raise UsageError(f'{spec.label(name)} does not exist: nothing to approve')
+    by = args.by
+    if not by:
+        user = spec.repo.git('config', 'user.name')
+        by = user.stdout.strip() if user is not None and user.returncode == 0 else ''
+    by = ' '.join(str(by or '').split())
+    if not by:
+        raise UsageError('pass --by "<name>" (git user.name is not set)')
+    field = 'plan_approved_by' if args.plan else 'approved_by'
+    stamp = f'{by} (delegated in request)' if args.delegated else f'{by} ({today()})'
+    with spec_lock(spec.dir):
+        set_frontmatter(spec.dir / 'README.md', {field: stamp})
+    return 0, {'spec': spec.repo.rel(spec.dir), field: stamp}, [f'OK {field}: {stamp}']
+
+
+def _claims(spec, config):
+    """What CI cannot check and a person should read: who is said to have approved, the review verdict, every waiver."""
+    lines = [f'approved_by: {spec.meta.get("approved_by") or "(not set)"}; '
+             f'plan_approved_by: {spec.meta.get("plan_approved_by") or "(not set)"}']
+    review = spec.review[0]
+    if review:
+        lines.append(f'review verdict: {review["verdict"] or "(none)"}')
+    return lines + _waivers(config)
+
+
+CI_GATE = {'accepted': 'accepted', 'planned': 'planned', 'building': 'planned', 'verified': 'verified',
+           'reviewed': 'reviewed', 'shipped': 'reviewed'}  # `shipped` itself waits for this check's result
+
+
 def cmd_ci(args):
-    """Recompute the evidence on the checked-out head with the config of the base ref. Reads no verify or revert line
-    from a ledger and writes nothing to a spec folder: the local files are a cache of what this run finds."""
+    """Recompute the evidence on the checked-out head with the config of the base ref. Reads nothing from a log and
+    writes nothing to a spec folder."""
     root = repo_arg(args)
     base = _ci_base(args)
     repo = Repo(root, base=base)
@@ -777,24 +633,15 @@ def cmd_ci(args):
             continue
         row.update(config=f'`{config["cmd"]}` ({config["label"]}, {config["source"]})',
                    claims=_claims(spec, config) if bound else _waivers(config))
-        if bound and config['revert_check'] and not repo.code_dirty:
-            try:
-                text, result = revert_check(spec, config, args.timeout)
-            except RevertRefused as refused:
-                findings.append(fail(str(refused)))
-                continue
-            spec.fresh['revert-check'] = _fresh(text)
-            findings += result
-            if text.startswith('revert-check skipped') and 'no merge base' in text:
-                findings.append(fail('no merge base with the base ref (a shallow checkout): the revert check cannot '
-                                     'run, so this job cannot vouch for the tests; fetch the history '
-                                     '(actions/checkout fetch-depth: 0) and re-run'))
-        text, result, _ = run_pinned(spec, config, args.timeout)
-        findings += result
+        if bound:
+            proof, _ = run_verification(spec, config, args.timeout, in_ci=True)
+        else:
+            config = dict(config, revert_check=False)
+            proof, _ = run_verification(spec, config, args.timeout, in_ci=True)
+        findings += proof
         if not bound:
             findings.append(('OK', f'no spec is bound to {branch or "this checkout"}: only the pinned suite was run'))
             continue
-        spec.fresh['verify'] = _fresh(text)
         if args.require != 'none' and STAGES.index(spec.stage) < STAGES.index(args.require):
             findings.append(fail(f'{name}: the spec is at {spec.stage}; this check needs it at {args.require} '
                                  '(finish the stages, commit the spec folder and push)'))
@@ -810,24 +657,6 @@ def cmd_ci(args):
             pass
     return finding_result(findings, {'base': trusted, 'branch': branch, 'head': head,
                                      'specs': [row['name'] for row in rows], 'summary': summary})
-
-
-def _ci_summary(head, branch, trusted, rows, findings):
-    bound = any(row['stage'] != '-' for row in rows)
-    ran = ('The suite and the revert check were run by this job; nothing was taken from a ledger.' if bound else
-           'No spec is bound to this branch. Only the pinned suite was run by this job (no revert check, no stage '
-           'required); nothing was taken from a ledger.')
-    lines = [f'## Lifecycle gate: {"FAIL" if failed(findings) else "PASS"}', '',
-             f'Head `{head}` ({branch or "detached"}) against `{trusted}`. {ran}', '']
-    for row in rows:
-        lines.append(f'- **{row["name"]}**, stage `{row["stage"]}`, verify command {row["config"] or "(none)"}')
-    claims = [(row['name'], claim) for row in rows for claim in row['claims']]
-    if claims:
-        lines += ['', '### Not checked by this job (read it)', ''] + [f'- {name}: {claim}' for name, claim in claims]
-    shown = [(level, message) for level, message in findings if level != 'OK']
-    if shown:
-        lines += ['', '### Findings', ''] + [f'- **{level}** {message.splitlines()[0]}' for level, message in shown]
-    return lines
 
 
 CONFIG_SKELETON = {'schema': SCHEMA, 'verify': {'cmd': '', 'junit': '', 'revert_check': True}}
@@ -865,88 +694,87 @@ def cmd_config(args):
                                                          else ' (only on this branch)'),
              f'  verify.cmd: {config.get("cmd")}', f'  verify.junit: {config.get("junit") or "none — " + str(config.get("junit_waiver"))}',
              f'  verify.revert_check: {config.get("revert_check")}',
-             f'  ci: {"none — " + config["ci_waiver"] if config.get("ci_waiver") else "required"}',
-             f'  review.returns: {"none — " + config["returns_waiver"] if config.get("returns_waiver") else "required"}']
+             f'  ci: {"none — " + config["ci_waiver"] if config.get("ci_waiver") else "required"}']
     code, payload, found = finding_result(config['findings'], {'config': shown})
     return code, payload, lines + found
 
 
-def cmd_trace(args):
-    spec = spec_arg(args)
-    reqs, findings = spec.requirements
-    if reqs is None:
-        return finding_result(findings, {'spec': spec.repo.rel(spec.dir), 'rows': [], 'written': False})
-    rows = trace_rows(spec)
-    table = trace_table(rows)
-    if args.write:
-        with spec_lock(spec.dir):
-            _write_section(spec.dir / 'README.md', 'Traceability',
-                           [f'Generated by `aidlc trace --write` on {today()}.', ''] + table)
-    return 0, {'spec': spec.repo.rel(spec.dir), 'rows': rows, 'written': bool(args.write)}, table
-
-
-def _write_section(path, title, body):
-    text, newline = read_for_edit(path)
-    lines = text.rstrip('\n').split('\n')
-    start = next((i for i, x in enumerate(lines) if re.match(rf'^##\s+{title}\s*$', x, re.I)), None)
-    block = [f'## {title}', ''] + body + ['']
-    if start is None:
-        lines += [''] + block
-    else:
-        end = next((i for i in range(start + 1, len(lines)) if re.match(r'^#{1,2}\s', lines[i])), len(lines))
-        lines[start:end] = block
-    write_atomic(path, '\n'.join(lines).rstrip('\n') + '\n', newline)
-
-
 README_SKELETON = """---
-schema: {schema}
 status: proposed
 key: {key}
 branch:
 security: required
 contract: none
-accepted_by:
+approved_by:
+plan_approved_by:
 updated: {today}
 ---
 # {slug}
 
-Spec: `spec.md`. Tickets: `tickets.md`. Lifecycle events: `ledger.md` (written by `aidlc` only).
+Spec: `spec.md`. Plan: `plan.md`, tasks: `tasks.md`. Handoff for a fresh session: `PROGRESS.md`.
 """
-SPEC_SKELETON = """# {slug}
+SPEC_SKELETON = """# SPEC: {slug}
 
-<!-- Template: references/aidlc.md §2. User story n is requirement {key}-n; tests reference it as {key}-n. -->
+<!-- Template: references/aidlc.md. Criterion n is requirement {key}-n; tests reference it as {key}-n.
+     One to three pages. No technology choices, file paths or code except what a contract fixes. -->
 
-## Problem Statement
+## Goal
+<!-- 1-2 sentences: what we build and why. -->
 
-## Solution
+## Context
+<!-- Short bullets about the existing system. Every assumption: `Assumption: <it> (source: <where> | no source)`. -->
 
-## User Stories
+## Constraints
+<!-- What must not break. A trust boundary adds `### Security`: assets, threats, numbered controls. -->
 
-## Implementation Decisions
+## Contracts
+<!-- Only for `contract: external`: each interface once, with its source page or path; the API's result rules in one place. -->
 
-## Testing Decisions
+## Acceptance Criteria
+<!-- - [ ] {key}-1: <independently testable; name the test or check that proves it> (Verify: check — <command>)
+     Risky change (money, data, security, external integration): add failure-mode, concurrency, observability, rollback. -->
 
-## Out of Scope
-
-## Further Notes
+## Non-Goals
+<!-- What is explicitly out of scope. -->
 """
-TICKETS_SKELETON = """# Tickets — {slug}
+PLAN_SKELETON = """# PLAN: {slug}
+
+<!-- Written from spec.md and the code; approved with `aidlc approve {slug} --plan`. No implementation code. -->
+
+## Approach
+<!-- How, in a few lines. -->
+
+## Trade-offs
+<!-- Each real alternative and why not. -->
+
+## Files Affected
+<!-- Paths, new or changed. -->
+
+## Sequencing
+<!-- What first, and why. -->
+"""
+TASKS_SKELETON = """# Tasks — {slug}
 
 <!--
-## T1: <vertical slice title>
+## T1: <one verb, one outcome>
 Blocked by: none
 Covers: {key}-1..{key}-3
 Status: ready-for-agent        (aidlc task-done sets: done)
 What to build: <end-to-end behaviour, from the user's side>
-- [ ] <acceptance criterion>
-Test: <command>                (optional: default for aidlc task-done)
-Files: <glob>, <glob>          (optional: needed to run tickets in parallel)
+- [ ] <done check: an objective result>
+Test: <a test or command>      (default for aidlc task-done)
+Files: <glob>, <glob>          (optional: needed to run tasks in parallel; at most 3 files across layers)
 -->
 """
-LEDGER_SKELETON = """# Ledger — {slug}
+PROGRESS_SKELETON = """# Progress — {slug}
 
-Append-only, written by `aidlc` only.
+A fresh session resumes from this file and the spec folder, not from the conversation.
 
+## Decided
+
+## Done
+
+## Next
 """
 
 
@@ -965,10 +793,10 @@ def cmd_init(args):
         if Spec(other, repo).meta.get('key') == args.key:
             raise UsageError(f'key {args.key} is already used by {repo.rel(other)}')
     target.mkdir(parents=True, exist_ok=True)
-    values = {'key': args.key, 'slug': target.name, 'today': today(), 'schema': SCHEMA}
+    values = {'key': args.key, 'slug': target.name, 'today': today()}
     written = []
     for name, skeleton in (('README.md', README_SKELETON), ('spec.md', SPEC_SKELETON),
-                           ('tickets.md', TICKETS_SKELETON), ('ledger.md', LEDGER_SKELETON)):
+                           ('plan.md', PLAN_SKELETON), ('tasks.md', TASKS_SKELETON), ('PROGRESS.md', PROGRESS_SKELETON)):
         if not (target / name).exists():
             (target / name).write_text(skeleton.format(**values), encoding='utf-8')
             written.append(name)

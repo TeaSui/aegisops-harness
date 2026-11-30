@@ -1,27 +1,16 @@
 ---
 name: plan
-description: Stage 2 of the backend lifecycle (/aegisops-harness:plan, run by /aegisops-harness:aidlc) — slice an accepted spec's user stories into tracer-bullet vertical slices with Blocked-by edges in tickets.md beside the spec, then advance it to planned.
+description: Stage 2 of the backend lifecycle — plan.md (approach, trade-offs, files affected, sequencing) and tasks.md (atomic tasks with an objective done check each) beside the spec; the plan gets its own approval, then planned.
 disable-model-invocation: true
 ---
 
-# Tickets
+# Stage 2: plan
 
-`/aegisops-harness:fix` writes no plan. A spec: `docs/specs/<feature>/tickets.md` after it is accepted. A plan tied to no feature: `docs/plans/YYYY-MM-DD-<topic>.md`, or where the user says. No git init, worktree or commit just to save a plan.
+`aidlc` = `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/aidlc.py"`. Format: `${CLAUDE_PLUGIN_ROOT}/references/aidlc.md` §2 (`plan.md`, `tasks.md`). A fix (`/aegisops-harness:fix`) writes no plan.
 
-## Spec tickets
+1. **plan.md** from spec.md and the code, no implementation code: `## Approach`; `## Trade-offs` (the most valuable part: each real alternative and why not); `## Files Affected`; `## Sequencing`.
+2. **tasks.md.** Atomic tasks, one agent session each: a complete path through the layers it needs, demoable alone; prefactor first. Split a task when its `Files:` spans more than 3 files across layers or its title or done check says "and" more than once (the gate warns). `Blocked by:` only what really gates it. `Covers:` every criterion except `Verify: none`. `What to build:` the behaviour from the user's side. Checkboxes are objective done checks; `Test:` names a test or command; `Files:` only to run tasks in parallel.
+3. Leave every `Status: ready-for-agent`. `aidlc check <f> --to planned` lists what is missing (the approval last).
+4. **Approval.** Present the approach, trade-offs and tasks. Delegated input: `aidlc approve <f> --plan --delegated`. Otherwise ask the user to type `/aegisops-harness:approve <f> --plan` and stop. Then `aidlc advance <f> planned`.
 
-Format: `${CLAUDE_PLUGIN_ROOT}/references/aidlc.md` §2 `tickets.md`.
-- **Vertical slices:** each ticket a narrow but complete path through every layer at the spec's seams, demoable alone, sized for one fresh context. Prefactor first ("make the change easy, then make the easy change"). Wide mechanical refactor → expand, migrate in batches, contract.
-- `Blocked by:` only what really gates it, so `aidlc next` returns wide batches. `Covers:` every story except `Verify: none`, ranges allowed.
-- `What to build:` the end-to-end behaviour from the user's side; acceptance checkboxes = observable outcomes; glossary terms; no file paths or code in prose.
-- `Test:` the runnable exit command when there is one. `Files:` only when the ticket should run in parallel with another (subagent dispatch); parallel tickets share no file.
-
-Leave every `Status: ready-for-agent`; only `aidlc task-done` sets `done`. Then `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/aidlc.py" advance <feature> planned`; fix what it lists and rerun.
-
-## Other plans
-
-`- [ ] Task N: <outcome>` with dependencies and exit check indented; tick `- [x]` by hand when the exit check passes.
-
-## Then
-
-Check for uncovered stories, invented blockers, horizontal slices and vague criteria. If implementation is authorized, continue with `/aegisops-harness:build` without asking (it also resumes a saved plan).
+Update PROGRESS.md. Next: `/aegisops-harness:build`.

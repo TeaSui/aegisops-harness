@@ -85,6 +85,17 @@ def resolve(doc, node, depth=0):
     return node
 
 
+def ref_exists(doc, ref):
+    """True when a local `$ref` names a key that is there, even when its value is empty (`Any: {}`)."""
+    cur = doc
+    for part in ref[2:].split('/'):
+        key = part.replace('~1', '/').replace('~0', '~')
+        if not isinstance(cur, dict) or key not in cur:
+            return False
+        cur = cur[key]
+    return True
+
+
 def refs(node):
     if isinstance(node, dict):
         for key, value in node.items():
@@ -169,7 +180,7 @@ def check_openapi(doc, label, findings):
         if not errors or not any(is_error_response(doc, r) for r in errors):
             findings.append(('FAIL', f'{where}: no error response using the {{error:{{code,message}}}} envelope'))
     for ref in set(refs(doc)):
-        if ref.startswith('#/') and not resolve(doc, {'$ref': ref}):
+        if ref.startswith('#/') and not ref_exists(doc, ref):
             findings.append(('FAIL', f'{label}: unresolved $ref {ref}'))
 
 
@@ -210,6 +221,13 @@ def repo_root(spec_dir, given):
         return pathlib.Path(given)
     top = subprocess.run(['git', 'rev-parse', '--show-toplevel'], cwd=spec_dir, capture_output=True, text=True)
     return pathlib.Path(top.stdout.strip()) if top.returncode == 0 and top.stdout.strip() else spec_dir
+
+
+def stamp_digest(data):
+    """Short, dash-grouped digest of an OpenAPI file for the generated Postman stamp (a full hex hash trips secret scanners)."""
+    import hashlib
+    h = hashlib.sha256(data).hexdigest()[:16]
+    return '-'.join(h[i:i + 4] for i in range(0, 16, 4))
 
 
 def postman_requests(doc):
@@ -365,8 +383,7 @@ def run(spec_dir, base_arg=None, repo_arg=None):
         elif 'paths' in doc or 'openapi' in doc or 'components' in doc:
             check_openapi(doc, label, findings)
             http_ops.update(operations(doc))
-            import hashlib
-            openapi_files.add(hashlib.sha256(path.read_bytes()).hexdigest())
+            openapi_files.add(stamp_digest(path.read_bytes()))
             if isinstance(base_doc, dict):
                 for problem in breaking(doc, base_doc):
                     level = 'WARN' if meta.get('breaking') == 'approved' else 'FAIL'

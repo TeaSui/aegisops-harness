@@ -15,6 +15,11 @@ A full-workflow change is bound to its branch by `aidlc advance <spec> building`
 Branches with no bound spec (fast path, chores) are not gated. Blocks only on real findings; an infrastructure error
 (gh unavailable, engine unreadable, branch not fetched) lets the merge through with a note. Off with
 AEGISOPS_HARNESS_SHIP_GATE=off. Spec: references/aidlc.md.
+
+Also the approve guard: `aidlc approve <spec> [--plan]` records a person's approval, so it passes only when the user's
+latest AegisOps-Harness command in the session transcript is `/aegisops-harness:approve` for that spec (with `--plan`
+for a plan). `--delegated` passes only when the latest work command's text hands the decisions over. A guard rail for
+the default path, not a lock: `aidlc ci` behind branch protection enforces. Off with AEGISOPS_HARNESS_APPROVE_GUARD=off.
 """
 import importlib.util
 import json
@@ -31,8 +36,95 @@ import tempfile
 MERGE = re.compile(r'(^|[;&|\s])gh\s+pr\s+merge\b|pr\.py["\']?\s+merge\b'
                    r'|\bcurl\b[^;&|]*api\.bitbucket\.org/[^;&|\s]*/pullrequests/\d+/merge')
 PR_REF = re.compile(r'\d+|https?://\S+/pull(?:-requests|requests)?/\d+\S*')
-PLUGIN_ROOT = pathlib.Path(__file__).resolve().parent.parent
-POST_SHIP = ('implemented', 'partially-implemented', 'superseded')
+HERE = pathlib.Path(__file__).resolve().parent
+PLUGIN_ROOT = HERE.parent
+POST_SHIP = ('superseded',)
+
+# -- approve guard -----------------------------------------------------------------------------------------------
+COMMAND = re.compile(r'<command-name>/?aegisops-harness:([\w-]+)</command-name>')
+ARGS = re.compile(r'<command-args>(.*?)</command-args>', re.S)
+WORK = ('aidlc', 'spec', 'plan', 'build', 'verify', 'review', 'ship', 'fix')
+DELEGATED = re.compile(r"\b(?:do not|don't|dont|never) ask\b|\bnot available for questions\b|\bwithout asking\b"
+                       r"|\bno questions\b|\bend[ -]to[ -]end\b|^\s*Status:\s*ready-for-agent\s*$", re.I | re.M)
+VALUE_OPTIONS = ('--by', '--repo')
+SUBCOMMANDS = ('status', 'check', 'advance', 'next', 'task-done', 'verify', 'ci', 'config', 'approve', 'init')
+
+
+def typed_commands(transcript):
+    """[(name, args)] of the AegisOps-Harness commands the user typed in this session, oldest first."""
+    found = []
+    try:
+        lines = pathlib.Path(transcript).read_text(errors='replace').splitlines()
+    except (OSError, TypeError, ValueError):
+        return found
+    for line in lines:
+        try:
+            entry = json.loads(line)
+        except ValueError:
+            continue
+        if not isinstance(entry, dict) or entry.get('type') != 'user':
+            continue
+        content = (entry.get('message') or {}).get('content')
+        text = content if isinstance(content, str) else '\n'.join(
+            str(p.get('text', '')) for p in content or [] if isinstance(p, dict))
+        match = COMMAND.search(text)
+        if match:
+            args = ARGS.search(text)
+            found.append((match.group(1), args.group(1) if args else ''))
+    return found
+
+
+def approve_calls(command):
+    """[argument list] of every `aidlc.py approve ...` in a shell command, read as the other gates read it."""
+    try:
+        spec = importlib.util.spec_from_file_location('aegisops_harness_invocations', HERE / 'invocations.py')
+        inv = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(inv)
+        commands = inv.simple_commands(command.replace('\\\n', ' '))
+    except Exception:
+        commands = []
+    calls = []
+    for tokens in commands:
+        for index, token in enumerate(tokens):
+            if pathlib.PurePosixPath(token.replace('\\', '/')).name != 'aidlc.py':
+                continue
+            rest = tokens[index + 1:]
+            # the first word that names a subcommand, whatever options (and their values) come before it
+            at = next((i for i, word in enumerate(rest) if word in SUBCOMMANDS), None)
+            if at is not None and rest[at] == 'approve':
+                calls.append(rest[at + 1:])
+    return calls
+
+
+def approve_refusal(arguments, transcript):
+    """Why this `aidlc approve` may not run in the session, or None when it may."""
+    skip, slug = False, ''
+    for word in arguments:
+        if skip:
+            skip = False
+        elif word in VALUE_OPTIONS:
+            skip = True
+        elif not word.startswith('-'):
+            slug = pathlib.PurePosixPath(word.rstrip('/')).name
+            break
+    ask = f'ask the user to type /aegisops-harness:approve {slug or "<slug>"}' + (' --plan' if '--plan' in arguments else '')
+    commands = typed_commands(transcript or '')
+    if '--delegated' in arguments:
+        work = [args for name, args in commands if name in WORK]
+        if not work:
+            return ('approve-guard: `--delegated` records that the request handed the decisions over, and this session '
+                    f'shows no work command to read that from. Present the spec and {ask}.')
+        if not DELEGATED.search(work[-1]):
+            return ('approve-guard: `--delegated` records that the request handed the decisions over, and the request '
+                    f'that started this work did not hand the decisions over. Present it and {ask}.')
+        return None
+    latest = commands[-1] if commands else None
+    if latest and latest[0] == 'approve' and slug and slug in re.split(r'[\s/]+', latest[1].strip()) \
+            and ('--plan' in arguments) == ('--plan' in latest[1].split()):
+        return None
+    return (f'approve-guard: an approval is the user\'s act. Present the {"plan" if "--plan" in arguments else "spec"}, '
+            f'then {ask} (typed by them it lets this through; they can also run `aidlc approve` in their own terminal). '
+            'If the request delegated every decision, record that instead with `--delegated`.')
 
 
 def run(args, cwd, timeout=20):
@@ -170,11 +262,18 @@ def merge_of(payload):
 
 
 def main():
-    if os.environ.get('AEGISOPS_HARNESS_SHIP_GATE', '').lower() == 'off':
-        return 0
     try:
         payload = json.load(sys.stdin)
     except ValueError:
+        return 0
+    if not isinstance(payload, dict):
+        return 0
+    if payload.get('tool_name') == 'Bash' and os.environ.get('AEGISOPS_HARNESS_APPROVE_GUARD', '').lower() != 'off':
+        for arguments in approve_calls(str((payload.get('tool_input') or {}).get('command', ''))):
+            refusal = approve_refusal(arguments, payload.get('transcript_path'))
+            if refusal:
+                return deny([refusal])
+    if os.environ.get('AEGISOPS_HARNESS_SHIP_GATE', '').lower() == 'off':
         return 0
     merging, target = merge_of(payload)
     if not merging:

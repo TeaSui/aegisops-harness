@@ -1,4 +1,4 @@
-"""The secret, PR and merge gates recognise the command, not one spelling of it (ETA-8).
+"""The secret and merge gates recognise the command, not one spelling of it (ETA-8).
 
 Proof E of the assessment: each gate blocked its canonical command (`git commit`, `gh pr create`, `gh pr merge`) and
 let an equivalent one through (`git -C . commit`, `/usr/bin/git push`, `gh api …/pulls`, `gh api -X PUT …/merge`), and
@@ -318,53 +318,7 @@ class RealGitleaksTest(GateCase):
         self.assertIn('potential secret', result.stderr)
 
 
-class PullRequestGateTest(GateCase):
-    def setUp(self):
-        super().setUp()
-        self.git('checkout', '-q', '-b', 'feat/z')
-        (self.repo / 'b.txt').write_text('y\n')
-        self.git('add', '-A')
-        self.git('commit', '-qm', 'work')
-
-    def record_review(self):
-        subprocess.run([sys.executable, str(PLUGIN / 'scripts' / 'mark-pr-review.py'), '--reviewer', 'code-review',
-                        '--open-findings', '0'], cwd=self.repo, check=True, capture_output=True, env=self.env)
-
-    def test_eta_8_proof_e_the_api_form_is_gated_like_gh_pr_create(self):
-        for command in ('gh pr create --fill', 'gh api repos/o/r/pulls -f title=t -f head=feat/z -f base=main',
-                        'curl -X POST https://api.github.com/repos/o/r/pulls -d @body.json'):
-            result = self.bash('pr-review-gate.py', command)
-            self.assertEqual(result.returncode, 2, command)
-            self.assertIn('no pre-PR review recorded', result.stderr)
-        self.assertEqual(self.bash('pr-review-gate.py', 'gh api repos/o/r/pulls').returncode, 0)  # a read
-        self.record_review()
-        self.assertEqual(self.bash('pr-review-gate.py', 'gh api repos/o/r/pulls -f title=t').returncode, 0)
-
-    def test_eta_8_a_mention_of_gh_pr_create_is_not_a_pull_request(self):
-        for command in ('echo "next: gh pr create --fill"', "grep -rn 'run gh pr create' docs",
-                        'git commit -m "docs: when to run gh pr create"',
-                        'cat > howto.md <<EOF\ngh pr create --fill\nEOF'):
-            self.assertEqual(self.bash('pr-review-gate.py', command).returncode, 0, command)
-        for command in ('if true; then gh pr create --fill; fi', 'chronic gh pr create --fill'):
-            result = self.bash('pr-review-gate.py', command)
-            self.assertEqual(result.returncode, 2, command)
-            self.assertIn('no pre-PR review recorded', result.stderr)
-
-    def test_eta_8_an_mcp_pull_request_is_gated(self):
-        tool, args = 'mcp__github__create_pull_request', {'owner': 'o', 'repo': 'r', 'head': 'feat/z', 'base': 'main',
-                                                          'title': 't'}
-        result = self.hook('pr-review-gate.py', tool, args)
-        self.assertEqual(result.returncode, 2)
-        self.assertIn('no pre-PR review recorded', result.stderr)
-        self.record_review()
-        self.assertEqual(self.hook('pr-review-gate.py', tool, args).returncode, 0)
-        self.assertEqual(self.hook('pr-review-gate.py', 'mcp__plugin_engineering_github__create_pull_request',
-                                   dict(args, head='o:feat/z')).returncode, 0)
-        other = self.hook('pr-review-gate.py', tool, dict(args, head='feat/somewhere-else'))
-        self.assertEqual(other.returncode, 2)
-        self.assertIn('check out feat/somewhere-else', other.stderr)
-        self.assertEqual(self.hook('pr-review-gate.py', 'mcp__github__list_pull_requests', args).returncode, 0)
-
+class MatcherTest(GateCase):
     def test_eta_8_matchers_route_the_mcp_tools_to_the_gates(self):
         import re
         hooks = json.loads((HOOKS / 'hooks.json').read_text())['hooks']['PreToolUse']
@@ -379,8 +333,6 @@ class PullRequestGateTest(GateCase):
                     names += [h['command'].split('/hooks/')[1].split('.py')[0] for h in entry['hooks']]
             return names
 
-        self.assertIn('pr-review-gate', gates_for('mcp__github__create_pull_request'))
-        self.assertIn('pr-review-gate', gates_for('mcp__plugin_engineering_github__create_pull_request'))
         self.assertIn('ship-gate', gates_for('mcp__github__merge_pull_request'))
         self.assertIn('ship-gate', gates_for('mcp__github__enable_pr_auto_merge'))
         self.assertEqual(gates_for('mcp__github__list_pull_requests'), [])

@@ -3,13 +3,6 @@
   "pairs": [
     {
       "pair": [
-        "generate-service-docs",
-        "upgrade-service-docs"
-      ],
-      "reason": "both write living docs: generate creates them when a service has none; upgrade promotes a verified or merged change into existing docs and closes the spec"
-    },
-    {
-      "pair": [
         "systematic-debugging",
         "test-driven-development"
       ],
@@ -21,13 +14,6 @@
         "spec"
       ],
       "reason": "aidlc runs every stage and starts with spec; both take a request or a pasted to-spec spec. aidlc says whole lifecycle and resume by slug; spec says stage 1 and ends at accepted."
-    },
-    {
-      "pair": [
-        "ship",
-        "upgrade-service-docs"
-      ],
-      "reason": "consecutive steps around a merge: ship opens the PR and reaches shipped (merge on request); upgrade-service-docs runs after the merge and moves the spec to implemented."
     }
   ]
 }

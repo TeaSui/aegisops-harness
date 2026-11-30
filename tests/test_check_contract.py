@@ -285,5 +285,29 @@ class CheckContractTest(unittest.TestCase):
         self.assertIn('id', [v['key'] for v in coll['variable']])
 
 
+    def test_generated_stamp_is_not_a_hex_secret(self):
+        import re
+        gen_spec = importlib.util.spec_from_file_location('gen_postman3', SCRIPT.parent / 'gen-postman.py')
+        gen = importlib.util.module_from_spec(gen_spec)
+        gen_spec.loader.exec_module(gen)
+        (self.spec / 'contracts' / 'a.openapi.json').write_text(json.dumps(full({'/u': {'get': op()}})))
+        coll = gen.build(self.spec / 'contracts' / 'a.openapi.json')
+        self.assertNotRegex(coll['info']['description'], r'[0-9a-f]{32}')
+        self.assertRegex(coll['info']['description'], r'digest [0-9a-f]{4}(-[0-9a-f]{4}){3}$')
+
+
+    def test_a_ref_to_an_empty_schema_resolves_and_a_missing_one_does_not(self):
+        self.readme(contract='external')
+        doc = full({'/u': {'get': op()}})
+        doc['paths']['/u']['get']['responses']['200']['content']['application/json']['schema'] = {
+            '$ref': '#/components/schemas/Any'}
+        doc['components'] = {'schemas': {'Any': {}}}
+        self.contract(doc)
+        self.assertEqual(self.failed(self.run_gate()), [])
+        doc['components'] = {'schemas': {}}
+        self.contract(doc)
+        self.assertTrue(any('unresolved $ref' in m for m in self.failed(self.run_gate())))
+
+
 if __name__ == '__main__':
     unittest.main()

@@ -167,12 +167,12 @@ class PluginIntegrityTest(unittest.TestCase):
         self.assertEqual(self.check()['errors'], [])
 
     def test_a_shipped_file_that_nothing_names_fails(self):
-        # CONTRIBUTING: rules/ and references/ are never auto-loaded, so a file nothing names is dead weight in every
+        # CONTRIBUTING: references/ is never auto-loaded, so a file nothing names is dead weight in every
         # install. A skill's sibling file counts when its own folder names it.
-        (self.root / 'rules' / 'orphan.md').write_text('# Orphan\n\nNothing points here.\n')
+        (self.root / 'references' / 'orphan.md').write_text('# Orphan\n\nNothing points here.\n')
         (self.root / 'skills' / 'plan' / 'lonely.md').write_text('# Lonely\n')
         errors = ' '.join(self.check()['errors'])
-        self.assertIn('rules/orphan.md is named by no other file', errors)
+        self.assertIn('references/orphan.md is named by no other file', errors)
         self.assertIn('skills/plan/lonely.md is named by no other file', errors)
 
     def test_a_package_over_its_budget_fails(self):
@@ -183,10 +183,10 @@ class PluginIntegrityTest(unittest.TestCase):
         self.assertIn('KB', errors)
 
     def test_dangling_skill_reference_fails(self):
-        rule = self.root / 'rules' / 'patterns.md'
+        rule = self.root / 'references' / 'security-review' / 'checklist.md'
         rule.write_text(rule.read_text() + '\nThen run /aegisops-harness:no-such-skill.\n')
-        (self.root / 'hooks' / 'autopilot.py').write_text(
-            (self.root / 'hooks' / 'autopilot.py').read_text() + '\n# see aegisops-harness:missing-command\n')
+        (self.root / 'hooks' / 'ship-gate.py').write_text(
+            (self.root / 'hooks' / 'ship-gate.py').read_text() + '\n# see aegisops-harness:missing-command\n')
         errors = ' '.join(self.check()['errors'])
         self.assertIn('aegisops-harness:missing-command', errors)
         self.assertIn('no-such-skill', errors)
@@ -199,16 +199,16 @@ class PluginIntegrityTest(unittest.TestCase):
 
     def test_bare_agent_name_fails(self):
         # Claude Code registers plugin agents as aegisops-harness:<name>; a bare subagent_type is "not found".
-        rule = self.root / 'rules' / 'patterns.md'
-        rule.write_text(rule.read_text() + '\nDispatch `backend-engineer-subagent` for the API.\n')
+        rule = self.root / 'references' / 'security-review' / 'checklist.md'
+        rule.write_text(rule.read_text() + '\nDispatch `code-reviewer` for the API.\n')
         errors = ' '.join(self.check()['errors'])
-        self.assertIn('rules/patterns.md', errors)
-        self.assertIn('must be named aegisops-harness:backend-engineer-subagent', errors)
+        self.assertIn('references/security-review/checklist.md', errors)
+        self.assertIn('must be named aegisops-harness:code-reviewer', errors)
 
     def test_namespaced_agent_name_and_agent_file_paths_pass(self):
-        rule = self.root / 'rules' / 'patterns.md'
-        rule.write_text(rule.read_text() + '\nDispatch `aegisops-harness:qa-subagent`; template '
-                        'skills/review/code-reviewer.md.\n')
+        rule = self.root / 'references' / 'security-review' / 'checklist.md'
+        rule.write_text(rule.read_text() + '\nDispatch `aegisops-harness:code-reviewer`; read '
+                        'agents/code-reviewer.md.\n')
         self.assertEqual(self.check()['errors'], [])
 
     def test_stale_map_and_unphased_skill_fail(self):
@@ -232,28 +232,12 @@ class PluginIntegrityTest(unittest.TestCase):
         changelog.write_text(changelog.read_text().replace('\n## ', '\n## 0.0.1 — 2020-01-01\n\nOld.\n\n## ', 1))
         self.assertIn('CHANGELOG.md leads with 0.0.1', ' '.join(self.check()['errors']))
 
-    def test_eta_12_stale_eval_baseline_is_a_warning(self):
-        baseline = self.copy / 'evals' / 'headless' / 'baseline.json'
-        data = json.loads(baseline.read_text())
-        for entry in data['suites'].values():
-            entry['plugin_version'] = '0.1.0'
-        baseline.write_text(json.dumps(data))
-        report = self.check()
-        self.assertEqual(report['errors'], [])
-        self.assertTrue(any('baseline.json was measured on plugin 0.1.0' in w for w in report['warnings']),
-                        report['warnings'])
-        version = json.loads((self.root / '.claude-plugin' / 'plugin.json').read_text())['version']
-        for entry in data['suites'].values():
-            entry['plugin_version'] = version
-        baseline.write_text(json.dumps(data))
-        self.assertFalse(any('baseline.json' in w for w in self.check()['warnings']))
-
     def test_hook_with_syntax_error_fails(self):
         (self.root / 'hooks' / 'broken.py').write_text('def oops(:\n')
         self.assertIn('hooks/broken.py', ' '.join(self.check()['errors']))
 
     def test_each_root_is_checked_on_its_own(self):
-        rule = self.root / 'rules' / 'patterns.md'
+        rule = self.root / 'references' / 'security-review' / 'checklist.md'
         rule.write_text(rule.read_text() + '\nThen run /aegisops-harness:no-such-skill.\n')
         probe = (
             'import importlib.util, json, sys, io, contextlib\n'
@@ -282,17 +266,17 @@ class PluginIntegrityTest(unittest.TestCase):
 
 
     def test_bundled_file_ignored_by_git_fails(self):
-        # Seen for real: a global `cdk*` exclude kept skills/cdk-testing out of every release.
+        # Seen for real: a global `verif*` exclude kept skills/verify out of every release.
         env = {**os.environ, **ISOLATED_ENV}
         excludes = self.copy.parent / 'excludes'
-        excludes.write_text('cdk*\n')
+        excludes.write_text('verif*\n')
         for args in (['init', '-q'], ['config', 'core.excludesFile', str(excludes)]):
             subprocess.run(['git', *args], cwd=self.copy, env=env, check=True, capture_output=True)
         gitignore = self.copy / '.gitignore'
-        gitignore.write_text('\n'.join(l for l in gitignore.read_text().splitlines() if 'cdk-testing' not in l) + '\n')
+        gitignore.write_text('\n'.join(l for l in gitignore.read_text().splitlines() if 'verify' not in l) + '\n')
         result = subprocess.run([sys.executable, str(self.root / 'scripts' / 'check-setup.py'), '--root', str(self.root),
                                  '--project', str(self.copy)], capture_output=True, text=True, timeout=60, env=env)
-        self.assertIn('skills/cdk-testing/SKILL.md', ' '.join(json.loads(result.stdout)['errors']))
+        self.assertIn('skills/verify/SKILL.md', ' '.join(json.loads(result.stdout)['errors']))
 
 
 if __name__ == '__main__':

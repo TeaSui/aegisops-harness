@@ -1,40 +1,36 @@
 ---
 name: aidlc
-description: Run the whole backend lifecycle for one feature — spec, plan, build, verify, review, ship — from a request or a pasted to-spec spec, or resume a spec by its slug. No argument shows every spec's stage and the next command.
+description: Run the whole backend lifecycle for one feature — spec, plan, build, verify, review, ship — from a request or a pasted spec, or resume a spec by its slug. No argument shows every spec's stage and the next command.
 argument-hint: "[feature request | pasted spec | spec slug]"
 disable-model-invocation: true
 ---
 
 # /aegisops-harness:aidlc
 
-`aidlc` = `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/aidlc.py"`; run every command yourself. Input: `$ARGUMENTS`.
+`aidlc` = `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/aidlc.py"`; run every command yourself. Input: `$ARGUMENTS`. State is the spec folder; start a resumed run from its `PROGRESS.md`.
 
-- **Empty:** `aidlc status`; print one row per spec (stage, first blockers, next command from the table below) and stop.
-- **A spec slug** that `aidlc status` knows: resume at its stage.
-- **Anything else:** a new feature; start at `spec`.
+- **Empty:** `aidlc status`; one row per spec (stage, first blocker, next command) and stop.
+- **A slug** `aidlc status` knows: resume at its stage. **Anything else:** a new feature, start at `spec`.
 
-## Run the stages
+Read the stage's file, follow it to its end, go straight to the next row:
 
-Read the stage's file and follow it to its end, then go straight to the next row. No pause and no question between stages. Every numbered section of a stage file belongs to the stage (contract, security pass, blind check, one approval); skip one only where its own text says "only when" and the condition is false.
-
-| Spec stage | Read and follow | Ends at |
+| Spec stage | Follow | Ends at |
 |---|---|---|
 | none, `proposed` | `${CLAUDE_PLUGIN_ROOT}/skills/spec/SKILL.md` | `accepted` |
-| `accepted` | `${CLAUDE_PLUGIN_ROOT}/skills/plan/SKILL.md` | `planned` |
-| `planned`, `building` with open tickets | `${CLAUDE_PLUGIN_ROOT}/skills/build/SKILL.md` | every ticket `Status: done` |
-| `building`, every ticket done | `${CLAUDE_PLUGIN_ROOT}/skills/verify/SKILL.md` | `verified` |
+| `accepted` | `${CLAUDE_PLUGIN_ROOT}/skills/plan/SKILL.md` (plan.md, tasks.md) | `planned` |
+| `planned`, `building` with open tasks | `${CLAUDE_PLUGIN_ROOT}/skills/build/SKILL.md` | every task done |
+| `building`, all done | `${CLAUDE_PLUGIN_ROOT}/skills/verify/SKILL.md` | `verified` |
 | `verified` | `${CLAUDE_PLUGIN_ROOT}/skills/review/SKILL.md` | `reviewed` |
 | `reviewed` | `${CLAUDE_PLUGIN_ROOT}/skills/ship/SKILL.md` | PR open, CI green, `shipped` |
 
-## Stops
+## Stops (the only ones)
 
-1. **The one approval** at the end of `spec`: the user types `/aegisops-harness:approve <slug>`, which continues this run. With input that delegates it ("don't ask", "end to end") or a pasted spec marked `Status: ready-for-agent` there is no stop: `aidlc approve --delegated` records that nobody read the spec.
-2. **A missing contract** (`skills/spec/SKILL.md` §0): ask the user for it and stop BLOCKED until it is supplied. Delegated input does not waive this stop, and an assumption never replaces it.
-3. **A blocking user decision** per `references/aidlc.md` §0 step 4 (security or compliance risk, money or regulatory behaviour with no source, an irreversible or production action, contradictory sources), after Rovo was searched for it. Ask once, batched, with your recommendation; continue the rest while you wait only when it is independent. Delegated input has no such stop: record the decision (`RISK-ACCEPTANCE NEEDED:` when it accepts a risk) and continue.
-4. **Merge and deploy** need words for it in the input ("merge", "release", "deploy"); otherwise stop with the PR open and `shipped`, and give `/aegisops-harness:ship merge` as the next command.
+1. **Two approvals.** After `spec`: the user types `/aegisops-harness:approve <slug>`. After `plan` (plan.md and tasks.md): `/aegisops-harness:approve <slug> --plan`. Each continues this run. Input that hands the decisions over ("do not ask", "end to end", `Status: ready-for-agent`) records `aidlc approve ... --delegated` instead (nobody read it: say so first in the report).
+2. **A missing contract:** ask once, stop BLOCKED until supplied; never assume an endpoint or field.
+3. **Stop-and-ask:** 3 failed attempts at the same cause; data deletion or a migration; code that contradicts the spec; a path the bootstrap lists for a human (migrations, auth, payments, infra, CI files, destructive SQL: stop with the diff for them to read).
+4. **Merge and deploy** need the user's words ("merge", "release", "deploy"); else stop with the PR open and `shipped`.
 
-A gate that fails is not a stop: fix what it names and rerun.
+A gate that fails is not a stop: fix what it names and rerun. Open questions are asked before the spec is written; what stays unanswered is an `Assumption:` line in spec.md Context; rulings go under Decided in PROGRESS.md.
 
 ## Report
-
-Stage reached, PR link, `aidlc trace <f>` summary, rulings (`ledger.md`), assumptions with their sources (Rovo pages and issues, or "no source"), open risks, next command.
+Stage reached, PR link, assumptions and rulings, open risks, the Learn answers, next command.

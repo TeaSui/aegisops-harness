@@ -3,7 +3,6 @@ import argparse
 import contextlib
 import datetime
 import glob as globlib
-import hashlib
 import importlib.util
 import json
 import os
@@ -38,13 +37,12 @@ _contract = _load('aidlc_check_contract', HERE / 'check-contract.py')
 
 CODE_EXT = tuple(_tdd.CODE_EXT) + ('.feature', '.sql', '.proto', '.graphql')  # test files for traceability
 TEST_PATH = _tdd.TEST_PATH
-# The code fingerprint covers every non-ignored file EXCEPT these (docs, specs, changelogs, licences).
-NOT_CODE = re.compile(r'^docs/|(^|/)docs/specs/|\.md$|(^|/)(CHANGELOG|LICENSE)[^/]*$', re.I)
 SPEC_README = re.compile(r'(^|/)docs/specs/([^/]+)/README\.md$')
-FP_MIN = 12  # a recorded fingerprint prefix shorter than this never matches
-STAGES = ('proposed', 'accepted', 'planned', 'building', 'verified', 'reviewed', 'shipped', 'implemented')
-ACTIVE = STAGES[:-1]
-SIDE = ('partially-implemented', 'superseded', 'abandoned')
+STAGES = ('proposed', 'accepted', 'planned', 'building', 'verified', 'reviewed', 'shipped')
+ACTIVE = STAGES
+SIDE = ('superseded', 'abandoned')
+# Files that are not code: docs, specs, changelogs, licences (a change to them is not an uncommitted code change).
+NOT_CODE = re.compile(r'^docs/|(^|/)docs/specs/|\.md$|(^|/)(CHANGELOG|LICENSE)[^/]*$', re.I)
 KEY = re.compile(r'^[A-Z]{2,6}$')
 REQ_ID = re.compile(r'^([A-Z][A-Z0-9]*)-(\d+)$')
 TASK_ID = re.compile(r'^T\d+$')
@@ -52,34 +50,33 @@ SLUG = re.compile(r'^[a-z0-9]+(?:-[a-z0-9]+)*$')
 HEADING = re.compile(r'^(#{1,6})\s+(.*?)\s*$')
 CHECKBOX = re.compile(r'^([-*+])\s+\[([ xX])\]\s+(.*)$')
 FIELD = re.compile(r'^\s+[-*+]\s+([A-Za-z][\w-]*)\s*:\s*(.*)$')
-REQ_FIELD = re.compile(r'^[*_]*(acceptance|verify|priority)[*_]*\s*:[*_]*\s*(.*)$', re.I)
 BULLET = re.compile(r'^\s*(?:[-*+]|\d+[.)])\s+(.*\S)')
 DASH = r'\s*(?:—|–|--|-|:)?\s*'
 VERIFY = re.compile(r'^(test|check|manual|none)\b' + DASH + r'(.*)$', re.I)
-STORY = re.compile(r'^(\d+)[.)]\s+(.*\S)')
 STORY_VERIFY = re.compile(r'\s*[\[(]?\bverify\s*:\s*([^\])]*?)[\])]?\s*$', re.I)
-SPEC_SECTIONS = ('problem statement', 'solution', 'user stories', 'implementation decisions', 'testing decisions',
-                 'out of scope')
+SPEC_SECTIONS = ('goal', 'context', 'constraints', 'acceptance criteria', 'non-goals')
+LEGACY_SECTIONS = ('problem statement', 'solution', 'user stories', 'implementation decisions', 'testing decisions',
+                   'out of scope')  # the 8.0.0 template, still accepted: stories are criteria, Out of Scope is Non-Goals
+PLAN_SECTIONS = ('approach', 'trade-offs', 'files affected', 'sequencing')
+CRITERION = re.compile(r'^(?:[-*+]\s+\[[ xX]\]\s+|\d+[.)]\s+)(.*\S)')
+CRITERION_ID = re.compile(r'^[*_`]*([A-Za-z][A-Za-z0-9]*)-(\d+)[*_`]*\s*:\s*(.*\S)')
 SECURITY_DECISION = re.compile(r'^\s*(?:#{3,6}\s+|[-*+]\s+\*\*|\*\*)security\b', re.I)
+TASK_FILES = ('tasks.md', 'tickets.md')  # tickets.md is the 8.0.0 name, read when tasks.md is absent
 TICKET_FIELD = re.compile(r'^[*_]*(blocked[ -]by|covers|status|test|files|owner|what to build|exit)[*_]*\s*:[*_]*\s*(.*)$',
                           re.I)
 NOT_APPLICABLE = re.compile(r'^not-applicable\b' + DASH + r'(.*)$', re.I)
-LEDGER_LINE = re.compile(r'^[-*]\s+(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ)\s+([\w-]+)\s*(.*)$')
-JUNIT = re.compile(r'\bjunit=(?:(\d+) passed, (\d+) failed|(unreadable|missing))')
-KV = re.compile(r'([\w-]+)=("(?:[^"\\]|\\.)*"|\S+)')
-RULING = re.compile(r'^(?:(T\d+):\s+)?(.*?)\s+—\s+why:\s+(.*?)\s+—\s+if wrong:\s+(.*)$')
-ADVANCE = re.compile(r'^([\w-]+)\s*(?:→|->)\s*([\w-]+)\s*(.*)$')
 PLAIN_FINDING = re.compile(r'^\s*[-*+]\s+(?!\[[ xX]\])[*_`]*([A-Z]+\d+)\b')
 FINDING = re.compile(r'^([A-Z]+\d+)\b\s*(?:\(([^)]*)\))?\s*:?\s*(.*)$')
+REVIEW_ITEMS = ('acceptance', 'standards', 'tests', 'security')  # the reviewer's checklist (skills/review)
+CHECK_LINE = re.compile(r'^\s*[-*+]\s+[*_`]*(\w+)[*_`]*\s*:\s*[*_`]*(pass|fail|n\.?a\.?)\b[*_`]*\s*' + DASH + r'(.*)$', re.I)
+REVIEW_VERDICT = re.compile(r'^\s*(?:[-*+]\s+)?[*_]*verdict[*_]*\s*:[*_]*\s*[*_`]*(APPROVE|REQUEST_CHANGES)\b', re.I)
+MAX_ROUNDS = 2
 GH_STATES = ('pass', 'fail', 'pending', 'skipping', 'cancel')
 TAIL_BYTES = 2048
 DEFAULT_TIMEOUT = 1800
 CONFIG_NAME = '.aidlc.json'  # the repository config: pins the verify command (parse_config)
 REVERT_MARKER = 'aidlc-revert-check.json'  # in the git dir while a revert check has production files rewritten
-RETURNS = 'returns'  # folder in a spec folder: what each review-stage reviewer returned, verbatim (record_return)
-RETURNED_FINDING = re.compile(r'^\s*[-*+]\s+(?:\[[ xX]\]\s+)?[*_`]*([SQ]\d+)\b[*_`]*\s*(?:\(([^)]*)\))?')
-VERDICT = re.compile(r'^\s*(?:[-*+]\s+)?[*_]*verdict[*_]*\s*:[*_]*\s*(.*)$', re.I)
-SCHEMA = 1  # of the repository config and the spec README; a file written for a newer schema is refused
+SCHEMA = 1  # of the repository config; a file written for a newer schema is refused
 WAIVER = re.compile(r'^none\b' + DASH + r'(.*)$', re.I)
 NO_CONFIG = ('no pinned verify command: {name} is on neither the default branch nor this branch. The command that '
              'counts as gate evidence is not the session\'s to choose: a person adds the file (aidlc config init '
@@ -103,8 +100,7 @@ def failed(findings):
 
 
 def earlier(findings):
-    """The findings of an earlier gate as a later gate carries them: every gate re-checks the gates before it, so a
-    stage that was set by hand, or evidence that went stale, grants nothing. The earlier gate's OK line is dropped."""
+    """The findings of an earlier gate as a later gate carries them (its OK line dropped): a stage set by hand grants nothing."""
     return [finding for finding in findings if finding[0] != 'OK']
 
 

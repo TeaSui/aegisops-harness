@@ -32,15 +32,14 @@ def resolve_spec(repo, ref):
 def load_spec(path):
     """Every artifact parsed; `errors` holds parse problems only (gate checks are check()'s job)."""
     spec = Spec(path)
-    artifacts, errors = {}, list(spec.readme[2])
-    for name in ('parsed_requirements', 'guesses', 'tasks', 'ledger', 'review', 'ship'):
+    errors = list(spec.readme[2])
+    artifacts = {}
+    for name in ('requirements', 'tasks', 'review', 'ship'):
         data, findings = getattr(spec, name)
         artifacts[name] = data
         errors += findings
-    reqs = artifacts.pop('parsed_requirements')
     return {'path': str(spec.dir), 'slug': spec.slug, 'repo': str(spec.repo.root), 'stage': spec.stage,
-            'readme': spec.meta, 'requirements': None if reqs is None else select_requirements(reqs, spec.key),
-            'errors': errors, **artifacts}
+            'readme': spec.meta, 'errors': errors, **artifacts}
 
 
 def stage(path):
@@ -49,18 +48,6 @@ def stage(path):
 
 def check(path, target=None):
     return _check(Spec(path), target)
-
-
-def fingerprint(repo, rev=None):
-    return Repo(repo).fingerprint if rev is None else Repo(repo).fingerprint_at(rev)
-
-
-def code_dirty(repo):
-    return Repo(repo).code_dirty
-
-
-def evidence_findings(path, rev=None):
-    return _evidence(Spec(path), rev)
 
 
 def active_specs(repo):
@@ -78,10 +65,9 @@ def status(repo, fast=False):
     for folder in root.spec_dirs():
         spec = Spec(folder, root)
         nxt = next_stage(spec.stage)
-        legacy = 'key' not in spec.meta
         item = {'path': root.rel(folder), 'slug': spec.slug, 'stage': spec.stage, 'next': nxt, 'passes': None,
-                'blockers': [], 'legacy': legacy}
-        if nxt and not legacy:
+                'blockers': []}
+        if nxt:
             findings = _check(spec, nxt)
             item['passes'] = not failed(findings)
             item['blockers'] = [m for level, m in findings if level == 'FAIL']

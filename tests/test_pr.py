@@ -16,7 +16,6 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 PLUGIN = ROOT / 'plugins' / 'aegisops-harness'
 PR = PLUGIN / 'scripts' / 'pr.py'
 SHIP_GATE = PLUGIN / 'hooks' / 'ship-gate.py'
-REVIEW_GATE = PLUGIN / 'hooks' / 'pr-review-gate.py'
 _spec = importlib.util.spec_from_file_location('aegisops_harness_pr', PR)
 pr = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(pr)
@@ -241,15 +240,8 @@ class GateMatchTest(unittest.TestCase):
         spec.loader.exec_module(module)
         return module
 
-    def test_gates_see_every_way_to_open_or_merge(self):
-        review = self.load(REVIEW_GATE, 'pr_review_gate')
+    def test_the_ship_gate_sees_every_way_to_merge(self):
         ship = self.load(SHIP_GATE, 'ship_gate')
-        for command in ('gh pr create --fill', 'python3 "/p/scripts/pr.py" create --title T --body b',
-                        'curl -s -X POST -u "$E:$T" https://api.bitbucket.org/2.0/repositories/ws/repo/pullrequests '
-                        '-d @b.json'):
-            self.assertTrue(review.PR_CREATE.search(command), command)
-        self.assertFalse(review.PR_CREATE.search('python3 scripts/pr.py view'))
-        self.assertFalse(review.PR_CREATE.search('curl https://api.bitbucket.org/2.0/repositories/ws/repo/pullrequests/3'))
         cases = {'gh pr merge 12 --squash': '12', 'python3 "/p/scripts/pr.py" merge 7 --strategy squash': '7',
                  'python3 scripts/pr.py merge --strategy rebase': None, 'gh pr merge': None,
                  'curl -X POST https://api.bitbucket.org/2.0/repositories/ws/r/pullrequests/31/merge': '31',

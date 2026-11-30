@@ -1,4 +1,3 @@
-import hashlib
 import json
 import os
 import pathlib
@@ -10,7 +9,6 @@ import unittest
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 PLUGIN = ROOT / 'plugins' / 'aegisops-harness'
 GATE = PLUGIN / 'hooks' / 'contract-gate.py'
-PR_GATE = PLUGIN / 'hooks' / 'pr-review-gate.py'
 
 BAD = {'paths': {'/u': {'get': {'operationId': 'getUser', 'responses': {'200': {'description': 'ok'}}}}}}
 ERR = {'content': {'application/json': {'schema': {'type': 'object', 'properties': {'error': {
@@ -89,32 +87,6 @@ class ContractGateTest(unittest.TestCase):
         self.assertEqual(self.edit('core/src/test/java/ATest.java').returncode, 0)
         self.assertEqual(self.edit('README.md').returncode, 0)
         self.assertEqual(self.edit(env={'AEGISOPS_HARNESS_CONTRACT_GATE': 'off'}).returncode, 0)
-
-    def record_review(self, open_findings=0):
-        sha = self.git('rev-parse', 'HEAD').stdout.strip()
-        top = self.git('rev-parse', '--show-toplevel').stdout.strip()
-        folder = self.home / '.claude' / 'state' / 'pr-review' / hashlib.sha256(top.encode()).hexdigest()[:16]
-        folder.mkdir(parents=True)
-        (folder / f'{sha}.json').write_text(json.dumps({'open_findings': open_findings}))
-
-    def open_pr(self):
-        return self.hook(PR_GATE, {'tool_name': 'Bash', 'tool_input': {'command': 'gh pr create --fill'}})
-
-    def test_pr_is_blocked_while_the_contract_fails_and_allowed_when_it_passes(self):
-        self.record_review()
-        self.spec_readme(contract='external')
-        self.contract(BAD)
-        blocked = self.open_pr()
-        self.assertEqual(blocked.returncode, 2)
-        self.assertIn('contract gate', blocked.stderr)
-        self.contract(GOOD)
-        self.assertEqual(self.open_pr().returncode, 0)
-
-    def test_pr_without_external_contract_is_unaffected(self):
-        self.record_review()
-        self.spec_readme(contract='none')
-        self.contract(BAD)
-        self.assertEqual(self.open_pr().returncode, 0)
 
 
 if __name__ == '__main__':

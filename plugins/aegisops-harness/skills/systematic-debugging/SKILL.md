@@ -16,7 +16,7 @@ No fix, and no proposed fix, before the root cause is found. Applies to every fa
 3. Check what changed: diff, recent commits, dependencies, config, environment.
 4. Isolate:
    - Regression with a known-good commit → `git bisect`.
-   - A test leaves files or state behind → `bash "${CLAUDE_PLUGIN_ROOT}/skills/systematic-debugging/find-polluter.sh" '<path that appears>' '<test glob>'`. It runs each test file alone with `npm test <file>` (adapt that line for other runners); exit 0 = no polluter, 1 = found, 2 = no test matched or the path existed before the first run.
+   - A test leaves files or state behind → run its test files one at a time until the one that creates the leftover is found.
    - Several components (CI → build → signing, API → service → DB) → one probe per boundary, one run, then investigate the boundary that breaks. Probes log presence, counts and safe IDs only: never raw env values, secrets, PII, auth headers, payloads or absolute user paths. In tests use `console.error` (loggers may be suppressed) and log before the dangerous operation.
 5. Trace backward from the bad value (what called this with it?) to the original trigger. Fix at the source, never where the symptom appears. Cannot trace by reading → log a sanitized stack (`new Error().stack`, project-relative frames only) just before the failing operation.
 
