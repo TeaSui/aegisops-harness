@@ -13,7 +13,7 @@ import tempfile
 import unittest
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-from test_aidlc import Base, aidlc, REVIEW, SHIP, SPEC, TICKETS  # noqa: E402  (Base carries no test of its own)
+from test_aidlc import Base, aidlc, REVIEW, SHIP, PLAN, SPEC, TASKS  # noqa: E402  (Base carries no test of its own)
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 
@@ -62,9 +62,8 @@ class ExistingTest(unittest.TestCase):
     def test_rfd_3_existing_value_is_kept(self):
         self.assertEqual(app.x, 1)
 '''
-THREE_STORIES = SPEC.replace('## Implementation Decisions',
-                             '3. As support staff, I want existing settings to keep their value.\n\n## Implementation Decisions')
-THREE_TICKETS = TICKETS.replace('Covers: RFD-1\n', 'Covers: RFD-1, RFD-3\n')
+THREE_STORIES = SPEC.replace('## Non-Goals', '- [ ] RFD-3: Existing settings keep their value.\n\n## Non-Goals')
+THREE_TASKS = TASKS.replace('Covers: RFD-1\n', 'Covers: RFD-1, RFD-3\n')
 
 
 def junit(*cases):
@@ -85,11 +84,12 @@ class ConfigCase(Base):
         self.pin(cmd, junit, **top)
         self.commit('config')
 
-    def ready(self, test_text=REAL_TEST, commit=True, spec=None, tickets=None):
+    def ready(self, test_text=REAL_TEST, commit=True, spec=None, tasks=None):
         """A branch at `building` with production code and a test, every ticket done (the config is main's)."""
         self.accepted_ready(status='planned')
         self.spec_file('spec.md', spec or SPEC)
-        self.spec_file('tickets.md', tickets or TICKETS)
+        self.spec_file('plan.md', PLAN)
+        self.spec_file('tasks.md', tasks or TASKS)
         self.git('checkout', '-q', '-b', 'feat/refunds')
         self.assertEqual(self.cli('advance', 'refunds', 'building')[0], 0)
         self.write('src/refunds/model.py', MODEL)
@@ -332,7 +332,8 @@ class RevertCheckTest(ConfigCase):
         self.write('src/legacy.py', 'old = True\n')
         self.revert_on_main()
         self.accepted_ready(status='planned')
-        self.spec_file('tickets.md', TICKETS)
+        self.spec_file('plan.md', PLAN)
+        self.spec_file('tasks.md', TASKS)
         self.git('checkout', '-q', '-b', 'feat/refunds')
         self.assertEqual(self.cli('advance', 'refunds', 'building')[0], 0)
         self.write('src/app.py', 'x = 2\n')                          # modified
@@ -369,7 +370,7 @@ class RevertCheckTest(ConfigCase):
 
     def test_stories_whose_tests_pass_without_the_change_are_listed(self):
         self.config_on_main(JUNIT_RUN, 'ignored/*.xml', revert_check=True)
-        self.ready(spec=THREE_STORIES, tickets=THREE_TICKETS, test_text=REAL_TEST)
+        self.ready(spec=THREE_STORIES, tasks=THREE_TASKS, test_text=REAL_TEST)
         self.write('tests/test_existing.py', EXISTING_TEST)
         self.commit('existing behaviour test')
         code, out, err = self.cli('verify', 'refunds')
@@ -386,7 +387,7 @@ class RevertCheckTest(ConfigCase):
         self.commit('code')
         code, out, _ = self.cli('verify', 'refunds')
         self.assertEqual(code, 1, out)
-        self.assertIn('every story test of this spec still passes', out)
+        self.assertIn('every criterion test of this spec still passes', out)
 
     def test_an_interrupted_check_is_healed_by_the_next_command(self):
         self.revert_on_main()
@@ -643,7 +644,8 @@ class CiCommandTest(ConfigCase):
 
     def test_onboarding_is_said_out_loud(self):
         self.accepted_ready(status='planned')                         # main has no config
-        self.spec_file('tickets.md', TICKETS)
+        self.spec_file('plan.md', PLAN)
+        self.spec_file('tasks.md', TASKS)
         self.git('checkout', '-q', '-b', 'feat/refunds')
         self.assertEqual(self.cli('advance', 'refunds', 'building')[0], 0)
         self.pin(UNITTEST, revert_check=True)

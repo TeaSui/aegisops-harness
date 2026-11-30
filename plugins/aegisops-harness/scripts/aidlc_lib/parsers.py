@@ -1,4 +1,4 @@
-"""Parsers for spec.md, tickets.md, review.md, ship.md, .aidlc.json."""
+"""Parsers for spec.md, plan.md, tasks.md, review.md, ship.md, .aidlc.json."""
 from aidlc_lib.core import *  # noqa: F401,F403
 
 
@@ -13,68 +13,111 @@ def _set_verify(req, value, where):
     return []
 
 
+def _spec_mode(ranges):
+    """(required sections, name of the criteria section): the new shape, or the 8.0.0 template when it has stories."""
+    if 'acceptance criteria' not in ranges and 'user stories' in ranges:
+        return LEGACY_SECTIONS, 'user stories'
+    return SPEC_SECTIONS, 'acceptance criteria'
+
+
 def parse_spec(text, label, key):
-    """(stories, findings) for spec.md (the spec template): every template section present and filled; each
-    top-level numbered item under ## User Stories is requirement <key>-<n>. An item may end with
-    `(Verify: check — <command>)`, `(Verify: manual — <reason>)` or `(Verify: none — <reason>)` (not delivered here)."""
+    """(criteria, findings) for spec.md. Each top-level item under ## Acceptance Criteria (`- [ ] KEY-n: …` or a
+    numbered list, item n is KEY-n) is requirement <key>-<n>; the 8.0.0 template's numbered ## User Stories read the
+    same way. An item may end with `(Verify: check — <command>)`, `(Verify: manual — <reason>)` or
+    `(Verify: none — <reason>)` (not delivered here)."""
     lines, findings = strip_noise(text), []
     ranges = section_ranges(lines)
+    legacy = _spec_mode(ranges)[1] == 'user stories'
     items, current = [], None
-    start, end = ranges.get('user stories', (0, 0))
+    start, end = ranges.get('user stories' if legacy else 'acceptance criteria', (0, 0))
     for i in range(start + 1, end):
         line = lines[i]
-        match = STORY.match(line)
+        match = re.match(r'^(\d+)[.)]\s+(.*\S)', line) if legacy else CRITERION.match(line)
         if match:
-            current = {'number': int(match.group(1)), 'text': match.group(2), 'line': i + 1}
+            box = not legacy and line[0] in '-*+'
+            number = None if box else int(re.match(r'\d+', line).group(0))
+            current = {'text': match.group(2 if legacy else 1), 'line': i + 1, 'box': box,
+                       'number': number}
             items.append(current)
         elif current and line.strip() and line[0] in ' \t':
             current['text'] += ' ' + line.strip()
         elif line.strip():
             current = None
-    stories, seen = [], {}
+    criteria, seen = [], {}
     for item in items:
+        where = f'{label}:{item["line"]}'
+        given = CRITERION_ID.match(item['text'])
+        if given and not legacy:
+            if given.group(1) != key:
+                findings.append(fail(f'{where}: criterion id {given.group(1)}-{given.group(2)} must start with the key {key}-'))
+                continue
+            if item['box'] or item['number'] is None:
+                item['number'] = int(given.group(2))
+            item['text'] = given.group(3)
+        elif item['box']:
+            findings.append(fail(f'{where}: a checkbox criterion needs its id ("- [ ] {key}-<n>: …")'))
+            continue
         rid = f'{key}-{item["number"]}'
-        story = {'id': rid, 'prefix': key, 'line': item['line'], 'title': item['text'], 'criteria': [item['text']],
-                 'verify': 'test', 'verify_detail': '', 'verify_line': None, 'priority': None}
+        criterion = {'id': rid, 'prefix': key, 'line': item['line'], 'title': item['text'], 'criteria': [item['text']],
+                     'verify': 'test', 'verify_detail': '', 'verify_line': None, 'priority': None}
         tag = STORY_VERIFY.search(item['text'])
         if tag:
-            story['title'] = story['criteria'][0] = item['text'][:tag.start()].rstrip()
-            story['verify_line'] = item['line']
-            findings += _set_verify(story, tag.group(1).strip(), f'{label}:{item["line"]}')
+            criterion['title'] = criterion['criteria'][0] = item['text'][:tag.start()].rstrip()
+            criterion['verify_line'] = item['line']
+            findings += _set_verify(criterion, tag.group(1).strip(), where)
         if rid in seen:
-            findings.append(fail(f'{label}:{item["line"]}: duplicate user story {item["number"]} (also line {seen[rid]})'))
+            findings.append(fail(f'{where}: duplicate acceptance criterion {rid} (also line {seen[rid]})'))
             continue
         seen[rid] = item['line']
-        stories.append(story)
-    return stories, findings
+        criteria.append(criterion)
+    return criteria, findings
 
 
-def spec_findings(text, label, stories):
-    """The accepted gate on spec.md: every template section present and filled, at least one story."""
+def spec_findings(text, label, criteria):
+    """The accepted gate on spec.md: every section of the template present and filled, at least one criterion."""
     lines, findings = strip_noise(text), []
     ranges = section_ranges(lines)
-    for name in SPEC_SECTIONS:
+    sections, items = _spec_mode(ranges)
+    for name in sections:
         if name not in ranges:
             findings.append(fail(f'{label}: no "## {name.title()}" section (spec template)'))
             continue
         start, end = ranges[name]
-        if not any(x.strip() and not x.lstrip().startswith('#') for x in lines[start + 1:end]):
+        if name != items and not any(x.strip() and not x.lstrip().startswith('#') for x in lines[start + 1:end]):
             findings.append(fail(f'{label}:{start + 1}: "## {name.title()}" is empty'))
-    if 'user stories' in ranges and not stories:
-        findings.append(fail(f'{label}: "## User Stories" has no numbered story ("1. As a <actor>, I want …")'))
+    if items in ranges and not criteria:
+        findings.append(fail(f'{label}: "## {items.title()}" has no acceptance criterion ("- [ ] <KEY>-1: …")'
+                             if items == 'acceptance criteria' else
+                             f'{label}: "## User Stories" has no numbered story ("1. As a <actor>, I want …")'))
     return findings
 
 
 def spec_security(text):
-    """spec.md records security decisions: a `### Security` heading or a **Security** bullet in Implementation
-    Decisions."""
-    lines = strip_noise(text)
-    start, end = section_ranges(lines).get('implementation decisions', (0, 0))
-    return any(SECURITY_DECISION.match(x) for x in lines[start + 1:end])
+    """spec.md records security decisions: a `### Security` heading or a **Security** bullet in Constraints (the
+    8.0.0 template: Implementation Decisions)."""
+    lines, ranges = strip_noise(text), section_ranges(strip_noise(text))
+    return any(SECURITY_DECISION.match(x) for name in ('constraints', 'implementation decisions')
+               for x in lines[ranges.get(name, (0, 0))[0] + 1:ranges.get(name, (0, 0))[1]])
 
 
-def parse_tickets(text, label):
-    """(tickets, findings) for tickets.md: `## T<n>: <title>` sections with `Blocked by:`, `Covers:`, `Status:`
+PLAN_TITLES = {'approach': 'Approach', 'trade-offs': 'Trade-offs', 'files affected': 'Files Affected',
+               'sequencing': 'Sequencing'}
+
+
+def plan_doc_findings(text, label):
+    """plan.md: Approach, Trade-offs, Files Affected and Sequencing, each present and filled."""
+    lines, findings = strip_noise(text), []
+    ranges = section_ranges(lines)
+    for name in PLAN_SECTIONS:
+        if name not in ranges:
+            findings.append(fail(f'{label}: no "## {PLAN_TITLES[name]}" section (plan template)'))
+        elif not any(x.strip() and not x.lstrip().startswith('#') for x in lines[ranges[name][0] + 1:ranges[name][1]]):
+            findings.append(fail(f'{label}:{ranges[name][0] + 1}: "## {PLAN_TITLES[name]}" is empty'))
+    return findings
+
+
+def parse_tasks(text, label):
+    """(tasks, findings) for tasks.md (tickets.md before 8.0.0 final): `## T<n>: <title>` sections with `Blocked by:`, `Covers:`, `Status:`
     (ready-for-agent | done), `What to build:`, acceptance checkboxes and optional `Test:`, `Files:`, `Owner:`."""
     tickets, findings, current = [], [], None
     for n, line in enumerate(strip_noise(text), 1):
@@ -89,7 +132,7 @@ def parse_tickets(text, label):
                                'criteria': [], 'status_line': None}
                     tickets.append(current)
                 elif re.match(r'^T\S*\d', token):
-                    findings.append(fail(f'{label}:{n}: ticket ID {token!r} must be T<n>'))
+                    findings.append(fail(f'{label}:{n}: task ID {token!r} must be T<n>'))
             continue
         if current is None:
             continue

@@ -7,8 +7,8 @@ CLI: python3 scripts/aidlc.py <command> [--json] [--repo DIR]   exit 0 pass, 1 g
   advance SPEC STAGE [--back] [--reason T] move forward one stage when its gate passes (`verified` runs the pinned
                                            suite itself); --back --reason moves back; abandoned (--reason), superseded
   next SPEC                                ready tasks in conflict-free parallel batches
-  task-done SPEC T<n> [--cmd CMD]          run CMD (default: the ticket's `test:` field); on exit 0 mark the ticket done
-  verify SPEC                              run the command pinned in .aidlc.json now: revert check, suite, JUnit per story
+  task-done SPEC T<n> [--cmd CMD]          run CMD (default: the task's `test:` field); on exit 0 mark the task done
+  verify SPEC                              run the command pinned in .aidlc.json now: revert check, suite, JUnit per criterion
   approve SPEC [--plan] [--by NAME] [--delegated]
                                            record approved_by (spec) or plan_approved_by (plan) in the README; a person's
                                            act (hooks/ship-gate.py refuses it to the model unless the user typed it)
@@ -18,7 +18,7 @@ CLI: python3 scripts/aidlc.py <command> [--json] [--repo DIR]   exit 0 pass, 1 g
 SPEC is a folder path (contains '/') or a slug found under any docs/specs/ folder (init: <repo>/docs/specs/<slug>).
 --repo may be any folder of the repository (normalized to the git top level). task-done, verify, advance and ci accept
 --timeout SECONDS (default 1800). JSON: `exit` is always the CLI exit code; `command_exit` is the run command's.
-State is plain files: README frontmatter (status, approved_by, plan_approved_by, branch), spec.md, tickets.md,
+State is plain files: README frontmatter (status, approved_by, plan_approved_by, branch), spec.md, plan.md, tasks.md,
 review.md, ship.md, PROGRESS.md. Nothing is stored about a past run.
 
 Python API (load with importlib.util.spec_from_file_location; hooks call it; names and signatures are stable):
@@ -90,7 +90,7 @@ def build_parser():
     config.add_argument('--dir', help='a service folder with its own docs/specs/ (default: the repository root)')
     approve = add('approve', cmd_approve, 'spec')
     approve.add_argument('--by', help='the approver (default: git user.name)')
-    approve.add_argument('--plan', action='store_true', help='approve the plan (tickets.md) instead of the spec')
+    approve.add_argument('--plan', action='store_true', help='approve the plan (plan.md) instead of the spec')
     approve.add_argument('--delegated', action='store_true', help='the request handed the decisions over: nobody read it')
     add('init', cmd_init, 'spec').add_argument('--key', required=True)
     return parser

@@ -31,7 +31,29 @@ def load(name, rel):
 
 aidlc = load('aidlc', 'scripts/aidlc.py')
 
-SPEC = """# Refunds
+SPEC = """# SPEC: Refunds
+
+## Goal
+Support staff refund a captured payment so that the customer is paid back.
+
+## Context
+- Payments are captured through the PSP; refunds go back through it.
+- Assumption: one currency per payment (no source)
+
+## Constraints
+- A refund never exceeds the captured amount.
+
+### Security
+Refunds move money: authorization by role; amounts validated server side.
+
+## Acceptance Criteria
+- [ ] RFD-1: A support agent refunds a captured payment in full; test_refund_full shows the payer is paid back.
+- [ ] RFD-2: Refunds are visible within 60 s (Verify: check — k6 run load/refund-visibility.js)
+
+## Non-Goals
+- Partial refunds.
+"""
+LEGACY_SPEC = """# Refunds
 
 ## Problem Statement
 Support cannot refund captured payments.
@@ -53,7 +75,7 @@ One unit test per story.
 ## Out of Scope
 Partial refunds.
 """
-TICKETS = """# Plan
+TASKS = """# Plan
 
 ## T1: Refund model
 Blocked by: none
@@ -70,6 +92,21 @@ Status: ready-for-agent
 Test: true
 Files: load/refund-visibility.js (new)
 - [x] p95 visibility <= 60 s
+"""
+PLAN = """# PLAN: Refunds
+
+## Approach
+One refund service behind the console; the PSP call is idempotent.
+
+## Trade-offs
+- Refund in the console vs a batch job: the console keeps a person in the loop; a batch job is faster to build but unsafe.
+
+## Files Affected
+- src/refunds/model.py (new)
+- load/refund-visibility.js (new)
+
+## Sequencing
+Model first (T1), then the load test (T2).
 """
 REVIEW = """---
 round: 1
@@ -225,7 +262,8 @@ class Base(unittest.TestCase):
 
     def planned_ready(self):
         self.accepted_ready(status='accepted')
-        self.spec_file('tickets.md', TICKETS)
+        self.spec_file('plan.md', PLAN)
+        self.spec_file('tasks.md', TASKS)
 
     def building(self):
         self.planned_ready()
@@ -270,11 +308,12 @@ class Base(unittest.TestCase):
 class DocContractTest(Base):
     def test_the_reference_examples_pass_their_own_parsers(self):
         blocks = doc_blocks()
-        self.assertTrue({'spec.md', 'tickets.md', 'review.md', 'ship.md'} <= set(blocks), set(blocks))
+        self.assertTrue({'spec.md', 'plan.md', 'tasks.md', 'review.md', 'ship.md'} <= set(blocks), set(blocks))
         stories, findings = aidlc.parse_spec(blocks['spec.md'], 'spec.md', 'RFD')
         self.assertEqual(self.fails(findings) + self.fails(aidlc.spec_findings(blocks['spec.md'], 'spec.md', stories)), [])
         self.assertTrue(stories)
-        tasks, findings = aidlc.parse_tickets(blocks['tickets.md'], 'tickets.md')
+        self.assertEqual(self.fails(aidlc.plan_doc_findings(blocks['plan.md'], 'plan.md')), [])
+        tasks, findings = aidlc.parse_tasks(blocks['tasks.md'], 'tasks.md')
         self.assertEqual(findings, [])
         self.assertTrue(tasks)
         review, problems = aidlc.parse_review(blocks['review.md'], 'review.md')
@@ -284,7 +323,7 @@ class DocContractTest(Base):
         self.assertEqual(aidlc.ship_findings(ship, 'ship.md'), [])
 
     def test_the_reference_stays_small(self):
-        self.assertLess(DOC.stat().st_size, 9000)
+        self.assertLess(DOC.stat().st_size, 8700)
 
 
 class AcceptedGateTest(Base):
@@ -305,22 +344,52 @@ class AcceptedGateTest(Base):
 
     def test_spec_problems(self):
         cases = {
-            'no "## Solution"': SPEC.replace('## Solution\nA refund endpoint that returns the money to the payer.\n', ''),
-            '"## Out Of Scope" is empty': SPEC.replace('Partial refunds.\n', ''),
-            'no numbered story': re.sub(r'\n1\. .*\n2\. .*\n', '\n', SPEC),
+            'no "## Goal"': SPEC.replace('## Goal\nSupport staff refund a captured payment so that the customer is paid back.\n', ''),
+            '"## Non-Goals" is empty': SPEC.replace('- Partial refunds.\n', ''),
+            'no acceptance criterion': re.sub(r'\n- \[ \] RFD-1.*\n- \[ \] RFD-2.*\n', '\n', SPEC),
             'is not test, check': SPEC.replace('(Verify: check — k6 run load/refund-visibility.js)', '(Verify: unit)'),
             'needs "— <command': SPEC.replace('(Verify: check — k6 run load/refund-visibility.js)', '(Verify: check)'),
+            'must start with the key': SPEC.replace('RFD-2:', 'XYZ-2:'),
+            'duplicate acceptance criterion': SPEC.replace('RFD-2:', 'RFD-1:'),
         }
         for needle, text in cases.items():
             self.accepted_ready()
             self.spec_file('spec.md', text)
             self.assertFails(aidlc.check(self.spec, 'accepted'), needle)
 
+    def test_a_numbered_list_of_criteria_is_accepted(self):
+        numbered = SPEC.replace('- [ ] RFD-1: ', '1. ').replace('- [ ] RFD-2: ', '2. ')
+        self.accepted_ready()
+        self.spec_file('spec.md', numbered)
+        self.assertPasses(aidlc.check(self.spec, 'accepted'))
+        criteria, _ = aidlc.parse_spec(numbered, 'spec.md', 'RFD')
+        self.assertEqual([c['id'] for c in criteria], ['RFD-1', 'RFD-2'])
+        self.assertEqual(criteria[1]['verify'], 'check')
+
+    def test_the_old_template_is_still_accepted(self):
+        """A spec written in the 8.0.0 template (stories, Out of Scope) keeps passing: stories are the criteria."""
+        self.accepted_ready()
+        self.spec_file('spec.md', LEGACY_SPEC)
+        self.assertPasses(aidlc.check(self.spec, 'accepted'))
+        criteria, _ = aidlc.parse_spec(LEGACY_SPEC, 'spec.md', 'RFD')
+        self.assertEqual([c['id'] for c in criteria], ['RFD-1', 'RFD-2'])
+        self.spec_file('spec.md', LEGACY_SPEC.replace('Partial refunds.\n', ''))
+        self.assertFails(aidlc.check(self.spec, 'accepted'), '"## Out Of Scope" is empty')
+
+    def test_an_external_contract_without_a_contracts_section_warns(self):
+        self.accepted_ready(contract='external')
+        warns = [m for level, m in aidlc.check(self.spec, 'accepted') if level == 'WARN']
+        self.assertTrue(any('## Contracts' in m for m in warns), warns)
+
     def test_security_decisions_or_a_reasoned_waiver(self):
         no_security = SPEC.replace('### Security\n', '### Notes\n')
+        legacy = LEGACY_SPEC
+        self.accepted_ready()
+        self.spec_file('spec.md', legacy)
+        self.assertPasses(aidlc.check(self.spec, 'accepted'))  # the old template keeps its Implementation Decisions
         self.accepted_ready()
         self.spec_file('spec.md', no_security)
-        self.assertFails(aidlc.check(self.spec, 'accepted'), 'security decisions')
+        self.assertFails(aidlc.check(self.spec, 'accepted'), 'security controls')
         self.accepted_ready(security='not-applicable — internal batch job, no trust boundary')
         self.spec_file('spec.md', no_security)
         self.assertPasses(aidlc.check(self.spec, 'accepted'))
@@ -352,7 +421,8 @@ class AcceptedGateTest(Base):
 class PlannedGateTest(Base):
     def plan(self, text, **meta):
         self.accepted_ready(status='accepted', **meta)
-        self.spec_file('tickets.md', text)
+        self.spec_file('plan.md', PLAN)
+        self.spec_file('tasks.md', text)
         return aidlc.check(self.spec, 'planned')
 
     def ticket(self, tid, covers='RFD-1, RFD-2', depends='none', files=None, status='ready-for-agent'):
@@ -364,21 +434,57 @@ class PlannedGateTest(Base):
         return '\n'.join(lines) + '\n- [ ] done check\n\n'
 
     def test_passes(self):
-        self.assertPasses(self.plan(TICKETS))
+        self.assertPasses(self.plan(TASKS))
 
     def test_plan_approval_is_required(self):
         """The planned gate needs plan_approved_by: a second human gate, after the spec's."""
         for value in (None, '', '<name> (<date>)'):
-            self.assertFails(self.plan(TICKETS, plan_approved_by=value), 'plan_approved_by')
-        self.assertPasses(self.plan(TICKETS, plan_approved_by='Tea (delegated in request)'))
+            self.assertFails(self.plan(TASKS, plan_approved_by=value), 'plan_approved_by')
+        self.assertPasses(self.plan(TASKS, plan_approved_by='Tea (delegated in request)'))
 
     def test_the_spec_approval_alone_does_not_pass_planned(self):
-        self.assertFails(self.plan(TICKETS, plan_approved_by=None), 'aidlc approve refunds --plan')
+        self.assertFails(self.plan(TASKS, plan_approved_by=None), 'aidlc approve refunds --plan')
 
     def test_plan_missing_or_empty(self):
         self.accepted_ready(status='accepted')
-        self.assertFails(aidlc.check(self.spec, 'planned'), 'tickets.md: missing')
-        self.assertFails(self.plan('# Plan\nProse only.\n'), 'defines no ticket')
+        self.spec_file('plan.md', PLAN)
+        self.assertFails(aidlc.check(self.spec, 'planned'), 'tasks.md: missing')
+        self.assertFails(self.plan('# Plan\nProse only.\n'), 'defines no task')
+
+    def test_plan_md_needs_its_four_sections(self):
+        self.accepted_ready(status='accepted')
+        self.spec_file('tasks.md', TASKS)
+        self.assertFails(aidlc.check(self.spec, 'planned'), 'plan.md: missing')
+        for section in ('Approach', 'Trade-offs', 'Files Affected', 'Sequencing'):
+            self.spec_file('plan.md', re.sub(rf'## {section}\n.*?\n(?=## |\Z)', f'## {section}\n\n', PLAN, flags=re.S))
+            self.assertFails(aidlc.check(self.spec, 'planned'), f'"## {section}" is empty')
+            self.spec_file('plan.md', PLAN.replace(f'## {section}', '## Other'))
+            self.assertFails(aidlc.check(self.spec, 'planned'), f'no "## {section}" section')
+        self.spec_file('plan.md', PLAN)
+        self.assertPasses(aidlc.check(self.spec, 'planned'))
+
+    def test_a_repository_with_tickets_md_still_plans_with_a_warning(self):
+        self.accepted_ready(status='accepted')
+        self.spec_file('tickets.md', TASKS)
+        findings = aidlc.check(self.spec, 'planned')
+        self.assertTrue(any(l == 'WARN' and 'rename' in m and 'tickets.md' in m for l, m in findings), findings)
+        self.assertFalse([m for m in self.fails(findings) if 'tickets.md' in m or 'tasks.md' in m])
+        self.spec_file('plan.md', PLAN)
+        self.assertPasses(aidlc.check(self.spec, 'planned'))
+        self.assertEqual(self.cli('task-done', 'refunds', 'T1', '--cmd', 'true')[0], 0)
+        self.assertEqual((self.spec / 'tickets.md').read_text().count('Status: done'), 1)
+        self.assertFalse((self.spec / 'tasks.md').exists())
+
+    def test_oversized_tasks_warn_but_do_not_fail(self):
+        big = self.ticket('T1', covers='RFD-1', files='src/api/a.py, src/db/b.py, src/ui/c.py, tests/d.py')
+        wordy = '## T2: add the model and the endpoint and the docs\nBlocked by: none\nCovers: RFD-2\nFiles: src/m.py\n- [ ] ok\n'
+        findings = self.plan(big + wordy)
+        self.assertPasses(findings)
+        warns = [m for level, m in findings if level == 'WARN']
+        self.assertTrue(any('T1' in m and 'split' in m and 'files' in m for m in warns), warns)
+        self.assertTrue(any('T2' in m and '"and"' in m for m in warns), warns)
+        calm = self.plan(self.ticket('T1', covers='RFD-1', files='src/a.py, src/b.py, src/c.py') + self.ticket('T2'))
+        self.assertEqual([m for level, m in calm if level == 'WARN' and 'split' in m], [])
 
     def test_ticket_structure_failures(self):
         cases = {
@@ -423,13 +529,13 @@ class TaskDoneTest(Base):
     def test_a_green_command_ticks_the_ticket_and_a_red_one_does_not(self):
         self.building()
         self.assertEqual(self.cli('task-done', 'refunds', 'T1', '--cmd', 'false')[0], 1)
-        self.assertNotIn('Status: done', (self.spec / 'tickets.md').read_text())
+        self.assertNotIn('Status: done', (self.spec / 'tasks.md').read_text())
         self.assertEqual(self.cli('task-done', 'refunds', 'T1', '--cmd', 'true')[0], 0)
-        self.assertEqual((self.spec / 'tickets.md').read_text().count('Status: done'), 1)
+        self.assertEqual((self.spec / 'tasks.md').read_text().count('Status: done'), 1)
 
     def test_an_unticked_criterion_blocks_done(self):
         self.building()
-        self.spec_file('tickets.md', TICKETS.replace('- [x] a full', '- [ ] a full'))
+        self.spec_file('tasks.md', TASKS.replace('- [x] a full', '- [ ] a full'))
         code, out, _ = self.cli('task-done', 'refunds', 'T1', '--cmd', 'true')
         self.assertEqual(code, 1)
         self.assertIn('acceptance criterion not ticked', out)
@@ -437,15 +543,15 @@ class TaskDoneTest(Base):
     def test_unknown_task_and_missing_command(self):
         self.building()
         self.assertEqual(self.cli('task-done', 'refunds', 'T9')[0], 2)
-        self.spec_file('tickets.md', TICKETS.replace('Test: true\n', ''))
+        self.spec_file('tasks.md', TASKS.replace('Test: true\n', ''))
         self.assertEqual(self.cli('task-done', 'refunds', 'T1')[0], 2)
 
     def test_tick_by_id_after_the_command_edited_the_plan(self):
         self.building()
-        cmd = ("python3 -c \"p='docs/specs/refunds/tickets.md'; s=open(p).read(); "
+        cmd = ("python3 -c \"p='docs/specs/refunds/tasks.md'; s=open(p).read(); "
                "open(p,'w').write('# Plan\\n\\nIntro added while T1 ran.\\n' + s)\"")
         self.assertEqual(self.cli('task-done', 'refunds', 'T1', '--cmd', cmd)[0], 0)
-        text = (self.spec / 'tickets.md').read_text()
+        text = (self.spec / 'tasks.md').read_text()
         self.assertIn('Intro added', text)
         self.assertEqual(text.count('Status: done'), 1)
 
@@ -455,16 +561,16 @@ class TaskDoneTest(Base):
                                    '--cmd', 'sleep 0.2'], cwd=self.repo, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
                  for t in ('T1', 'T2')]
         self.assertEqual([proc.wait(30) for proc in procs], [0, 0])
-        self.assertEqual((self.spec / 'tickets.md').read_text().count('Status: done'), 2)
+        self.assertEqual((self.spec / 'tasks.md').read_text().count('Status: done'), 2)
 
     def test_crlf_files_keep_their_line_endings(self):
         self.building()
-        for name in ('tickets.md', 'README.md'):
+        for name in ('tasks.md', 'README.md'):
             path = self.spec / name
             path.write_bytes(path.read_bytes().replace(b'\r\n', b'\n').replace(b'\n', b'\r\n'))
         self.assertEqual(self.cli('task-done', 'refunds', 'T1', '--cmd', 'true')[0], 0)
         self.assertEqual(self.cli('advance', 'refunds', 'planned', '--back', '--reason', 'x')[0], 0)
-        for name in ('tickets.md', 'README.md'):
+        for name in ('tasks.md', 'README.md'):
             data = (self.spec / name).read_bytes()
             self.assertEqual(data.count(b'\n'), data.count(b'\r\n'), name)
 
@@ -487,7 +593,7 @@ class VerifiedGateTest(Base):
 
     def test_an_open_ticket_or_criterion_fails(self):
         self.verified_ready()
-        self.spec_file('tickets.md', TICKETS.replace('Status: ready-for-agent', 'Status: done', 1)
+        self.spec_file('tasks.md', TASKS.replace('Status: ready-for-agent', 'Status: done', 1)
                        .replace('- [x] p95', '- [ ] p95'))
         failures = self.fails(aidlc.check(self.spec, 'verified'))
         self.assertTrue(any('T2 is not done' in m for m in failures), failures)
@@ -535,7 +641,7 @@ class StatelessVerifyTest(Base):
 
     def test_the_static_gate_is_checked_before_the_suite_runs(self):
         self.verified_ready()
-        self.spec_file('tickets.md', TICKETS.replace('- [x] p95', '- [ ] p95'))
+        self.spec_file('tasks.md', TASKS.replace('- [x] p95', '- [ ] p95'))
         self.pin(f'{sys.executable} -c "import os; os.makedirs(\'ignored\', exist_ok=True); '
                  f'open(\'ignored/ran.txt\', \'w\')"')
         self.assertEqual(self.cli('advance', 'refunds', 'verified')[0], 1)
@@ -711,7 +817,9 @@ class ApproveTest(Base):
     def test_approve_plan_records_the_plan_approval(self):
         self.readme(plan_approved_by='')
         self.spec_file('spec.md', SPEC)
-        self.spec_file('tickets.md', TICKETS)
+        self.spec_file('tasks.md', TASKS)
+        self.assertEqual(self.cli('approve', 'refunds', '--plan', '--by', 'Tea')[0], 2)  # no plan.md yet
+        self.spec_file('plan.md', PLAN)
         self.assertEqual(self.cli('approve', 'refunds', '--plan', '--by', 'Tea')[0], 0)
         self.assertRegex((self.spec / 'README.md').read_text(), r'plan_approved_by: Tea \(\d{4}-\d\d-\d\d\)')
 
@@ -732,10 +840,14 @@ class InitTest(Base):
         code, out, _ = self.cli('init', 'payouts', '--key', 'PAY')
         self.assertEqual(code, 0, out)
         folder = self.repo / 'docs' / 'specs' / 'payouts'
-        self.assertEqual(sorted(p.name for p in folder.iterdir()), ['PROGRESS.md', 'README.md', 'spec.md', 'tickets.md'])
+        self.assertEqual(sorted(p.name for p in folder.iterdir()), ['PROGRESS.md', 'README.md', 'plan.md', 'spec.md', 'tasks.md'])
         progress = (folder / 'PROGRESS.md').read_text()
         for heading in ('## Decided', '## Done', '## Next'):
             self.assertIn(heading, progress)
+        for heading, name in (('## Goal', 'spec.md'), ('## Acceptance Criteria', 'spec.md'), ('## Non-Goals', 'spec.md'),
+                              ('## Trade-offs', 'plan.md')):
+            self.assertIn(heading, (folder / name).read_text())
+        self.assertNotIn('Problem Statement', (folder / 'spec.md').read_text())
         readme = (folder / 'README.md').read_text()
         self.assertIn('approved_by:', readme)
         self.assertIn('plan_approved_by:', readme)
@@ -766,7 +878,7 @@ class StatusAndResolutionTest(Base):
                          ('proposed', 'accepted', True))
         self.assertEqual(items['payouts']['path'], 'svc/docs/specs/payouts')
         self.assertFalse(items['payouts']['passes'])
-        self.assertTrue(any('tickets.md' in b for b in items['payouts']['blockers']))
+        self.assertTrue(any('tasks.md' in b for b in items['payouts']['blockers']))
         self.assertEqual((items['old-thing']['next'], items['old-thing']['passes']), (None, None))
         code, payload = self.cli_json('status')
         self.assertEqual((code, len(payload['specs'])), (0, 3))

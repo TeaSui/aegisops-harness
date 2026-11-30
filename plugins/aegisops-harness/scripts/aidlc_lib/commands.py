@@ -82,8 +82,8 @@ def cmd_next(args):
     spec = spec_arg(args)
     tasks, findings = spec.tasks
     if not tasks or failed(findings):
-        findings = findings or (spec.missing('tickets.md') if tasks is None
-                                else plan_findings([], None, spec.label('tickets.md')))
+        findings = findings or (spec.missing(spec.tasks_name) if tasks is None
+                                else plan_findings([], None, spec.label(spec.tasks_name)))
         return finding_result(findings, {'spec': spec.repo.rel(spec.dir), 'batches': []})
     groups = batches(tasks)
     lines = [f'batch {i}: ' + ', '.join(f'{t["id"]} ({t["owner"] or "no owner"}: {", ".join(t["files"]) or "files not declared, runs alone"})' for t in g)
@@ -282,7 +282,7 @@ def revert_check(spec, config, timeout):
     level, message = _revert_verdict(code, junit if usable else None, still, tested)
     findings.append((level, f'revert check ({len(changes)} production file(s) put back to {trusted}): {message}'))
     if level != 'FAIL' and still:
-        findings.append(warn(f'{", ".join(still)}: the tests that name these stories pass without the production change '
+        findings.append(warn(f'{", ".join(still)}: the tests that name these criteria pass without the production change '
                              '(existing behaviour, or tests that prove nothing)'))
     return findings
 
@@ -322,7 +322,7 @@ def _waivers(config):
         lines.append(f'ONBOARDING: the verify command comes from this change ({config["label"]} is not on '
                      f'{config["ref"] or "the default branch"} yet): read that file before approving')
     if config.get('junit_waiver'):
-        lines.append(f'JUnit is waived ({config["junit_waiver"]}): stories are traced by a text search, not by a test '
+        lines.append(f'JUnit is waived ({config["junit_waiver"]}): criteria are traced by a text search, not by a test '
                      'that ran')
     if not config.get('revert_check'):
         lines.append('the revert check is off: nothing shows that the tests depend on the change')
@@ -401,7 +401,7 @@ def run_pinned(spec, config, timeout):
 
 def run_verification(spec, config, timeout, in_ci=False):
     """The proof, computed now: the revert check (red without the production change), then the pinned suite, then
-    every `Verify: test` story must have a passing test in the JUnit reports. (findings, payload)."""
+    every `Verify: test` criterion must have a passing test in the JUnit reports. (findings, payload)."""
     notes = [f for f in config['findings'] if f[0] == 'WARN']
     blank = {'spec': spec.repo.rel(spec.dir), 'command_exit': None}
     if config['revert_check'] and not (in_ci and spec.repo.code_dirty):  # red first: reports end on the real code
@@ -522,8 +522,8 @@ def cmd_task_done(args):
     tasks, problems = spec.tasks
     task = next((t for t in tasks or [] if t['id'] == args.task), None)
     if task is None:
-        raise UsageError(f'{args.task} is not a task in {spec.label("tickets.md")}')
-    open_criteria = [fail(f'{spec.label("tickets.md")}:{c["line"]}: {task["id"]} acceptance criterion not ticked: '
+        raise UsageError(f'{args.task} is not a task in {spec.label(spec.tasks_name)}')
+    open_criteria = [fail(f'{spec.label(spec.tasks_name)}:{c["line"]}: {task["id"]} acceptance criterion not ticked: '
                           f'{c["text"][:80]}') for c in task.get('criteria', []) if not c['done']]
     if open_criteria:  # the implementer ticks each criterion once a test shows it; done means all of them
         return finding_result(open_criteria, {'spec': spec.repo.rel(spec.dir), 'task': task['id'],
@@ -537,20 +537,20 @@ def cmd_task_done(args):
     payload = {'spec': spec.repo.rel(spec.dir), 'task': task['id'], 'command_exit': code, 'ticked': False,
                'output_tail': tail}
     if code != 0:
-        findings.append(fail(f'{task["id"]}: command exited {code}; tickets.md unchanged\n{tail}'))
+        findings.append(fail(f'{task["id"]}: command exited {code}; {spec.tasks_name} unchanged\n{tail}'))
         return finding_result(findings, payload)
     with spec_lock(spec.dir):  # the plan may have changed while the command ran: re-read, tick by ID
-        if not _tick(spec.dir / 'tickets.md', task['id']):
-            findings.append(fail(f'{task["id"]} is no longer in {spec.label("tickets.md")}; nothing ticked'))
+        if not _tick(spec.dir / spec.tasks_name, task['id']):
+            findings.append(fail(f'{task["id"]} is no longer in {spec.label(spec.tasks_name)}; nothing ticked'))
             return finding_result(findings, payload)
     payload.update(ticked=True)
     return finding_result(findings + [('OK', f'{task["id"]} done')], payload)
 
 
 def _tick(plan, task_id):
-    """Set the ticket's `Status:` to done."""
+    """Set the task's `Status:` to done."""
     text, newline = read_for_edit(plan)
-    tasks, _ = parse_tickets(text, plan.name)
+    tasks, _ = parse_tasks(text, plan.name)
     task = next((t for t in tasks if t['id'] == task_id), None)
     if task is None:
         return False
@@ -568,8 +568,9 @@ def cmd_approve(args):
     """Record who approved the spec (or, with --plan, the plan) in the README. A person's act: hooks/ship-gate.py
     refuses it to the model unless the user typed it or the request delegated the decisions."""
     spec = spec_arg(args)
-    name = 'tickets.md' if args.plan else 'spec.md'
-    if not (spec.dir / name).is_file():
+    name = 'plan.md' if args.plan else 'spec.md'
+    inflight = args.plan and spec.tasks_name == 'tickets.md'  # a spec on 8.0.0's tickets.md has no plan.md
+    if not (spec.dir / name).is_file() and not inflight:
         raise UsageError(f'{spec.label(name)} does not exist: nothing to approve')
     by = args.by
     if not by:
@@ -710,39 +711,59 @@ updated: {today}
 ---
 # {slug}
 
-Spec: `spec.md`. Plan: `tickets.md`. Handoff for a fresh session: `PROGRESS.md`.
+Spec: `spec.md`. Plan: `plan.md`, tasks: `tasks.md`. Handoff for a fresh session: `PROGRESS.md`.
 """
-SPEC_SKELETON = """# {slug}
+SPEC_SKELETON = """# SPEC: {slug}
 
-<!-- Template: references/aidlc.md. User story n is requirement {key}-n; tests reference it as {key}-n. -->
+<!-- Template: references/aidlc.md. Criterion n is requirement {key}-n; tests reference it as {key}-n.
+     One to three pages. No technology choices, file paths or code except what a contract fixes. -->
 
-## Problem Statement
+## Goal
+<!-- 1-2 sentences: what we build and why. -->
 
-## Solution
+## Context
+<!-- Short bullets about the existing system. Every assumption: `Assumption: <it> (source: <where> | no source)`. -->
 
-## User Stories
+## Constraints
+<!-- What must not break. A trust boundary adds `### Security`: assets, threats, numbered controls. -->
 
-## Implementation Decisions
+## Contracts
+<!-- Only for `contract: external`: each interface once, with its source page or path; the API's result rules in one place. -->
 
-## Testing Decisions
+## Acceptance Criteria
+<!-- - [ ] {key}-1: <independently testable; name the test or check that proves it> (Verify: check — <command>)
+     Risky change (money, data, security, external integration): add failure-mode, concurrency, observability, rollback. -->
 
-## Out of Scope
-
-## Further Notes
+## Non-Goals
+<!-- What is explicitly out of scope. -->
 """
-TICKETS_SKELETON = """# Plan — {slug}
+PLAN_SKELETON = """# PLAN: {slug}
 
-Approach and trade-offs: write them here, then one ticket per task below.
+<!-- Written from spec.md and the code; approved with `aidlc approve {slug} --plan`. No implementation code. -->
+
+## Approach
+<!-- How, in a few lines. -->
+
+## Trade-offs
+<!-- Each real alternative and why not. -->
+
+## Files Affected
+<!-- Paths, new or changed. -->
+
+## Sequencing
+<!-- What first, and why. -->
+"""
+TASKS_SKELETON = """# Tasks — {slug}
 
 <!--
-## T1: <vertical slice title>
+## T1: <one verb, one outcome>
 Blocked by: none
 Covers: {key}-1..{key}-3
 Status: ready-for-agent        (aidlc task-done sets: done)
 What to build: <end-to-end behaviour, from the user's side>
-- [ ] <acceptance criterion: an objective done check>
-Test: <command>                (optional: default for aidlc task-done)
-Files: <glob>, <glob>          (optional: needed to run tickets in parallel)
+- [ ] <done check: an objective result>
+Test: <a test or command>      (default for aidlc task-done)
+Files: <glob>, <glob>          (optional: needed to run tasks in parallel; at most 3 files across layers)
 -->
 """
 PROGRESS_SKELETON = """# Progress — {slug}
@@ -775,7 +796,7 @@ def cmd_init(args):
     values = {'key': args.key, 'slug': target.name, 'today': today()}
     written = []
     for name, skeleton in (('README.md', README_SKELETON), ('spec.md', SPEC_SKELETON),
-                           ('tickets.md', TICKETS_SKELETON), ('PROGRESS.md', PROGRESS_SKELETON)):
+                           ('plan.md', PLAN_SKELETON), ('tasks.md', TASKS_SKELETON), ('PROGRESS.md', PROGRESS_SKELETON)):
         if not (target / name).exists():
             (target / name).write_text(skeleton.format(**values), encoding='utf-8')
             written.append(name)

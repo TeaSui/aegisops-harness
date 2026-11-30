@@ -1,4 +1,4 @@
-"""The gate of each stage. Every gate reads files only (README frontmatter, spec.md, tickets.md, review.md, ship.md);
+"""The gate of each stage. Every gate reads files only (README frontmatter, spec.md, plan.md, tasks.md, review.md, ship.md);
 the suite is run by `aidlc verify`, `aidlc advance SPEC verified` and `aidlc ci`, never read back from a log."""
 from aidlc_lib.core import *  # noqa: F401,F403
 from aidlc_lib.parsers import *  # noqa: F401,F403
@@ -24,7 +24,7 @@ def gate_accepted(spec):
             if other != spec.dir and Spec(other, spec.repo).meta.get('key') == key:
                 findings.append(fail(f'{readme}: key {key} is also used by {spec.repo.rel(other)}'))
     findings += spec.requirements[1]
-    findings += _security(spec)
+    findings += _security(spec) + _contracts_hint(spec)
     approval = _signed(spec, 'approved_by', f'aidlc approve {spec.slug}')
     if spec.repo.fast:
         return findings + [warn('contract gate not run (fast status)')] + approval
@@ -45,20 +45,41 @@ def _security(spec):
     text, _ = read_text(spec.dir / 'spec.md', spec.label('spec.md'))
     if text is not None and spec_security(text):
         return []
-    return [fail(f'{spec.label("spec.md")}: Implementation Decisions has no security decisions (a "### Security" '
-                 'heading or a "**Security**" bullet: assets, threats, controls), or set README '
+    return [fail(f'{spec.label("spec.md")}: Constraints has no security controls (a "### Security" subsection or '
+                 'a "**Security**" bullet: assets, threats, numbered controls), or set README '
                  'security: not-applicable — <reason>')]
+
+
+def _contracts_hint(spec):
+    if spec.meta.get('contract', '').strip().lower() != 'external':
+        return []
+    text, _ = read_text(spec.dir / 'spec.md', spec.label('spec.md'))
+    if text is None or 'contracts' in section_ranges(strip_noise(text)):
+        return []
+    return [warn(f'{spec.label("spec.md")}: contract: external but no "## Contracts" section (each interface once, '
+                 'with its source)')]
 
 
 def gate_planned(spec):
     reqs = spec.requirements[0]
     tasks, problems = spec.tasks
-    findings = earlier(gate_accepted(spec)) + problems
+    findings = earlier(gate_accepted(spec)) + problems + _plan_doc(spec)
     findings += _signed(spec, 'plan_approved_by', f'aidlc approve {spec.slug} --plan')
     if tasks is None:
-        return unique(findings + (spec.missing('tickets.md') if not problems else []))
+        return unique(findings + (spec.missing(spec.tasks_name) if not problems else []))
     ids = [r['id'] for r in reqs if r['verify'] != 'none'] if reqs is not None else None
-    return unique(findings + plan_findings(tasks, ids, spec.label('tickets.md')))
+    return unique(findings + plan_findings(tasks, ids, spec.label(spec.tasks_name)))
+
+
+def _plan_doc(spec):
+    """plan.md with its four sections. A spec still on 8.0.0's tickets.md (the approach was written at its top) only warns."""
+    text, error = read_text(spec.dir / 'plan.md', spec.label('plan.md'))
+    if text is None:
+        if error:
+            return [fail(error)]
+        return [warn(f'{spec.label("plan.md")}: missing (a tickets.md spec predates it)')] \
+            if spec.tasks_name == 'tickets.md' else spec.missing('plan.md')
+    return plan_doc_findings(text, spec.label('plan.md'))
 
 
 def gate_building(spec):
@@ -74,14 +95,14 @@ def gate_building(spec):
 
 
 def gate_verified(spec):
-    """What the files show: every ticket done with its criteria ticked, every `Verify: test` story named by a test.
+    """What the files show: every task done with its criteria ticked, every `Verify: test` criterion named by a test.
     That the suite is green is not read from here: `advance verified`, `verify` and `ci` run it."""
     findings = earlier(gate_planned(spec))
     for task in spec.tasks[0] or []:
-        where = f'{spec.label("tickets.md")}:{task["line"]}'
+        where = f'{spec.label(spec.tasks_name)}:{task["line"]}'
         if not task['done']:
             findings.append(fail(f'{where}: {task["id"]} is not done (aidlc task-done)'))
-        findings += [fail(f'{spec.label("tickets.md")}:{c["line"]}: {task["id"]} acceptance criterion not ticked: '
+        findings += [fail(f'{spec.label(spec.tasks_name)}:{c["line"]}: {task["id"]} acceptance criterion not ticked: '
                           f'{c["text"][:80]}') for c in task.get('criteria', []) if not c['done']]
     for req in spec.requirements[0] or []:
         if req['verify'] == 'test' and not spec.repo.tests_referencing(req['id']):
@@ -107,7 +128,7 @@ def _revert_verdict(code, junit, still_green, tested):
     if code == 0:
         return fail('the suite still passes without the production change: no test depends on it')
     if isinstance(junit, dict) and tested and set(tested) <= set(still_green):
-        return fail(f'every story test of this spec still passes without the production change '
+        return fail(f'every criterion test of this spec still passes without the production change '
                     f'({", ".join(still_green)}): the suite went red for another reason')
     return 'OK', f'the suite goes red without the production change (exit {code})'
 

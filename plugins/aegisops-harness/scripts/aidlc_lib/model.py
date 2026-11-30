@@ -225,24 +225,30 @@ class Spec:
         key = self.meta.get('key', '')
         return key if KEY.match(key) else ''
 
-    spec_name = 'spec.md'
-    plan_name = 'tickets.md'
 
     @cached_property
     def requirements(self):
-        """(stories of this spec or None, parse findings + spec_findings)."""
+        """(acceptance criteria of this spec or None, parse findings + spec_findings)."""
         text, error = read_text(self.dir / 'spec.md', self.label('spec.md'))
         if text is None:
             return None, [fail(error)] if error else self.missing('spec.md')
         try:
-            stories, findings = parse_spec(text, self.label('spec.md'), self.key or 'KEY')
+            criteria, findings = parse_spec(text, self.label('spec.md'), self.key or 'KEY')
         except Exception as err:  # a parser bug must surface as a finding, never as a traceback
             return None, [fail(f'{self.label("spec.md")}: cannot be parsed ({err.__class__.__name__}: {err})')]
-        return stories, findings + spec_findings(text, self.label('spec.md'), stories)
+        return criteria, findings + spec_findings(text, self.label('spec.md'), criteria)
+
+    @property
+    def tasks_name(self):
+        """tasks.md; tickets.md (the 8.0.0 name) when that is the file the spec has."""
+        return 'tickets.md' if not (self.dir / 'tasks.md').is_file() and (self.dir / 'tickets.md').is_file() else 'tasks.md'
 
     @cached_property
     def tasks(self):
-        return self._parse('tickets.md', parse_tickets)
+        tasks, findings = self._parse(self.tasks_name, parse_tasks)
+        if self.tasks_name == 'tickets.md':
+            findings = [warn(f'{self.label("tickets.md")}: rename it to tasks.md (read as tasks.md for now)')] + findings
+        return tasks, findings
 
     @cached_property
     def review(self):
