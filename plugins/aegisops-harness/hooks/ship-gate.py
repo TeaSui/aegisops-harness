@@ -75,7 +75,7 @@ def typed_commands(transcript):
     return found
 
 
-ANSWER = re.compile(r'"Approve (spec|plan) (\S+)[^"]*"\s*=\s*"Approve\b')
+ANSWER = re.compile(r'"Approve (spec|plan) ([\w./-]+)[^"]*"\s*=\s*"Approve\b')
 
 
 def _text(body):

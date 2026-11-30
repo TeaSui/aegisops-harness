@@ -292,6 +292,8 @@ class ApproveGuardTest(ShipGateTest):
         other = self.answered('Approve spec pay-v2 as written?', 'Approve spec as written (Recommended)', 'e2')
         self.assertEqual(self.approve(AIDLC + ' approve pay', [start, *other]).returncode, 2)
         self.assertEqual(self.approve(AIDLC + ' approve pay-v2', [start, *other]).returncode, 0)
+        punctuated = self.answered('Approve spec refunds: the refund flow, as written?', 'Approve spec as written', 'e3')
+        self.assertEqual(self.approve(AIDLC + ' approve refunds', [start, *punctuated]).returncode, 0)
 
     def test_an_approval_that_cannot_be_marked_spent_is_not_granted(self):
         start = typed('aidlc', 'Add pay.')
