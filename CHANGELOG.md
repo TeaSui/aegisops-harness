@@ -1,5 +1,13 @@
 # Changelog
 
+## 8.3.1 — 2026-12-05
+
+### Added
+- **Acceptance criteria are ticked by the engine.** `aidlc advance <f> verified`, once it succeeds, changes `- [ ]` to `- [x]` in spec.md for every `Verify: test` criterion with a passing test in the proof (all traced ones when JUnit is waived); `Verify: check|manual|none` boxes are left to the main session. Nothing else in the file changes; a failed advance and `aidlc verify` write nothing. `advance --back` to `building` or earlier unticks every criterion.
+
+### Changed
+- **The `reviewed` gate fails an unticked `Verify: test` criterion** (re-run `aidlc advance <f> verified`) and warns, naming them, for unticked `Verify: check|manual` criteria. `none` criteria and numbered-list criteria are never reported. The review, verify, spec, plan and build skills and the README say who ticks what.
+
 ## 8.3.0 — 2026-12-04
 
 Stay close to the book: features that *AI-Native Software Engineering* (chapters 5-10) does not teach and nothing in the plugin needs are deleted. The two approvals, the single reviewer, the contract rules, the docs commands, the question rounds, the task list, the three test runs, the TDD and secret gates, the ship gate and `aidlc ci`, PROGRESS.md and Learn, and the `deferred:` / `resolved:` guard stay.
