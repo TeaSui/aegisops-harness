@@ -363,7 +363,20 @@ class TickCriteriaTest(ConfigCase):
         self.assertEqual(code, 0, out + err)
         self.assertEqual(self.spec_bytes(), numbered.encode())
         self.spec_file('review.md', REVIEW)
-        self.assertEqual([m for level, m in aidlc.check(self.spec, 'reviewed') if level == 'FAIL'], [])
+        findings = aidlc.check(self.spec, 'reviewed')
+        self.assertEqual([m for level, m in findings if level == 'FAIL'], [])
+        self.assertFalse([m for level, m in findings if 'not ticked' in m or 'RFD-2' in m])
+
+    def test_tick_8_a_numbered_list_is_never_edited_back_or_forward(self):
+        numbered = SPEC.replace('- [ ] RFD-1: ', '1. ').replace('- [ ] RFD-2: ', '2. ')
+        self.config_on_main('true')
+        self.ready(test_text=TICK_TEXT, spec=numbered)
+        self.spec_file('spec.md', numbered)
+        self.assertEqual(self.cli('advance', 'refunds', 'verified')[0], 0)
+        code, out, err = self.cli('advance', 'refunds', 'building', '--back', '--reason', 'rework')
+        self.assertEqual(code, 0, out + err)
+        self.assertEqual(self.spec_bytes(), numbered.encode())
+        self.assertNotIn(b'[x]', self.spec_bytes())
 
 
 class ThreeRunsTest(ConfigCase):
