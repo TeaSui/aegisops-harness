@@ -1,5 +1,12 @@
 # Changelog
 
+## 8.1.1 — 2026-12-01
+
+The package no longer ships development tools.
+
+### Removed
+- `scripts/check-setup.py` and `scripts/map.py` leave the plugin package (38 files, 291 KB instead of 40 files, 321 KB). They are development tools (structure checks, the generated HOW-IT-WORKS.md) and now live in `tools/` at the repository root; CI, the tests and the description lint use them from there: `python3 tools/check-setup.py`, `python3 tools/map.py`.
+
 ## 8.1.0 — 2026-12-01
 
 The two docs commands are back.

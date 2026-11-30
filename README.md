@@ -42,7 +42,7 @@ Releases are driven by `version` in `plugins/aegisops-harness/.claude-plugin/plu
 | [`gitleaks`](https://github.com/gitleaks/gitleaks) | Secret gate on `git commit` / `git push` (fails closed when missing) |
 | `gh` (GitHub) or Bitbucket Cloud credentials | Opening, checking and merging PRs (`scripts/pr.py`), the ship gate |
 | `.aidlc.json` in the target repository | Pins the verify command the gates trust (`aidlc config init`); without it `aidlc verify` stops |
-| `ruby` (optional) | Full YAML parsing in `scripts/check-setup.py` and `scripts/check-contract.py` (when PyYAML is absent) |
+| `ruby` (optional) | Full YAML parsing in `tools/check-setup.py` and `scripts/check-contract.py` (when PyYAML is absent) |
 
 ### Bitbucket Cloud
 
@@ -114,10 +114,10 @@ Trust model: prompts advise, and hooks guard the default path (a session that fo
 ## ✅ Validating changes
 
 ```bash
-python3 plugins/aegisops-harness/scripts/check-setup.py                 # manifests, frontmatter, references, no model-invocable skill, map freshness, version drift
+python3 tools/check-setup.py                                            # manifests, frontmatter, references, no model-invocable skill, map freshness, version drift
 python3 -m unittest discover -s tests          # gitleaks on PATH runs the secret-gate tests too
 python3 plugins/aegisops-harness/scripts/aidlc.py ci --base origin/main # this repository's own lifecycle gate (.aidlc.json)
-python3 plugins/aegisops-harness/scripts/map.py                         # regenerate HOW-IT-WORKS.md after changing skills, agents or hooks
+python3 tools/map.py                                                    # regenerate HOW-IT-WORKS.md after changing skills, agents or hooks
 python3 evals/descriptions/run.py              # description lint, free
 ```
 
