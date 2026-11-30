@@ -1,4 +1,4 @@
-"""The repository and the spec folder: git reads, the code fingerprint and every artifact, parsed once."""
+"""The repository and the spec folder: git reads and every artifact, parsed once."""
 from aidlc_lib.core import *  # noqa: F401,F403
 from aidlc_lib.parsers import *  # noqa: F401,F403
 from aidlc_lib.graph import *  # noqa: F401,F403
@@ -20,22 +20,6 @@ def repo_root(path):
     if path.parent.name == 'specs' and path.parent.parent.name == 'docs':
         return path.parents[2]
     return probe
-
-
-def blob_id(path):
-    """The git blob ID of a file (a symlink hashes its target path, as git does), or None when unreadable."""
-    try:
-        data = os.readlink(path).encode('utf-8', 'surrogateescape') if os.path.islink(path) else path.read_bytes()
-    except OSError:
-        return None
-    return hashlib.sha1(b'blob %d\0' % len(data) + data).hexdigest()
-
-
-def _digest(entries):
-    digest = hashlib.sha256()
-    for path in sorted(entries):
-        digest.update(f'{path}\0{entries[path]}\n'.encode('utf-8', 'surrogateescape'))
-    return digest.hexdigest()
 
 
 class Repo:
@@ -87,72 +71,27 @@ class Repo:
             found += [self.rel(os.path.join(folder, name)) for name in names]
         return sorted(found)
 
-    # -- code fingerprint: sha256 over sorted (path, git blob ID) of every file not matched by NOT_CODE ------------
-    def _hash_paths(self, paths):
-        """{path: blob ID} for files whose content git has not recorded (modified or untracked)."""
-        ids, batch = {}, [p for p in paths if '\n' not in p]
-        result = self.git('hash-object', '--stdin-paths', stdin=''.join(f'{p}\n' for p in batch)) if batch else None
-        hashed = result.stdout.split() if result is not None and result.returncode == 0 else []
-        if len(hashed) == len(batch):
-            ids.update(zip(batch, hashed))
-        for path in paths:
-            if path not in ids:
-                ids[path] = blob_id(self.root / path)
-        return {p: v for p, v in ids.items() if v}
-
-    def _working_entries(self):
+    def code_changes(self):
+        """Sorted repo-relative paths of uncommitted code (staged, modified or untracked): what `git status` lists
+        outside docs, specs, changelogs and licences."""
         if not self.is_git:
-            return {rel: blob_id(self.root / rel) for rel in self.files if not NOT_CODE.search(rel)}
-        staged = self._z('ls-files', '-s', '-z') or []
-        entries, todo = {}, set()
-        for line in staged:
-            meta, _, path = line.partition('\t')
-            mode, sha, stage = (meta.split() + ['', '', ''])[:3]
-            if NOT_CODE.search(path):
-                continue
-            entries[path] = sha
-            if stage != '0':  # merge conflict: hash what is on disk
-                todo.add(path)
-        changed = (self._z('ls-files', '-m', '-z') or []) + (self._z('ls-files', '-o', '--exclude-standard', '-z') or [])
-        todo |= {p for p in changed if not NOT_CODE.search(p)}
-        for path in todo:
-            target = self.root / path
-            if os.path.isdir(target) and not os.path.islink(target):
-                continue  # a submodule keeps its recorded commit
-            entries.pop(path, None)  # deleted files leave the fingerprint
-        present = sorted(p for p in todo if os.path.lexists(self.root / p) and not
-                         (os.path.isdir(self.root / p) and not os.path.islink(self.root / p)))
-        entries.update(self._hash_paths(present))
-        return entries
+            return []
+        result = self.git('status', '--porcelain', '--untracked-files=all', '-z')
+        if result is None or result.returncode != 0:
+            return []
+        entries = [e for e in result.stdout.split('\0') if e]
+        paths = []
+        for index, entry in enumerate(entries):
+            path = entry[3:]
+            if entry[:1] in 'RC' or entry[1:2] in 'RC':
+                continue  # the next entry is the rename's origin, not a change of its own
+            paths.append(path)
+        return sorted(p for p in paths if not NOT_CODE.search(p))
 
-    @cached_property
-    def fingerprint(self):
-        return _digest(self._working_entries())
-
-    def fingerprint_at(self, rev):
-        """Fingerprint of a commit (same exclusions); None outside git or for an unknown revision."""
-        if not self.is_git or not rev or str(rev).startswith('-'):
-            return None
-        resolved = self.git('rev-parse', '--verify', '--quiet', f'{rev}^{{commit}}')
-        if resolved is None or resolved.returncode != 0:
-            return None
-        tree = self._z('ls-tree', '-r', '-z', '--full-tree', resolved.stdout.strip())
-        if tree is None:
-            return None
-        entries = {}
-        for line in tree:
-            meta, _, path = line.partition('\t')
-            if not NOT_CODE.search(path):
-                entries[path] = meta.split()[2]
-        return _digest(entries)
-
-    @cached_property
+    @property
     def code_dirty(self):
-        """Whether the working tree's code differs from HEAD (staged, unstaged or untracked)."""
-        if not self.is_git:
-            return False
-        head = self.fingerprint_at('HEAD')
-        return self.fingerprint != head if head is not None else bool(self._working_entries())
+        """Whether the working tree holds uncommitted code."""
+        return bool(self.code_changes())
 
     # -- tests and specs ---------------------------------------------------------------------------------------
     @cached_property
@@ -241,7 +180,6 @@ class Spec:
         self.dir = pathlib.Path(path).resolve()
         self.repo = repo if repo is not None else Repo(repo_root(self.dir))
         self.slug = self.dir.name
-        self.fresh = {}  # {kind: event} produced by this run (`aidlc ci`); read instead of the ledger's line
 
     def label(self, name):
         return self.repo.rel(self.dir / name)
@@ -272,13 +210,6 @@ class Spec:
         status = meta.get('status') or 'proposed'
         if status not in STAGES + SIDE:
             findings.append(fail(f'{label}: status: {status} is not an AIDLC stage'))
-        schema = meta.get('schema')
-        if schema not in (None, ''):  # absent: schema 1, what every spec before the field looked like
-            if not str(schema).isdigit() or int(schema) < 1:
-                findings.append(fail(f'{label}: schema: {schema!r} is not a version number'))
-            elif int(schema) > SCHEMA:
-                findings.append(fail(f'{label}: schema {schema} is newer than this plugin reads ({SCHEMA}): update the '
-                                     'plugin before working on this spec'))
         return meta, text, findings
 
     @property
@@ -294,51 +225,24 @@ class Spec:
         key = self.meta.get('key', '')
         return key if KEY.match(key) else ''
 
-    @property
-    def legacy_spec(self):
-        """requirements.md (+ spec-check.md, security.md) instead of spec.md: specs written before 3.3.0."""
-        return not (self.dir / 'spec.md').is_file() and (self.dir / 'requirements.md').is_file()
-
-    @property
-    def spec_name(self):
-        return 'requirements.md' if self.legacy_spec else 'spec.md'
-
-    @property
-    def plan_name(self):
-        if (self.dir / 'tickets.md').is_file():
-            return 'tickets.md'
-        return 'plan.md' if (self.dir / 'plan.md').is_file() or self.legacy_spec else 'tickets.md'
-
-    @cached_property
-    def parsed_requirements(self):
-        if self.legacy_spec:
-            return self._parse('requirements.md', parse_requirements)
-        return self._parse('spec.md', lambda text, label: parse_spec(text, label, self.key or 'KEY'))
+    spec_name = 'spec.md'
+    plan_name = 'tickets.md'
 
     @cached_property
     def requirements(self):
-        """(requirements of this spec's key or None, parse findings + requirement_findings)."""
-        reqs, findings = self.parsed_requirements
-        if reqs is None:
-            return None, findings or self.missing(self.spec_name)
-        if not self.legacy_spec:
-            text, _ = read_text(self.dir / 'spec.md', self.label('spec.md'))
-            return reqs, findings + spec_findings(text or '', self.label('spec.md'), reqs)
-        return (select_requirements(reqs, self.key),
-                findings + requirement_findings(reqs, self.key, self.label('requirements.md')))
-
-    @cached_property
-    def guesses(self):
-        return self._parse('spec-check.md', parse_spec_check)
+        """(stories of this spec or None, parse findings + spec_findings)."""
+        text, error = read_text(self.dir / 'spec.md', self.label('spec.md'))
+        if text is None:
+            return None, [fail(error)] if error else self.missing('spec.md')
+        try:
+            stories, findings = parse_spec(text, self.label('spec.md'), self.key or 'KEY')
+        except Exception as err:  # a parser bug must surface as a finding, never as a traceback
+            return None, [fail(f'{self.label("spec.md")}: cannot be parsed ({err.__class__.__name__}: {err})')]
+        return stories, findings + spec_findings(text, self.label('spec.md'), stories)
 
     @cached_property
     def tasks(self):
-        return self._parse(self.plan_name, parse_tickets if self.plan_name == 'tickets.md' else parse_plan)
-
-    @cached_property
-    def ledger(self):
-        events, findings = self._parse('ledger.md', parse_ledger)
-        return events or [], findings
+        return self._parse('tickets.md', parse_tickets)
 
     @cached_property
     def review(self):
@@ -347,17 +251,6 @@ class Spec:
     @cached_property
     def ship(self):
         return self._parse('ship.md', parse_ship)
-
-    @cached_property
-    def returns(self):
-        """(stored reviewer returns in the order they were recorded, findings)."""
-        items, findings = [], []
-        for path in sorted((self.dir / RETURNS).glob('*.md')) if (self.dir / RETURNS).is_dir() else []:
-            item, problems = self._parse(f'{RETURNS}/{path.name}', parse_return)
-            findings += problems
-            if item is not None:
-                items.append(item)
-        return items, findings
 
     @property
     def service(self):
@@ -370,24 +263,5 @@ class Spec:
         """The repository config that applies to this spec (load_config), the service's own before the root's."""
         folders = [self.service] if self.repo.root in self.service.parents else []
         return load_config(self.repo, folders + [self.repo.root])
-
-    def last(self, kind):
-        if kind in self.fresh:
-            return self.fresh[kind]
-        return next((e for e in reversed(self.ledger[0]) if e['kind'] == kind), None)
-
-    def at(self, event):
-        """Where a finding about `event` points: its ledger line, or this run."""
-        return 'this run' if event.get('fresh') else f'{self.label("ledger.md")}:{event["line"]}'
-
-
-def fp_matches(recorded, current):
-    """A recorded fingerprint (or a prefix of at least FP_MIN hex characters) matches the current one."""
-    return bool(recorded and current) and len(recorded) >= FP_MIN and current.startswith(recorded)
-
-
-def short(fp):
-    return (fp or '')[:12] or 'none'
-
 
 __all__ = [name for name in dir() if not name.startswith('__')]  # private names too: the layers above use them

@@ -78,19 +78,12 @@ def plan_findings(tasks, req_ids, label):
     """The planned gate on parsed tasks; req_ids None skips the coverage checks."""
     findings, seen = [], {}
     if not tasks:
-        if label.endswith('plan.md'):
-            return [fail(f'{label}: defines no task ("- [ ] T1: <title>" with indented fields)')]
         return [fail(f'{label}: defines no ticket ("## T1: <title>" with Blocked by:, Covers:, criteria)')]
     for task in tasks:
         where, tid = f'{label}:{task["line"]}', task['id']
         if tid in seen:
             findings.append(fail(f'{where}: duplicate task {tid} (also line {seen[tid]})'))
         seen.setdefault(tid, task['line'])
-        if not task.get('ticket'):  # legacy plan.md: every task names its owner and files
-            if not task['owner']:
-                findings.append(fail(f'{where}: {tid} has no owner'))
-            if not task['files']:
-                findings.append(fail(f'{where}: {tid} has no files'))
         if not task['covers_given']:
             findings.append(fail(f'{where}: {tid} covers nothing (add "covers: <IDs>" or "covers: none — <reason>")'))
         elif task['covers_none'] == '':
