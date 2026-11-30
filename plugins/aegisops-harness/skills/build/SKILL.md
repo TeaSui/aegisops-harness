@@ -15,4 +15,6 @@ argument-hint: "[spec slug]"
 5. **Stop and ask:** the same failure three times; a change that deletes data or needs a migration; code that contradicts the spec; a diff that touches migrations, auth, payments, infra, CI files or destructive SQL (show the diff and wait). A failure you cannot explain: reproduce it and trace it to its source before changing code.
 6. A routine choice no criterion fixes: decide, and write the choice and its reason under Decided in PROGRESS.md. A change to a criterion or constraint is a spec change: back through approval.
 
+7. **Commit.** Commit the code with a plain `git add <paths>`. When git ignores `docs/` (a global `docs/*`), force-add only the spec folder, `git add -f docs/specs/<slug>`; never `-f` on code paths, it pulls ignored files such as bytecode into the commit.
+
 Done: every task `Status: done`, code committed, PROGRESS.md updated. Next: `/aegisops-harness:verify`.

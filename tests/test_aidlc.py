@@ -307,7 +307,7 @@ class DocContractTest(Base):
 
     def test_the_run_is_visible_tasks_and_foreground_commands(self):
         root = PLUGIN
-        for stage, needles in (('aidlc', ('TaskCreate', 'TaskUpdate', 'foreground')), ('build', ('TaskCreate', 'foreground')),
+        for stage, needles in (('aidlc', ('TaskCreate', 'TaskUpdate', 'foreground')), ('build', ('TaskCreate', 'foreground', 'git add -f docs/specs/<slug>')),
                                ('verify', ('foreground', 'Monitor'))):
             text = (root / 'skills' / stage / 'SKILL.md').read_text()
             for needle in needles:
