@@ -272,5 +272,18 @@ class CheckContractTest(unittest.TestCase):
         self.assertEqual(self.failed(self.run_gate()), [])
 
 
+    def test_generator_skips_range_responses_and_declares_path_variables(self):
+        gen_spec = importlib.util.spec_from_file_location('gen_postman2', SCRIPT.parent / 'gen-postman.py')
+        gen = importlib.util.module_from_spec(gen_spec)
+        gen_spec.loader.exec_module(gen)
+        o = op()
+        o['parameters'] = [{'name': 'id', 'in': 'path', 'required': True}]
+        o['responses']['2XX'] = {'description': 'range'}
+        (self.spec / 'contracts' / 'a.openapi.json').write_text(json.dumps(full({'/u/{id}': {'get': o}})))
+        coll = gen.build(self.spec / 'contracts' / 'a.openapi.json')
+        self.assertEqual([i['name'] for i in coll['item']], ['getUser -> 200', 'getUser -> 404'])
+        self.assertIn('id', [v['key'] for v in coll['variable']])
+
+
 if __name__ == '__main__':
     unittest.main()

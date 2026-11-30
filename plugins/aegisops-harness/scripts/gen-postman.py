@@ -50,12 +50,15 @@ def build(path):
     if warn or not isinstance(doc, dict):
         raise SystemExit(f'gen-postman: {path}: {warn or "not an OpenAPI mapping"}')
     items = []
+    path_params = set()
     for (method, route), op in sorted(cc.operations(doc).items(), key=lambda kv: (kv[0][1], kv[0][0])):
         params = sorted({p.get('name') for p in (op.get('parameters') or []) if isinstance(p, dict) and p.get('in') == 'path'})
+        path_params.update(params)
         url_path = [('{{%s}}' % seg[1:-1]) if seg.startswith('{') else seg for seg in route.split('/') if seg]
         body = ((op.get('requestBody') or {}).get('content') or {}).get('application/json') or {}
-        for code in sorted(str(c) for c in (op.get('responses') or {})):
-            if code == 'default':
+        by_code = {str(c): r for c, r in (op.get('responses') or {}).items()}
+        for code in sorted(by_code):
+            if not code.isdigit():  # 'default' and ranges such as 2XX give no status to assert
                 continue
             request = {'method': method.upper(), 'header': [{'key': 'Authorization', 'value': 'Bearer {{authToken}}'},
                                                             {'key': 'Content-Type', 'value': 'application/json'}],
@@ -64,7 +67,7 @@ def build(path):
                 request['body'] = {'mode': 'raw', 'raw': json.dumps(body.get('example') or skeleton(doc, body.get('schema') or {}), indent=2, sort_keys=True)}
             lines = [f'pm.test("{op.get("operationId", route)} returns {code}", () => pm.response.to.have.status({code}));']
             if code.startswith('2'):
-                for prop in required_props(doc, op['responses'][code if code in op['responses'] else int(code)]):
+                for prop in required_props(doc, by_code[code]):
                     lines.append(f'pm.test("body has {prop}", () => pm.expect(pm.response.json()).to.have.property("{prop}"));')
             items.append({'name': f'{op.get("operationId", method + " " + route)} -> {code}', 'request': request,
                           'event': [{'listen': 'test', 'script': {'type': 'text/javascript', 'exec': lines}}]})
@@ -72,9 +75,7 @@ def build(path):
                      'description': STAMP + digest(path)},
             'item': items,
             'variable': [{'key': 'baseUrl', 'value': 'http://localhost:8080'}, {'key': 'authToken', 'value': ''}]
-                        + [{'key': p, 'value': ''} for p in sorted({q for (_, _), o in cc.operations(doc).items()
-                                                                     for q in [x.get('name') for x in (o.get('parameters') or [])
-                                                                               if isinstance(x, dict) and x.get('in') == 'path']})]}
+                        + [{'key': name, 'value': ''} for name in sorted(path_params)]}
 
 
 def main(argv=None):
