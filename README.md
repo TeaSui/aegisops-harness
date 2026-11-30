@@ -66,6 +66,8 @@ Check with `python3 <plugin>/scripts/pr.py auth` in the repository: exit 0 means
 | One stage at a time | `/aegisops-harness:spec` · `plan` · `build` · `verify` · `review` · `ship` |
 | Where is every spec, and what next | `/aegisops-harness:aidlc` (no argument) |
 | Resume after `/clear` or a new session | `/aegisops-harness:aidlc <slug>` (reads `PROGRESS.md`) |
+| After the merge: living docs and traceability | `/aegisops-harness:upgrade-service-docs <service> <feature>` |
+| A service has no living docs | `/aegisops-harness:generate-service-docs [service]` |
 | Bug fix or small change, no new decision | `/aegisops-harness:fix <bug>` |
 
 What each command loads, which gate stops it and which files it leaves: [HOW-IT-WORKS.md](HOW-IT-WORKS.md).

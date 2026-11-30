@@ -1,5 +1,16 @@
 # Changelog
 
+## 8.1.0 — 2026-12-01
+
+The two docs commands are back.
+
+### Added
+- **`/aegisops-harness:generate-service-docs [service]`** builds the living reference docs of a service that has none, from its code; **`/aegisops-harness:upgrade-service-docs <service> <feature>`** runs after the merge and folds the shipped spec into those docs. Both come back from 7.1.0 together with `references/documentation-layout.md` (the doc trees, who writes each file, the spec folder and its lifecycle).
+- `ship` points at the promote step after the merge; the bootstrap, README, HOW-IT-WORKS, the security agent and the description lint list the commands again.
+
+### Changed
+- They speak the lean lifecycle: the spec folder is `spec.md`, `plan.md`, `tasks.md`, `PROGRESS.md`, `review.md`, `ship.md`; approvals are `approved_by` and `plan_approved_by`. There is no `implemented` stage and no `aidlc trace`, so the promote step writes README `## Traceability` by hand from each criterion's task and test, sets `source_revision` and `docs_promoted`, adds a line to `PROGRESS.md` Done, and the spec stays `shipped`.
+
 ## 8.0.1 — 2026-12-01
 
 `/aegisops-harness:aidlc` stops in two places only, the spec and the plan, and each stop gives choices instead of free-text questions.

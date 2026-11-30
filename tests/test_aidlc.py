@@ -332,6 +332,21 @@ class DocContractTest(Base):
             self.assertIn('AskUserQuestion', (root / 'skills' / stage / 'SKILL.md').read_text())
         self.assertNotIn('ask the user to type', (root / 'skills' / 'spec' / 'SKILL.md').read_text())
 
+    def test_the_docs_commands_are_restored_and_speak_the_lean_lifecycle(self):
+        root = DOC.parent.parent
+        for name in ('generate-service-docs', 'upgrade-service-docs'):
+            text = (root / 'commands' / f'{name}.md').read_text()
+            self.assertTrue(text.startswith('---\ndescription:'), name)
+            self.assertIn('disable-model-invocation: true', text)
+        upgrade = (root / 'commands' / 'upgrade-service-docs.md').read_text()
+        layout = (root / 'references' / 'documentation-layout.md').read_text()
+        for gone in ('aidlc.py" trace', 'advance <spec> implemented', 'tickets.md', 'ledger.md', 'partially-implemented'):
+            self.assertNotIn(gone, upgrade)
+            self.assertNotIn(gone, layout.replace('(Problem Statement, User Stories, `tickets.md`)', ''))
+        self.assertIn('docs_promoted', upgrade)
+        self.assertIn('upgrade-service-docs', (root / 'skills' / 'ship' / 'SKILL.md').read_text())
+        self.assertIn('upgrade-service-docs', (root / 'skills' / 'session-bootstrap' / 'SKILL.md').read_text())
+
     def test_the_reference_stays_small(self):
         self.assertLess(DOC.stat().st_size, 8700)
 

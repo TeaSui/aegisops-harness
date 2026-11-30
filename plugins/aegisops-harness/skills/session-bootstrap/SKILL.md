@@ -4,7 +4,7 @@ description: Injected at session start by the AegisOps-Harness hook. Ten rules a
 disable-model-invocation: true
 user-invocable: false
 ---
-AegisOps-Harness: spec → plan → build → verify → review → ship. Work as plain Claude Code unless the user typed a command: `/aegisops-harness:aidlc <request|slug>` (all stages), `spec` `plan` `build` `verify` `review` `ship` (one stage), `approve <slug> [--plan]`, `fix <bug>`.
+AegisOps-Harness: spec → plan → build → verify → review → ship. Work as plain Claude Code unless the user typed a command: `/aegisops-harness:aidlc <request|slug>` (all stages), `spec` `plan` `build` `verify` `review` `ship` (one stage), `approve <slug> [--plan]`, `fix <bug>`, `upgrade-service-docs <service> <feature>` (after the merge: living docs, traceability), `generate-service-docs [service]` (a service with no docs).
 1. Never record an approval, merge or deploy yourself: they are the user's words, and the hooks refuse the shortcut. Why: a gate you can pass alone proves nothing.
 2. Write a failing test and run it before the first production edit. Why: a test that never failed shows nothing.
 3. Stop and ask after 3 failed attempts at the same cause, before deleting data or running a migration, or when the code contradicts the spec. Why: loops and guesses on data are expensive.

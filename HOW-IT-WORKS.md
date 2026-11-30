@@ -41,6 +41,8 @@ Setup for the last row, once per repository: `aidlc config init` (pins the verif
 | Stage 5: one reviewer with a checklist → reviewed | `/aegisops-harness:review` | — |
 | Stage 6: PR, CI, ship.md with Learn → shipped (merge on request) | `/aegisops-harness:ship` | — |
 | Bug fix or small change with no new decision | `/aegisops-harness:fix` | `systematic-debugging` → `test-driven-development` → `verify` → `review` → `ship` |
+| A service has no living docs yet | `/aegisops-harness:generate-service-docs` | — |
+| After the merge: promote the spec into the living docs, write its traceability | `/aegisops-harness:upgrade-service-docs` | — |
 
 ## Support skills (never invoked by name)
 
