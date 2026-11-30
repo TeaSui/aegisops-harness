@@ -7,13 +7,6 @@
         "upgrade-service-docs"
       ],
       "reason": "both write living docs: generate creates them when a service has none; upgrade promotes a verified or merged change into existing docs and records it on the spec"
-    },
-    {
-      "pair": [
-        "systematic-debugging",
-        "test-driven-development"
-      ],
-      "reason": "chained on purpose for bug fixes (fix and build invoke both): systematic-debugging finds the root cause, test-driven-development governs the failing test before the production edit"
     }
   ]
 }

@@ -145,7 +145,7 @@ def gate_shipped(spec):
         return unique(findings + (spec.missing('ship.md') if not problems else []))
     label = spec.label('ship.md')
     findings += _open_owner_decisions(spec)
-    return unique(findings + ship_findings(ship, label) + _ci_findings(spec, ship, label) + _changelog(spec, ship, label))
+    return unique(findings + ship_findings(ship, label) + _ci_findings(spec, ship, label))
 
 
 def _open_owner_decisions(spec):
@@ -208,21 +208,6 @@ def _ci_findings(spec, ship, label):
     if not says_green(ship['ci']):
         return [waived, fail(f'{label}:{ship["ci_line"]}: CI is not green: {ship["ci"]}')]
     return [waived]
-
-
-def _changelog(spec, ship, label):
-    version = ship['version']
-    if not version or NOT_APPLICABLE.match(version) or re.match(r'^n/?a\b', version, re.I):
-        return []
-    changelog = next((p for p in (spec.service / 'CHANGELOG.md', spec.repo.root / 'CHANGELOG.md') if p.is_file()), None)
-    if changelog is None:
-        return []
-    text, error = read_text(changelog, spec.repo.rel(changelog))
-    if text is None:
-        return [fail(error)]
-    if re.search(rf'(?<![\w.-]){re.escape(version)}(?![\w.-]*\w)', text):
-        return []
-    return [fail(f'{spec.repo.rel(changelog)} does not mention version {version} ({label})')]
 
 
 GATES = {'accepted': gate_accepted, 'planned': gate_planned, 'building': gate_building, 'verified': gate_verified,

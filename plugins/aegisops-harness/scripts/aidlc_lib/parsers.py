@@ -380,7 +380,7 @@ def review_findings(review, label):
 def parse_ship(text, label):
     meta, start = parse_frontmatter(text)
     raw, lines = strip_noise(text, fences=False), strip_noise(text)
-    ship = {'decision': (meta or {}).get('decision', ''), 'version': (meta or {}).get('version', ''),
+    ship = {'decision': (meta or {}).get('decision', ''),
             'frontmatter': meta is not None, 'sections': {}, 'ci': None, 'ci_line': None}
     for name, (head, end) in section_ranges(lines, start).items():
         ship['sections'][name] = any(x.strip() for x in raw[head + 1:end])
@@ -393,10 +393,10 @@ def parse_ship(text, label):
 
 
 def ship_findings(ship, label):
-    """Structure checks of ship.md (CI and changelog are checked by the gate)."""
+    """Structure checks of ship.md (CI is checked by the gate)."""
     findings = []
     if not ship['frontmatter']:
-        findings.append(fail(f'{label}:1: no frontmatter (decision: GO, version: …)'))
+        findings.append(fail(f'{label}:1: no frontmatter (decision: GO)'))
     if ship['decision'] != 'GO':
         findings.append(fail(f'{label}: decision is {ship["decision"] or "missing"!s}, not GO'))
     for title in ('Rollback', 'Post-release verification', 'Learn'):

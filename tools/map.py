@@ -23,12 +23,12 @@ COMMANDS = (
     ('Stage 1: spec.md, security, the spec approval', 'spec', ()),
     ('Approve a spec, or with --plan its plan (your words, not the model\'s)', 'approve', ()),
     ('Stage 2: plan.md, tasks.md, the plan approval', 'plan', ()),
-    ('Stage 3: build the tasks test-first', 'build', ('test-driven-development', 'systematic-debugging')),
+    ('Stage 3: build the tasks test-first', 'build', ('test-driven-development',)),
     ('Stage 4: the pinned full suite → verified', 'verify', ()),
     ('Stage 5: one reviewer with a checklist → reviewed', 'review', ()),
     ('Stage 6: PR, CI, ship.md with Learn → shipped (merge on request)', 'ship', ()),
     ('Bug fix or small change with no new decision', 'fix',
-     ('systematic-debugging', 'test-driven-development', 'verify', 'review', 'ship')),
+     ('test-driven-development', 'verify', 'review', 'ship')),
 )
 # Commands in commands/ with the situation they serve (their own descriptions follow in the map).
 COMMAND_FILES = {
@@ -38,7 +38,6 @@ COMMAND_FILES = {
 # Support skills: not started by the user; a stage invokes them with the Skill tool when the change calls for them.
 SUPPORT = (
     ('test-driven-development', 'build, fix: before any production code'),
-    ('systematic-debugging', 'fix; build when a test fails for an unexplained reason or a fix fails twice'),
 )
 
 # Hook script → what it does to the session (one line each; the script's docstring has the detail).

@@ -102,7 +102,6 @@ Verdict: APPROVE
 """
 SHIP = """---
 decision: GO
-version: n/a — internal service
 ---
 ## Checks
 - CI: green
@@ -774,14 +773,12 @@ class ShippedGateTest(Base):
         self.spec_file('ship.md', SHIP.replace('CI: green', 'CI: red'))
         self.assertFails(aidlc.check(self.spec, 'shipped'), 'CI is not green')
 
-    def test_changelog_must_mention_the_version(self):
+    def test_ship_md_has_no_version_and_no_changelog_check(self):
+        """8.3.0: the book does not teach a version line or a changelog gate; a leftover `version:` is ignored."""
         self.shipped_ready()
         self.write('CHANGELOG.md', '# Changelog\n## 1.0.0\n')
-        self.spec_file('ship.md', SHIP.replace('n/a — internal service', '1.2.0'))
-        self.assertFails(aidlc.check(self.spec, 'shipped'), 'does not mention version 1.2.0')
-        self.write('CHANGELOG.md', '# Changelog\n## 1.2.0\n')
+        self.spec_file('ship.md', SHIP.replace('decision: GO\n', 'decision: GO\nversion: 1.2.0\n'))
         self.assertPasses(aidlc.check(self.spec, 'shipped'))
-
 
 class AdvanceTest(Base):
     def test_one_stage_at_a_time(self):

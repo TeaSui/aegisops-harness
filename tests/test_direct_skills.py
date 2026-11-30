@@ -40,9 +40,12 @@ class DirectSkillsTest(unittest.TestCase):
     def test_no_skill_tells_the_model_to_read_another_skill_file(self):
         for path in SKILLS:
             self.assertNotRegex(path.read_text(), r'skills/[\w-]+/SKILL\.md', path.parent.name)
-        for name in ('test-driven-development', 'systematic-debugging'):
-            self.assertIn(f'`aegisops-harness:{name}`', (PLUGIN / 'skills' / 'build' / 'SKILL.md').read_text())
-            self.assertIn(f'`aegisops-harness:{name}`', (PLUGIN / 'skills' / 'fix' / 'SKILL.md').read_text())
+        for name in ('build', 'fix'):
+            self.assertIn('`aegisops-harness:test-driven-development`', (PLUGIN / 'skills' / name / 'SKILL.md').read_text())
+
+    def test_8_3_0_the_agent_and_skill_the_book_does_not_teach_are_gone(self):
+        self.assertEqual(sorted(p.name for p in (PLUGIN / 'agents').glob('*.md')), ['code-reviewer.md'])
+        self.assertFalse((PLUGIN / 'skills' / 'systematic-debugging').exists())
 
     def test_the_session_bootstrap_is_gone(self):
         self.assertFalse((PLUGIN / 'skills' / 'session-bootstrap').exists())

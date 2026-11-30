@@ -36,11 +36,11 @@ Setup for the last row, once per repository: `aidlc config init` (pins the verif
 | Stage 1: spec.md, security, the spec approval | `/aegisops-harness:spec` | — |
 | Approve a spec, or with --plan its plan (your words, not the model's) | `/aegisops-harness:approve` | — |
 | Stage 2: plan.md, tasks.md, the plan approval | `/aegisops-harness:plan` | — |
-| Stage 3: build the tasks test-first | `/aegisops-harness:build` | `test-driven-development` → `systematic-debugging` |
+| Stage 3: build the tasks test-first | `/aegisops-harness:build` | `test-driven-development` |
 | Stage 4: the pinned full suite → verified | `/aegisops-harness:verify` | — |
 | Stage 5: one reviewer with a checklist → reviewed | `/aegisops-harness:review` | — |
 | Stage 6: PR, CI, ship.md with Learn → shipped (merge on request) | `/aegisops-harness:ship` | — |
-| Bug fix or small change with no new decision | `/aegisops-harness:fix` | `systematic-debugging` → `test-driven-development` → `verify` → `review` → `ship` |
+| Bug fix or small change with no new decision | `/aegisops-harness:fix` | `test-driven-development` → `verify` → `review` → `ship` |
 | A service has no living docs yet | `/aegisops-harness:generate-service-docs` | — |
 | After the merge: promote the spec into the living docs, write its traceability | `/aegisops-harness:upgrade-service-docs` | — |
 
@@ -49,14 +49,12 @@ Setup for the last row, once per repository: `aidlc config init` (pins the verif
 | Skill | Invoked when |
 |---|---|
 | `test-driven-development` | build, fix: before any production code |
-| `systematic-debugging` | fix; build when a test fails for an unexplained reason or a fix fails twice |
 
 ## Agents
 
 | Agent | Job |
 |---|---|
 | `aegisops-harness:code-reviewer` (sonnet) | The one reviewer of the backend lifecycle |
-| `aegisops-harness:security-engineer-subagent` (sonnet) | Before trust-boundary implementation, assess authentication, permissions, sensitive data, payments, external … |
 
 ## Gates (on in every session)
 

@@ -108,7 +108,6 @@ Trust model: prompts advise, and hooks guard the default path (a session that fo
 
 | Agent | Used in | Model |
 |---|---|---|
-| `aegisops-harness:security-engineer-subagent` | spec: the `### Security` section of a trust-boundary spec | sonnet |
 | `aegisops-harness:code-reviewer` | review: the one reviewer, with a checklist | sonnet |
 
 ## ✅ Validating changes
