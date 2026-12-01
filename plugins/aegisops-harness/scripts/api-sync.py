@@ -8,27 +8,33 @@ Usage: python3 scripts/api-sync.py <spec folder|slug> | --out DIR   [--repo DIR]
 Exit 0 all good, 1 findings, 2 usage or input error.
 
 `.aidlc.json` (read from the default branch, like the verify command) has an "api" block:
-  {"api": {"start": "./gradlew bootRun",                        optional: starts the service; stopped afterwards
-           "ready": "http://localhost:8080/actuator/health",    optional: any answer below 500 means it is up
-           "openapi": "http://localhost:8080/v3/api-docs",      the document springdoc / swagger-core serves
-           "base": "http://localhost:8080"}}                    optional: default is the origin of "openapi"
-Every URL must be on localhost, 127.0.0.1 or ::1: nothing here ever calls another host.
+  {"api": {"start": "./gradlew bootRun",       optional: starts the service (stopped afterwards); ${PORT} in it, and the
+                                                environment variables PORT and SERVER_PORT, carry the port it must use
+           "ready": "/actuator/health",        optional: any answer below 500 means it is up
+           "openapi": "/v3/api-docs",          what springdoc / swagger-core serves
+           "port": 8081}}                      optional; else `server.port` of src/main/resources/application.*, else free
+"ready" and "openapi" are a path (the host is the one the service runs on) or a URL on localhost, 127.0.0.1 or ::1:
+nothing here ever calls another host. A service that already answers is used as it is.
 
-Writes contracts/<name>.openapi.json and contracts/<name>.postman_collection.json in the spec folder and sets README
-`contract: external` with a `contract_origin:` that names the running service. Smoke call per operation: path and
-required query parameters get an example value, a JSON body gets the schema's example skeleton. A status the document
-does not list, or any 5xx, fails. --read-only calls GET only. Stdlib only.
+Writes contracts/<name>.openapi.json and contracts/<name>.postman_collection.json in the spec folder (baseUrl = the host
+the service ran on, path variables = the examples) and sets README `contract: external` with a `contract_origin:`. Then it
+RUNS THE COLLECTION FILE: each operation's 2xx request exactly as Postman would send it. Fails: no answer, any 5xx, a status
+the document does not list, a 2xx without the required properties. A documented error the example data produces (a 404 for
+the example id) is a WARN: put a real id in the collection variable. --read-only sends GET only. Stdlib only.
 """
 import argparse
 import importlib.util
 import json
 import os
 import pathlib
+import re
 import signal
+import socket
 import subprocess
 import sys
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 
 HERE = pathlib.Path(__file__).resolve().parent
@@ -88,71 +94,107 @@ def stop(process):
             pass
 
 
-def param_value(doc, param):
-    schema = cc.resolve(doc, param.get('schema') or {}) or {}
-    if 'example' in param:
-        return param['example']
-    if 'example' in schema:
-        return schema['example']
-    if schema.get('enum'):
-        return schema['enum'][0]
-    if schema.get('format') == 'uuid':
-        return '00000000-0000-0000-0000-000000000000'
-    return EXAMPLES.get(schema.get('type'), 'string')
+def detect_port(folder):
+    """`server.port` of the Spring configuration under `folder` (application.properties|yml|yaml), or None."""
+    resources = pathlib.Path(folder) / 'src' / 'main' / 'resources'
+    for name in ('application.properties', 'application.yml', 'application.yaml'):
+        try:
+            text = (resources / name).read_text()
+        except OSError:
+            continue
+        if name.endswith('.properties'):
+            found = re.search(r'^\s*server\.port\s*[=:]\s*(?:\$\{[^:}]*:)?(\d+)', text, re.M)
+        else:
+            found = re.search(r'^server:[ \t]*\n(?:[ \t]+.*\n)*?[ \t]+port:[ \t]*(?:\$\{[^:}]*:)?(\d+)', text + '\n', re.M)
+        if found:
+            return int(found.group(1))
+    return None
 
 
-def build_request(doc, base, method, route, op):
-    params = [cc.resolve(doc, p) or {} for p in op.get('parameters') or []]
-    path = route
-    query = []
-    for param in params:
-        if param.get('in') == 'path':
-            path = path.replace('{%s}' % param.get('name'), urllib.request.quote(str(param_value(doc, param)), safe=''))
-        elif param.get('in') == 'query' and param.get('required'):
-            query.append('%s=%s' % (param.get('name'), urllib.request.quote(str(param_value(doc, param)), safe='')))
-    url = base.rstrip('/') + path + ('?' + '&'.join(query) if query else '')
-    body = ((op.get('requestBody') or {}).get('content') or {}).get('application/json')
-    data = json.dumps(gp.skeleton(doc, (body or {}).get('schema') or {})).encode() if body else None
-    headers = {'Accept': 'application/json'}
-    if data is not None:
-        headers['Content-Type'] = 'application/json'
-    return urllib.request.Request(url, data=data, method=method.upper(), headers=headers)
+def free_port():
+    with socket.socket() as sock:
+        sock.bind(('127.0.0.1', 0))
+        return sock.getsockname()[1]
+
+
+def variables(collection, base):
+    values = {v['key']: v.get('value', '') for v in collection.get('variable') or []}
+    values['baseUrl'] = base
+    return values
+
+
+def fill(text, values):
+    return re.sub(r'\{\{(\w+)\}\}', lambda m: str(values.get(m.group(1), m.group(0))), text)
+
+
+def run_collection(collection, doc, base, read_only):
+    """(failures, lines): the 2xx request of every operation in the Postman collection, as Postman sends it."""
+    values = variables(collection, base)
+    operations = cc.operations(doc)
+    failures, lines, seen = [], [], set()
+    for item in collection.get('item') or []:
+        script = ' '.join(((item.get('event') or [{}])[0].get('script') or {}).get('exec') or [])
+        expected = re.search(r'have\.status\((\d+)\)', script)
+        request = item.get('request') or {}
+        name = item.get('name', '?')
+        if not expected or not expected.group(1).startswith('2'):
+            continue
+        method = request.get('method', 'GET')
+        url = fill((request.get('url') or {}).get('raw', ''), values)
+        if (method, url) in seen:
+            continue
+        seen.add((method, url))
+        label = f'{name}: {method} {url}'
+        if read_only and method != 'GET':
+            lines.append(f'SKIPPED {label} (--read-only)')
+            continue
+        if re.search(r'\{\{\w+\}\}', url):
+            failures.append(f'FAIL {label}: a variable of the collection has no value')
+            continue
+        body = request.get('body', {}).get('raw') if request.get('body') else None
+        headers = {h['key']: fill(h['value'], values) for h in request.get('header') or []
+                   if h.get('key') and not (h['key'] == 'Authorization' and not values.get('authToken'))}
+        status, payload = send(url, method, fill(body, values).encode() if body else None, headers)
+        required = re.findall(r'have\.property\("([^"]+)"\)', script)
+        route = (request.get('url') or {}).get('path') or []
+        op = next((o for (m, r), o in operations.items() if m == method.lower() and
+                   [('{{%s}}' % seg[1:-1]) if seg.startswith('{') else seg for seg in r.split('/') if seg] == route), {})
+        if status is None:
+            failures.append(f'FAIL {label} -> no answer')
+        elif status >= 500:
+            failures.append(f'FAIL {label} -> {status} (server error)')
+        elif not documented(op, status):
+            failures.append(f'FAIL {label} -> {status} (status not documented in the OpenAPI document)')
+        elif str(status) != expected.group(1):
+            lines.append(f'WARN {label} -> {status}, documented, but the example data does not give {expected.group(1)}: '
+                         'put a real value in the collection variables')
+        else:
+            try:
+                parsed = json.loads(payload) if required else {}
+            except ValueError:
+                parsed = None
+            missing = [p for p in required if not isinstance(parsed, dict) or p not in parsed]
+            if missing:
+                failures.append(f'FAIL {label} -> {status} without {", ".join(missing)}')
+            else:
+                lines.append(f'OK {label} -> {status}')
+    return failures, lines
+
+
+def send(url, method, data, headers):
+    request = urllib.request.Request(url, data=data, method=method, headers=headers)
+    try:
+        with urllib.request.urlopen(request, timeout=30) as response:
+            return response.status, response.read()
+    except urllib.error.HTTPError as err:
+        return err.code, err.read()
+    except (OSError, ValueError):
+        return None, b''
 
 
 def documented(op, status):
     codes = {str(c).upper() for c in (op.get('responses') or {})}
     return str(status) in codes or f'{str(status)[0]}XX' in codes or 'DEFAULT' in codes
-
-
-def call(request):
-    try:
-        with urllib.request.urlopen(request, timeout=30) as response:
-            return response.status
-    except urllib.error.HTTPError as err:
-        return err.code
-    except (OSError, ValueError):
-        return None
-
-
-def smoke(doc, base, read_only):
-    """(findings, lines): one call per operation."""
-    findings, lines = [], []
-    for (method, route), op in sorted(cc.operations(doc).items(), key=lambda kv: (kv[0][1], kv[0][0])):
-        name = op.get('operationId') or f'{method.upper()} {route}'
-        if read_only and method != 'get':
-            lines.append(f'SKIPPED {name}: {method.upper()} {route} (--read-only)')
-            continue
-        status = call(build_request(doc, base, method, route, op))
-        label = f'{name}: {method.upper()} {route} -> {status}'
-        if status is None:
-            findings.append(f'FAIL {label} (no answer)')
-        elif status >= 500:
-            findings.append(f'FAIL {label} (server error)')
-        elif not documented(op, status):
-            findings.append(f'FAIL {label} (status not documented in the OpenAPI document)')
-        else:
-            lines.append(f'OK {label}')
-    return findings, lines
 
 
 def run(args):
@@ -185,47 +227,59 @@ def run(args):
     api = config.get('api')
     if not api:
         print('api-sync: .aidlc.json has no "api" block; add {"api": {"start": "<command>", "ready": "<url>", '
-              '"openapi": "http://localhost:<port>/v3/api-docs"}}', file=sys.stderr)
+              '"openapi": "/v3/api-docs"}}', file=sys.stderr)
         return 2
+
+    if api['openapi'].startswith('/'):  # the host is the one the service runs on
+        port = api['port'] or detect_port(config['dir']) or free_port()
+        base = f'http://127.0.0.1:{port}'
+    else:
+        base = api['base']
+        port = urllib.parse.urlsplit(base).port
+    ready = (base + api['ready']) if (api['ready'] or '').startswith('/') else api['ready']
+    openapi = (base + api['openapi']) if api['openapi'].startswith('/') else api['openapi']
+    probe = ready or openapi
 
     out = []
     process = None
     try:
-        if not (api.get('ready') and answers(api['ready'])) and not answers(api['openapi']):
-            if not api.get('start'):
-                print('FAIL the service does not answer at %s and .aidlc.json has no "api.start" to run it'
-                      % (api.get('ready') or api['openapi']))
+        if not answers(probe):
+            if not api['start']:
+                print(f'FAIL the service does not answer at {probe} and .aidlc.json has no "api.start" to run it')
                 return 1
-            process = subprocess.Popen(api['start'], shell=True, cwd=config['dir'], start_new_session=True,
-                                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-            if not wait_ready(api.get('ready') or api['openapi'], args.startup_timeout, process):
-                print('FAIL the service did not answer at %s within %ss after `%s`'
-                      % (api.get('ready') or api['openapi'], args.startup_timeout, api['start']))
+            env = dict(os.environ, PORT=str(port or ''), SERVER_PORT=str(port or ''))
+            process = subprocess.Popen(api['start'].replace('${PORT}', str(port or '')), shell=True, cwd=config['dir'],
+                                       start_new_session=True, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            if not wait_ready(probe, args.startup_timeout, process):
+                print(f'FAIL the service did not answer at {probe} within {args.startup_timeout:g}s after `{api["start"]}`')
                 return 1
-        status, body = get(api['openapi'], timeout=60)
+        status, body = get(openapi, timeout=60)
         try:
             doc = json.loads(body) if status == 200 else None
         except ValueError:
             doc = None
         if not isinstance(doc, dict) or not str(doc.get('openapi', '')).startswith('3') or not doc.get('paths'):
-            print(f'FAIL {api["openapi"]} did not return an OpenAPI 3 document with paths (status {status})')
+            print(f'FAIL {openapi} did not return an OpenAPI 3 document with paths (status {status})')
             return 1
+        doc.pop('servers', None)  # the host of this run is not part of the contract; the collection's baseUrl holds it
 
         name = args.name or (spec.service.name if spec else repo.root.name) or 'api'
-        contracts = out_dir
-        contracts.mkdir(parents=True, exist_ok=True)
-        target = contracts / f'{name}.openapi.json'
+        out_dir.mkdir(parents=True, exist_ok=True)
+        target = out_dir / f'{name}.openapi.json'
         target.write_text(json.dumps(doc, indent=2, sort_keys=True) + '\n')
-        collection = target.with_name(f'{name}.postman_collection.json')
-        collection.write_text(json.dumps(gp.build(target), indent=2, sort_keys=True) + '\n')
+        collection_file = target.with_name(f'{name}.postman_collection.json')
+        collection = gp.build(target, base)
+        collection_file.write_text(json.dumps(collection, indent=2, sort_keys=True) + '\n')
         if spec:
             set_frontmatter(spec.dir / 'README.md', {'contract': 'external', 'contract_origin':
                                                       f'generated from the running service ({api["openapi"]})'})
-        out.append(f'OK wrote {repo.rel(target)} and {repo.rel(collection)} ({len(cc.operations(doc))} operations)')
+        out.append(f'OK wrote {repo.rel(target)} and {repo.rel(collection_file)} ({len(cc.operations(doc))} operations, '
+                   f'baseUrl {base})')
 
         failed = []
         if not args.no_smoke:
-            failed, lines = smoke(doc, api['base'], args.read_only)
+            # What the user will do after importing: run the file. So the file is read back and run, not the document.
+            failed, lines = run_collection(json.loads(collection_file.read_text()), doc, base, args.read_only)
             out += lines + failed
         # The code is the truth here: a finding of the contract gate (an error envelope the service does not use) is
         # shown, not fatal; `aidlc advance` runs the gate again.

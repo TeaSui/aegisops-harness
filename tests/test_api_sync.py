@@ -30,6 +30,7 @@ def load(name, rel):
 
 sync = load('api_sync', 'scripts/api-sync.py')
 check_contract = load('check_contract', 'scripts/check-contract.py')
+gen_postman = load('gen_postman', 'scripts/gen-postman.py')
 
 DOC = {
     'openapi': '3.0.1', 'info': {'title': 'users', 'version': '1'},
@@ -164,6 +165,16 @@ class SyncTest(Base):
         self.assertIn('418', out)
         self.assertIn('not documented', out)
 
+    def test_a_collection_run_without_the_required_property_fails(self):
+        service = self.serve()
+        service.answers = {}
+        original = service.server.RequestHandlerClass.reply
+        service.server.RequestHandlerClass.reply = lambda self, code, body=b'{}': original(self, code, body)
+        self.config(self.api(service))
+        code, out = self.run_sync()
+        self.assertEqual(code, 1, out)
+        self.assertIn('without id', out)
+
     def test_a_server_error_fails_even_when_documented(self):
         doc = json.loads(json.dumps(DOC))
         doc['paths']['/users/{id}']['get']['responses']['500'] = {'description': 'boom'}
@@ -192,6 +203,46 @@ class SyncTest(Base):
         self.assertIn('WARN', out)
         self.assertIn('envelope', out)
 
+    def test_the_collection_runs_as_imported_against_the_real_host(self):
+        service = self.serve()
+        self.config(self.api(service))
+        self.assertEqual(self.run_sync('--name', 'users', '--no-smoke')[0], 0)
+        collection = json.loads((self.spec / 'contracts' / 'users.postman_collection.json').read_text())
+        variables = {v['key']: v['value'] for v in collection['variable']}
+        self.assertEqual(variables['baseUrl'], f'http://127.0.0.1:{service.port}')
+        self.assertEqual(variables['id'], 'string')
+
+    def test_a_documented_error_for_example_data_is_a_warning_not_a_failure(self):
+        service = self.serve(answers={('GET', '/users/{id}'): 404})
+        self.config(self.api(service))
+        code, out = self.run_sync()
+        self.assertEqual(code, 0, out)
+        self.assertIn('WARN getUser', out)
+        self.assertIn('404', out)
+
+    def test_a_relative_url_and_PORT_make_the_host_the_one_the_service_runs_on(self):
+        port = free_port()
+        (self.repo / 'serve.py').write_text(
+            'import os\nfrom http.server import BaseHTTPRequestHandler, HTTPServer\n'
+            f'DOC = {json.dumps(DOC)!r}\n'
+            'class H(BaseHTTPRequestHandler):\n'
+            '    def log_message(self, *a): pass\n'
+            '    def do_GET(self):\n'
+            '        body = DOC.encode() if self.path == "/v3/api-docs" else b\'{"id": "x"}\'\n'
+            '        self.send_response(200); self.send_header("Content-Type", "application/json"); self.end_headers()\n'
+            '        self.wfile.write(body)\n'
+            '    def do_POST(self):\n'
+            '        self.rfile.read(int(self.headers.get("Content-Length") or 0))\n'
+            '        self.send_response(201); self.send_header("Content-Type", "application/json"); self.end_headers()\n'
+            '        self.wfile.write(b"{}")\n'
+            'HTTPServer(("127.0.0.1", int(os.environ["SERVER_PORT"])), H).serve_forever()\n')
+        self.config({'start': f'{sys.executable} serve.py --port=${{PORT}}', 'ready': '/ready',
+                     'openapi': '/v3/api-docs', 'port': port})
+        code, out = self.run_sync('--name', 'users', '--startup-timeout', '20')
+        self.assertEqual(code, 0, out)
+        collection = json.loads((self.spec / 'contracts' / 'users.postman_collection.json').read_text())
+        self.assertEqual({v['key']: v['value'] for v in collection['variable']}['baseUrl'], f'http://127.0.0.1:{port}')
+
     def test_no_smoke_writes_the_files_and_calls_nothing(self):
         service = self.serve()
         self.config(self.api(service))
@@ -209,10 +260,11 @@ class SyncTest(Base):
             'class H(BaseHTTPRequestHandler):\n'
             '    def log_message(self, *a): pass\n'
             '    def do_GET(self):\n'
-            '        body = DOC.encode() if self.path == "/v3/api-docs" else b"{}"\n'
+            '        body = DOC.encode() if self.path == "/v3/api-docs" else b\'{"id": "x"}\'\n'
             '        self.send_response(200); self.send_header("Content-Type", "application/json"); self.end_headers()\n'
             '        self.wfile.write(body)\n'
             '    def do_POST(self):\n'
+            '        self.rfile.read(int(self.headers.get("Content-Length") or 0))\n'
             '        self.send_response(201); self.send_header("Content-Type", "application/json"); self.end_headers()\n'
             '        self.wfile.write(b"{}")\n'
             f'HTTPServer(("127.0.0.1", {port}), H).serve_forever()\n')
@@ -278,9 +330,50 @@ class ConfigTest(unittest.TestCase):
         self.assertEqual(config['api']['start'], './gradlew bootRun')
 
 
+class PortTest(unittest.TestCase):
+    def detect(self, name, text):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = pathlib.Path(tmp)
+            (folder / 'src/main/resources').mkdir(parents=True)
+            (folder / 'src/main/resources' / name).write_text(text)
+            return sync.detect_port(folder)
+
+    def test_spring_configuration_names_the_port(self):
+        self.assertEqual(self.detect('application.properties', 'a=1\nserver.port=9091\n'), 9091)
+        self.assertEqual(self.detect('application.yml', 'spring:\n  x: 1\nserver:\n  servlet:\n    a: b\n  port: 9092\n'), 9092)
+        self.assertEqual(self.detect('application.yml', 'server:\n  port: ${PORT:9093}\n'), 9093)
+
+    def test_nothing_configured_gives_none(self):
+        self.assertIsNone(self.detect('application.yml', 'spring:\n  x: 1\n'))
+
+
+class GenPostmanTest(unittest.TestCase):
+    def build(self, doc, base=None):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = pathlib.Path(tmp) / 'x.openapi.json'
+            path.write_text(json.dumps(doc))
+            return gen_postman.build(path, base)
+
+    def variables(self, collection):
+        return {v['key']: v['value'] for v in collection['variable']}
+
+    def test_the_base_url_is_the_argument_then_the_documents_server_then_the_default(self):
+        self.assertEqual(self.variables(self.build(DOC, 'http://localhost:9000/'))['baseUrl'], 'http://localhost:9000')
+        with_server = dict(DOC, servers=[{'url': 'http://kyc.local:7001'}])
+        self.assertEqual(self.variables(self.build(with_server))['baseUrl'], 'http://kyc.local:7001')
+        self.assertEqual(self.variables(self.build(DOC))['baseUrl'], 'http://localhost:8080')
+
+    def test_a_path_variable_holds_the_examples_so_the_request_runs_as_imported(self):
+        doc = json.loads(json.dumps(DOC))
+        doc['paths']['/users/{id}']['get']['parameters'][0]['schema'] = {'type': 'integer'}
+        self.assertEqual(self.variables(self.build(doc))['id'], '1')
+        doc['paths']['/users/{id}']['get']['parameters'][0]['example'] = 'u-42'
+        self.assertEqual(self.variables(self.build(doc))['id'], 'u-42')
+
+
 class SkillsTest(unittest.TestCase):
     def test_verify_and_fix_run_it_and_aidlc_config_documents_it(self):
-        for name in ('verify', 'fix'):
+        for name in ('verify', 'fix', 'build'):
             text = (PLUGIN / 'skills' / name / 'SKILL.md').read_text()
             self.assertIn('api-sync.py', text, name)
 

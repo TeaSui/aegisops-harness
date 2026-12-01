@@ -17,4 +17,6 @@ argument-hint: "[spec slug]"
 
 7. **Commit.** Commit the code with a plain `git add <paths>`. When git ignores `docs/` (a global `docs/*`), force-add only the spec folder, `git add -f docs/specs/<slug>`; never `-f` on code paths, it pulls ignored files such as bytecode into the commit.
 
+8. **API changed?** When a task added or changed an endpoint and `.aidlc.json` has an `api` block, last of all run `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/api-sync.py" <f>` (details: `verify` step 5): it writes the OpenAPI and Postman files from the running service and runs the collection. Fix what it fails here, commit the two files.
+
 Done: every task `Status: done`, code committed, PROGRESS.md updated. Next: `/aegisops-harness:verify`.

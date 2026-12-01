@@ -309,25 +309,34 @@ def parse_config(text, label):
 
 def _api_block(api, label, findings):
     """The optional "api" block (scripts/api-sync.py): the local service whose OpenAPI document is the contract.
-    Every URL must be on the loopback interface: nothing in it ever calls another host."""
+    "ready" and "openapi" are a path ("/v3/api-docs", the host is the one the service runs on) or a URL on the
+    loopback interface; "port" fixes the port; nothing in it ever calls another host."""
     if api is None:
         return None
     if not isinstance(api, dict) or not isinstance(api.get('openapi'), str):
-        findings.append(fail(f'{label}: "api" must be an object with the "openapi" URL of the local service'))
+        findings.append(fail(f'{label}: "api" must be an object with the "openapi" path or URL of the local service'))
         return None
-    block = {'start': None, 'ready': None, 'openapi': api['openapi'].strip(), 'base': None}
+    block = {'start': None, 'ready': None, 'openapi': api['openapi'].strip(), 'base': None, 'port': None}
     for key in ('start', 'ready', 'base'):
         if api.get(key) is not None and (not isinstance(api[key], str) or not api[key].strip()):
             findings.append(fail(f'{label}: "api.{key}" must be a non-empty string'))
         elif api.get(key):
             block[key] = api[key].strip()
+    port = api.get('port')
+    if port is not None:
+        if isinstance(port, int) and not isinstance(port, bool) and 0 < port < 65536:
+            block['port'] = port
+        else:
+            findings.append(fail(f'{label}: "api.port" must be a port number'))
     for key in ('ready', 'openapi', 'base'):
         value = block[key]
-        if value and (urllib.parse.urlsplit(value).scheme not in ('http', 'https')
-                      or urllib.parse.urlsplit(value).hostname not in ('localhost', '127.0.0.1', '::1')):
-            findings.append(fail(f'{label}: "api.{key}" must be an http(s) URL on localhost, 127.0.0.1 or ::1 '
-                                 '(the loopback interface): the smoke calls never leave this machine'))
-    if not block['base']:
+        if not value or (key != 'base' and value.startswith('/')):
+            continue
+        parts = urllib.parse.urlsplit(value)
+        if parts.scheme not in ('http', 'https') or parts.hostname not in ('localhost', '127.0.0.1', '::1'):
+            findings.append(fail(f'{label}: "api.{key}" must be a path such as "/v3/api-docs" or an http(s) URL on '
+                                 'localhost, 127.0.0.1 or ::1 (the loopback interface): the calls never leave this machine'))
+    if not block['base'] and not block['openapi'].startswith('/'):
         parts = urllib.parse.urlsplit(block['openapi'])
         block['base'] = f'{parts.scheme}://{parts.netloc}'
     return block

@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """Generate the Postman collection (v2.1) of an OpenAPI contract deterministically: same OpenAPI in, same collection out.
 
-Usage: python3 scripts/gen-postman.py <contracts/x.openapi.yaml|json> [-o <out>]   (default out: <stem>.postman_collection.json)
+Usage: python3 scripts/gen-postman.py <contracts/x.openapi.yaml|json> [-o <out>] [--base-url URL]   (default out: <stem>.postman_collection.json)
 
 One request per operation and documented response code (sorted by path, method, code), named "<operationId> -> <code>".
-Each request asserts the status code and, for 2xx, that every required response property is present. Variables: baseUrl,
-authToken, and one per path parameter. The collection records a short OpenAPI digest, so check-contract.py can fail a stale one.
+Each request asserts the status code and, for 2xx, that every required response property is present. Variables: baseUrl
+(--base-url, else the first absolute `servers` URL of the document, else http://localhost:8080), authToken, and one per path
+parameter, holding the parameter's example (so the request runs as imported). The collection records a short OpenAPI digest, so check-contract.py can fail a stale one.
 Stdlib only (YAML through check-contract's loader).
 """
 import importlib.util
@@ -43,16 +44,40 @@ def required_props(doc, response):
     return sorted(schema.get('required') or [])
 
 
-def build(path):
+def param_value(doc, param):
+    """The value a request uses for a path or query parameter: its example, first enum value, else a typed placeholder."""
+    schema = cc.resolve(doc, param.get('schema') or {}) or {}
+    if 'example' in param:
+        return str(param['example'])
+    if 'example' in schema:
+        return str(schema['example'])
+    if schema.get('enum'):
+        return str(schema['enum'][0])
+    if schema.get('format') == 'uuid':
+        return '00000000-0000-0000-0000-000000000000'
+    return str({'integer': 1, 'number': 1, 'boolean': 'true'}.get(schema.get('type'), 'string'))
+
+
+def base_url(doc):
+    for server in doc.get('servers') or []:
+        url = (server or {}).get('url', '') if isinstance(server, dict) else ''
+        if url.startswith(('http://', 'https://')):
+            return url.rstrip('/')
+    return 'http://localhost:8080'
+
+
+def build(path, base=None):
     path = pathlib.Path(path)
     doc, warn = cc.load(path)
     if warn or not isinstance(doc, dict):
         raise SystemExit(f'gen-postman: {path}: {warn or "not an OpenAPI mapping"}')
     items = []
-    path_params = set()
+    path_params = {}
     for (method, route), op in sorted(cc.operations(doc).items(), key=lambda kv: (kv[0][1], kv[0][0])):
-        params = sorted({p.get('name') for p in (op.get('parameters') or []) if isinstance(p, dict) and p.get('in') == 'path'})
-        path_params.update(params)
+        for p in op.get('parameters') or []:
+            p = cc.resolve(doc, p) or {}
+            if p.get('in') == 'path':
+                path_params[p.get('name')] = param_value(doc, p)
         url_path = [('{{%s}}' % seg[1:-1]) if seg.startswith('{') else seg for seg in route.split('/') if seg]
         body = ((op.get('requestBody') or {}).get('content') or {}).get('application/json') or {}
         by_code = {str(c): r for c, r in (op.get('responses') or {}).items()}
@@ -73,13 +98,18 @@ def build(path):
     return {'info': {'name': (doc.get('info') or {}).get('title', path.stem), 'schema': SCHEMA,
                      'description': STAMP + digest(path)},
             'item': items,
-            'variable': [{'key': 'baseUrl', 'value': 'http://localhost:8080'}, {'key': 'authToken', 'value': ''}]
-                        + [{'key': name, 'value': ''} for name in sorted(path_params)]}
+            'variable': [{'key': 'baseUrl', 'value': (base or base_url(doc)).rstrip('/')}, {'key': 'authToken', 'value': ''}]
+                        + [{'key': name, 'value': path_params[name]} for name in sorted(path_params)]}
 
 
 def main(argv=None):
     args = list(sys.argv[1:] if argv is None else argv)
     out = None
+    base = None
+    if '--base-url' in args:
+        i = args.index('--base-url')
+        base = args[i + 1]
+        del args[i:i + 2]
     if '-o' in args:
         i = args.index('-o')
         out = pathlib.Path(args[i + 1])
@@ -90,7 +120,7 @@ def main(argv=None):
     src = pathlib.Path(args[0])
     stem = src.name.split('.')[0] if src.name.count('.') > 1 else src.stem
     out = out or src.with_name(stem + '.postman_collection.json')
-    out.write_text(json.dumps(build(src), indent=2, sort_keys=True) + '\n')
+    out.write_text(json.dumps(build(src, base), indent=2, sort_keys=True) + '\n')
     print(f'wrote {out}')
     return 0
 
