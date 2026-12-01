@@ -11,6 +11,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from unittest import mock
@@ -204,6 +205,89 @@ class SyncTest(Base):
         self.assertIn('KYC_LOCAL_TOKEN', out)
         self.assertEqual(service.calls, [])
 
+    def test_a_redirect_is_not_followed_and_fails(self):
+        elsewhere = self.serve()
+        service = self.serve(answers={('GET', '/users/{id}'): 302})
+        original = service.server.RequestHandlerClass.reply
+
+        def redirect(handler, code, body=b'{}'):
+            if code == 302:
+                handler.send_response(302)
+                handler.send_header('Location', f'http://127.0.0.1:{elsewhere.port}/leak')
+                handler.end_headers()
+            else:
+                original(handler, code, body)
+        service.server.RequestHandlerClass.reply = redirect
+        self.config(self.api(service, token_env='KYC_LOCAL_TOKEN'))
+        with mock.patch.dict(os.environ, {'KYC_LOCAL_TOKEN': 'secret-abc'}):
+            code, out = self.run_sync()
+        self.assertEqual(code, 1)
+        self.assertEqual(elsewhere.calls, [])
+        self.assertNotIn('secret-abc', out)
+
+    def test_a_start_command_that_backgrounds_the_service_still_stops_it(self):
+        port = free_port()
+        (self.repo / 'serve.py').write_text(
+            'from http.server import BaseHTTPRequestHandler, HTTPServer\nimport json\n'
+            f'DOC = {json.dumps(DOC)!r}\n'
+            'class H(BaseHTTPRequestHandler):\n'
+            '    def log_message(self, *a): pass\n'
+            '    def do_GET(self):\n'
+            '        body = DOC.encode() if self.path == "/v3/api-docs" else b\'{"id": "x"}\'\n'
+            '        self.send_response(200); self.send_header("Content-Type", "application/json"); self.end_headers()\n'
+            '        self.wfile.write(body)\n'
+            '    def do_POST(self):\n'
+            '        self.rfile.read(int(self.headers.get("Content-Length") or 0))\n'
+            '        self.send_response(201); self.send_header("Content-Type", "application/json"); self.end_headers()\n'
+            '        self.wfile.write(b"{}")\n'
+            f'HTTPServer(("127.0.0.1", {port}), H).serve_forever()\n')
+        base = f'http://127.0.0.1:{port}'
+        self.config({'start': f'{sys.executable} serve.py &', 'ready': f'{base}/ready', 'openapi': f'{base}/v3/api-docs',
+                     'base': base})
+        code, out = self.run_sync('--startup-timeout', '20')
+        self.assertEqual(code, 0, out)
+        for _ in range(50):
+            try:
+                socket.create_connection(('127.0.0.1', port), timeout=0.2).close()
+            except OSError:
+                break
+            time.sleep(0.2)
+        with self.assertRaises(OSError):
+            socket.create_connection(('127.0.0.1', port), timeout=1).close()
+
+    def test_a_config_only_on_this_branch_does_not_start_a_command(self):
+        (self.repo / '.aidlc.json').write_text(json.dumps({
+            'schema': 1, 'verify': {'cmd': 'true', 'junit': 'none — test'},
+            'api': {'start': 'touch started', 'ready': 'http://127.0.0.1:1/ready', 'openapi': 'http://127.0.0.1:1/x'}}))
+        (self.repo / 'seed').write_text('x')
+        self.git('add', 'seed')
+        self.git('commit', '-qm', 'seed')
+        code, out = self.run_sync('--startup-timeout', '1')
+        self.assertEqual(code, 1, out)
+        self.assertIn('onboarding', out)
+        self.assertFalse((self.repo / 'started').exists())
+
+    def test_a_reused_service_is_said_so(self):
+        service = self.serve()
+        self.config(self.api(service))
+        self.assertIn('reusing', self.run_sync()[1])
+
+    def test_a_path_value_is_percent_encoded(self):
+        doc = json.loads(json.dumps(DOC))
+        doc['paths']['/users/{id}']['get']['parameters'][0]['example'] = 'a b?c'
+        service = self.serve(doc=doc)
+        self.config(self.api(service))
+        code, out = self.run_sync()
+        self.assertEqual(code, 0, out)
+        self.assertIn(('GET', '/users/a%20b%3Fc'), service.calls)
+
+    def test_a_name_cannot_leave_the_contracts_folder(self):
+        service = self.serve()
+        self.config(self.api(service))
+        code, out = self.run_sync('--name', '../evil')
+        self.assertEqual(code, 2)
+        self.assertFalse((self.spec / 'evil.openapi.json').exists())
+
     def test_a_server_error_fails_even_when_documented(self):
         doc = json.loads(json.dumps(DOC))
         doc['paths']['/users/{id}']['get']['responses']['500'] = {'description': 'boom'}
@@ -377,6 +461,10 @@ class PortTest(unittest.TestCase):
         self.assertEqual(self.detect('application.properties', 'a=1\nserver.port=9091\n'), 9091)
         self.assertEqual(self.detect('application.yml', 'spring:\n  x: 1\nserver:\n  servlet:\n    a: b\n  port: 9092\n'), 9092)
         self.assertEqual(self.detect('application.yml', 'server:\n  port: ${PORT:9093}\n'), 9093)
+
+    def test_a_nested_port_is_not_the_server_port(self):
+        self.assertEqual(self.detect('application.yml', 'server:\n  ssl:\n    port: 8443\n  port: 9094\n'), 9094)
+        self.assertIsNone(self.detect('application.yml', 'server:\n  ssl:\n    port: 8443\n'))
 
     def test_nothing_configured_gives_none(self):
         self.assertIsNone(self.detect('application.yml', 'spring:\n  x: 1\n'))

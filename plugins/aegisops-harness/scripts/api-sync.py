@@ -5,7 +5,7 @@ Postman collection from it, and call every operation once.
 Usage: python3 scripts/api-sync.py <spec folder|slug> | --out DIR   [--repo DIR] [--name NAME] [--read-only] [--no-smoke]
                                    [--startup-timeout SECONDS]
 --out DIR is for a change with no spec (`fix`): the two files go to DIR, the README and the contract gate are not touched.
-Exit 0 all good, 1 findings, 2 usage or input error.
+Exit 0 all good, 1 findings, 2 usage or input error. POSIX only (it stops the service's process group).
 
 `.aidlc.json` (read from the default branch, like the verify command) has an "api" block:
   {"api": {"start": "./gradlew bootRun",       optional: starts the service (stopped afterwards); ${PORT} in it, and the
@@ -56,11 +56,22 @@ gp = _load('gen_postman', 'gen-postman.py')
 EXAMPLES = {'integer': 1, 'number': 1, 'boolean': True}
 
 
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """A redirect is an answer, not an instruction: it could lead off this machine, with the bearer token."""
+
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+
+# No proxy (the loopback traffic and the token must not go through one) and no redirect.
+OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirect)
+
+
 def get(url, timeout=10, token=None):
     """(status, body bytes) of a GET; a connection problem is (None, b'')."""
     request = urllib.request.Request(url, headers={'Authorization': f'Bearer {token}'} if token else {})
     try:
-        with urllib.request.urlopen(request, timeout=timeout) as response:
+        with OPENER.open(request, timeout=timeout) as response:
             return response.status, response.read()
     except urllib.error.HTTPError as err:
         return err.code, err.read()
@@ -74,27 +85,35 @@ def answers(url):
 
 
 def wait_ready(url, timeout, process):
+    """True once `url` answers. A start command that exits with 0 (it daemonised the service) is waited on as well."""
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         if answers(url):
             return True
-        if process is not None and process.poll() is not None:
+        if process is not None and process.poll() not in (None, 0):
             return False
         time.sleep(0.5)
     return False
 
 
 def stop(process):
-    if process is None or process.poll() is not None:
+    """Stop the whole process group the start command made, also what it left running after its shell exited."""
+    if process is None:
         return
-    try:
-        os.killpg(process.pid, signal.SIGTERM)
-        process.wait(timeout=15)
-    except (OSError, subprocess.TimeoutExpired):
+    for sig, grace in ((signal.SIGTERM, 10), (signal.SIGKILL, 5)):
         try:
-            os.killpg(process.pid, signal.SIGKILL)
+            os.killpg(process.pid, sig)
         except OSError:
-            pass
+            break
+        deadline = time.monotonic() + grace
+        while time.monotonic() < deadline:
+            process.poll()  # reaps the shell, so a zombie leader does not keep the group "alive"
+            try:
+                os.killpg(process.pid, 0)
+            except OSError:
+                return
+            time.sleep(0.2)
+    process.poll()
 
 
 def detect_port(folder):
@@ -107,10 +126,23 @@ def detect_port(folder):
             continue
         if name.endswith('.properties'):
             found = re.search(r'^\s*server\.port\s*[=:]\s*(?:\$\{[^:}]*:)?(\d+)', text, re.M)
-        else:
-            found = re.search(r'^server:[ \t]*\n(?:[ \t]+.*\n)*?[ \t]+port:[ \t]*(?:\$\{[^:}]*:)?(\d+)', text + '\n', re.M)
-        if found:
-            return int(found.group(1))
+            if found:
+                return int(found.group(1))
+            continue
+        lines = text.splitlines()
+        for i, line in enumerate(lines):
+            if line.rstrip() == 'server:':
+                indent = None
+                for inner in lines[i + 1:]:
+                    if not inner.strip() or inner.lstrip().startswith('#'):
+                        continue
+                    here = len(inner) - len(inner.lstrip())
+                    if here == 0:
+                        break
+                    indent = here if indent is None else indent
+                    found = re.match(r'\s*port:\s*(?:\$\{[^:}]*:)?(\d+)', inner) if here == indent else None
+                    if found:
+                        return int(found.group(1))
     return None
 
 
@@ -126,8 +158,13 @@ def variables(collection, base):
     return values
 
 
-def fill(text, values):
-    return re.sub(r'\{\{(\w+)\}\}', lambda m: str(values.get(m.group(1), m.group(0))), text)
+def fill(text, values, quote=False):
+    """Replace {{name}}; with quote=True a value (not baseUrl) is percent-encoded, as it sits inside a URL path."""
+    def value(match):
+        found = values.get(match.group(1), match.group(0))
+        return urllib.parse.quote(str(found), safe='') if quote and match.group(1) != 'baseUrl' and found != match.group(0) \
+            else str(found)
+    return re.sub(r'\{\{(\w+)\}\}', value, text)
 
 
 def run_collection(collection, doc, base, read_only, token=None):
@@ -145,7 +182,7 @@ def run_collection(collection, doc, base, read_only, token=None):
         if not expected or not expected.group(1).startswith('2'):
             continue
         method = request.get('method', 'GET')
-        url = fill((request.get('url') or {}).get('raw', ''), values)
+        url = fill((request.get('url') or {}).get('raw', ''), values, quote=True)
         if (method, url) in seen:
             continue
         seen.add((method, url))
@@ -166,6 +203,9 @@ def run_collection(collection, doc, base, read_only, token=None):
                    [('{{%s}}' % seg[1:-1]) if seg.startswith('{') else seg for seg in r.split('/') if seg] == route), {})
         if status is None:
             failures.append(f'FAIL {label} -> no answer')
+        elif not op:
+            lines.append(f'WARN {label} -> {status}: this operation was not found in the OpenAPI document, so the status '
+                         'could not be checked against it')
         elif status >= 500:
             failures.append(f'FAIL {label} -> {status} (server error)')
         elif not documented(op, status):
@@ -189,7 +229,7 @@ def run_collection(collection, doc, base, read_only, token=None):
 def send(url, method, data, headers):
     request = urllib.request.Request(url, data=data, method=method, headers=headers)
     try:
-        with urllib.request.urlopen(request, timeout=30) as response:
+        with OPENER.open(request, timeout=30) as response:
             return response.status, response.read()
     except urllib.error.HTTPError as err:
         return err.code, err.read()
@@ -205,6 +245,9 @@ def documented(op, status):
 def run(args):
     repo = Repo(pathlib.Path(args.repo).resolve())
     spec = None
+    if args.name is not None and not re.fullmatch(r'[\w][\w.-]*', args.name or '') or '..' in (args.name or ''):
+        print('api-sync: --name is a file name (letters, digits, "_", "-", "."), not a path', file=sys.stderr)
+        return 2
     if args.out:
         config = load_config(repo, [repo.root])
         out_dir = pathlib.Path(args.out)
@@ -253,10 +296,16 @@ def run(args):
                   'a bearer token for the local service, then run again')
             return 1
 
-    out = []
+    out = [f'WARN {m}' for lvl, m in config.get('findings', []) if lvl == 'WARN']
     process = None
     try:
-        if not answers(probe):
+        if answers(probe):
+            out.append(f'OK reusing the service already answering at {probe}')
+        else:
+            if config.get('source') == 'onboarding' and not args.trust_onboarding:
+                print('FAIL "api.start" would run a command from an .aidlc.json that exists only on this branch '
+                      '(onboarding): a person reads it and merges it first, or passes --trust-onboarding')
+                return 1
             if not api['start']:
                 print(f'FAIL the service does not answer at {probe} and .aidlc.json has no "api.start" to run it')
                 return 1
@@ -312,6 +361,8 @@ def main(argv=None):
     parser.add_argument('--name')
     parser.add_argument('--read-only', action='store_true')
     parser.add_argument('--no-smoke', action='store_true')
+    parser.add_argument('--trust-onboarding', action='store_true',
+                        help='run api.start from an .aidlc.json that exists only on this branch')
     parser.add_argument('--startup-timeout', type=float, default=300)
     try:
         args = parser.parse_args(argv)
