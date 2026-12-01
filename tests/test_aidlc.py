@@ -293,6 +293,11 @@ class DocContractTest(Base):
         ship, _ = aidlc.parse_ship(blocks['ship.md'], 'ship.md')
         self.assertEqual(aidlc.ship_findings(ship, 'ship.md'), [])
 
+    def test_ship_learn_amends_spec_and_plan_through_approval(self):
+        ship = (PLUGIN / 'skills' / 'ship' / 'SKILL.md').read_text()
+        self.assertIn('amends `spec.md` or `plan.md`', ship)
+        self.assertIn('as amended?', ship)
+
     def test_the_two_stops_ask_with_recommended_options_and_nothing_else(self):
         root = PLUGIN
         aidlc = (root / 'skills' / 'aidlc' / 'SKILL.md').read_text()

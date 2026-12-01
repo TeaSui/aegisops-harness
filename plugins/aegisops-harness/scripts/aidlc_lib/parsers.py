@@ -1,4 +1,5 @@
 """Parsers for spec.md, plan.md, tasks.md, review.md, ship.md, .aidlc.json."""
+import urllib.parse
 from aidlc_lib.core import *  # noqa: F401,F403
 
 
@@ -302,7 +303,34 @@ def parse_config(text, label):
         findings.append(fail(f'{label}: "verify.unit" must be the command that runs the fast unit tests (omit it if none)'))
         unit = None
     return {'cmd': cmd.strip(), 'unit': unit.strip() if unit else None, 'junit': glob, 'junit_waiver': junit_waiver,
-            'ci_waiver': _switch(data.get('ci'), '"ci"', label, findings)}, findings
+            'ci_waiver': _switch(data.get('ci'), '"ci"', label, findings),
+            'api': _api_block(data.get('api'), label, findings)}, findings
+
+
+def _api_block(api, label, findings):
+    """The optional "api" block (scripts/api-sync.py): the local service whose OpenAPI document is the contract.
+    Every URL must be on the loopback interface: nothing in it ever calls another host."""
+    if api is None:
+        return None
+    if not isinstance(api, dict) or not isinstance(api.get('openapi'), str):
+        findings.append(fail(f'{label}: "api" must be an object with the "openapi" URL of the local service'))
+        return None
+    block = {'start': None, 'ready': None, 'openapi': api['openapi'].strip(), 'base': None}
+    for key in ('start', 'ready', 'base'):
+        if api.get(key) is not None and (not isinstance(api[key], str) or not api[key].strip()):
+            findings.append(fail(f'{label}: "api.{key}" must be a non-empty string'))
+        elif api.get(key):
+            block[key] = api[key].strip()
+    for key in ('ready', 'openapi', 'base'):
+        value = block[key]
+        if value and (urllib.parse.urlsplit(value).scheme not in ('http', 'https')
+                      or urllib.parse.urlsplit(value).hostname not in ('localhost', '127.0.0.1', '::1')):
+            findings.append(fail(f'{label}: "api.{key}" must be an http(s) URL on localhost, 127.0.0.1 or ::1 '
+                                 '(the loopback interface): the smoke calls never leave this machine'))
+    if not block['base']:
+        parts = urllib.parse.urlsplit(block['openapi'])
+        block['base'] = f'{parts.scheme}://{parts.netloc}'
+    return block
 
 
 def parse_review(text, label):
