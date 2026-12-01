@@ -203,11 +203,11 @@ def run_collection(collection, doc, base, read_only, token=None):
                    [('{{%s}}' % seg[1:-1]) if seg.startswith('{') else seg for seg in r.split('/') if seg] == route), {})
         if status is None:
             failures.append(f'FAIL {label} -> no answer')
+        elif status >= 500:
+            failures.append(f'FAIL {label} -> {status} (server error)')
         elif not op:
             lines.append(f'WARN {label} -> {status}: this operation was not found in the OpenAPI document, so the status '
                          'could not be checked against it')
-        elif status >= 500:
-            failures.append(f'FAIL {label} -> {status} (server error)')
         elif not documented(op, status):
             failures.append(f'FAIL {label} -> {status} (status not documented in the OpenAPI document)')
         elif str(status) != expected.group(1):
@@ -245,7 +245,7 @@ def documented(op, status):
 def run(args):
     repo = Repo(pathlib.Path(args.repo).resolve())
     spec = None
-    if args.name is not None and not re.fullmatch(r'[\w][\w.-]*', args.name or '') or '..' in (args.name or ''):
+    if args.name is not None and (not re.fullmatch(r'[\w][\w.-]*', args.name) or '..' in args.name):
         print('api-sync: --name is a file name (letters, digits, "_", "-", "."), not a path', file=sys.stderr)
         return 2
     if args.out:

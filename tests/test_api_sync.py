@@ -288,6 +288,17 @@ class SyncTest(Base):
         self.assertEqual(code, 2)
         self.assertFalse((self.spec / 'evil.openapi.json').exists())
 
+    def test_a_server_error_on_an_operation_missing_from_the_document_still_fails(self):
+        service = self.serve(answers={('GET', '/users/{id}'): 503})
+        base = f'http://127.0.0.1:{service.port}'
+        with tempfile.TemporaryDirectory() as tmp:
+            path = pathlib.Path(tmp) / 'x.openapi.json'
+            path.write_text(json.dumps(DOC))
+            collection = gen_postman.build(path, base)
+        failures, lines = sync.run_collection(collection, {'openapi': '3.0.1', 'paths': {}}, base, True)
+        self.assertEqual(len(failures), 1, (failures, lines))
+        self.assertIn('503', failures[0])
+
     def test_a_server_error_fails_even_when_documented(self):
         doc = json.loads(json.dumps(DOC))
         doc['paths']['/users/{id}']['get']['responses']['500'] = {'description': 'boom'}
