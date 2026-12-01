@@ -1,5 +1,15 @@
 # Changelog
 
+## 8.4.0 — 2026-12-01
+
+### Added
+- **`scripts/api-sync.py`: the contract and the Postman file come from the running code.** With an `api` block in `.aidlc.json` (`start`, `ready`, `openapi`, optional `port` and `token_env`) it starts the local service or uses the one already up, fetches its OpenAPI document (springdoc, swagger-core), writes `contracts/<name>.openapi.json` and `<name>.postman_collection.json`, sets README `contract: external`, and then **runs the collection file as Postman would**: no answer, a 5xx, a status the document does not list or a 2xx without its required properties fails; a documented 4xx for example data is a warning. `ready` and `openapi` are paths: the host is the one the service runs on (`api.port`, else `server.port` of its Spring configuration, else a free port; `${PORT}`, `PORT` and `SERVER_PORT` reach the start command). Every URL is on loopback; the bearer token comes from the environment variable `token_env` names and is never written. `--read-only` sends GET only; `--out DIR` serves `fix`.
+- `build` (last step) and `verify` (step 5) run it when an endpoint changed; `fix` runs it with `--out`.
+
+### Changed
+- `gen-postman.py`: `baseUrl` is `--base-url`, else the first absolute `servers` URL of the document, else `http://localhost:8080` (it was always 8080); path variables hold the parameter's example instead of an empty value, so an imported request runs.
+- `ship` Learn: a yes to "was the spec accurate" or "did the plan miss a trade-off" amends `spec.md` or `plan.md` in the PR and goes back through approval (`Approve spec <slug> as amended?`, then `aidlc approve`), with no stage change.
+
 ## 8.3.2 — 2026-12-01
 
 ### Changed

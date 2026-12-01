@@ -12,7 +12,9 @@ Exit 0 all good, 1 findings, 2 usage or input error.
                                                 environment variables PORT and SERVER_PORT, carry the port it must use
            "ready": "/actuator/health",        optional: any answer below 500 means it is up
            "openapi": "/v3/api-docs",          what springdoc / swagger-core serves
-           "port": 8081}}                      optional; else `server.port` of src/main/resources/application.*, else free
+           "port": 8081,                       optional; else `server.port` of src/main/resources/application.*, else free
+           "token_env": "KYC_LOCAL_TOKEN"}}    optional: NAME of the environment variable with a bearer token; sent to the
+                                               service, never written to a file or printed
 "ready" and "openapi" are a path (the host is the one the service runs on) or a URL on localhost, 127.0.0.1 or ::1:
 nothing here ever calls another host. A service that already answers is used as it is.
 
@@ -54,10 +56,11 @@ gp = _load('gen_postman', 'gen-postman.py')
 EXAMPLES = {'integer': 1, 'number': 1, 'boolean': True}
 
 
-def get(url, timeout=10):
+def get(url, timeout=10, token=None):
     """(status, body bytes) of a GET; a connection problem is (None, b'')."""
+    request = urllib.request.Request(url, headers={'Authorization': f'Bearer {token}'} if token else {})
     try:
-        with urllib.request.urlopen(url, timeout=timeout) as response:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
             return response.status, response.read()
     except urllib.error.HTTPError as err:
         return err.code, err.read()
@@ -127,9 +130,11 @@ def fill(text, values):
     return re.sub(r'\{\{(\w+)\}\}', lambda m: str(values.get(m.group(1), m.group(0))), text)
 
 
-def run_collection(collection, doc, base, read_only):
+def run_collection(collection, doc, base, read_only, token=None):
     """(failures, lines): the 2xx request of every operation in the Postman collection, as Postman sends it."""
     values = variables(collection, base)
+    if token:
+        values['authToken'] = token
     operations = cc.operations(doc)
     failures, lines, seen = [], [], set()
     for item in collection.get('item') or []:
@@ -240,6 +245,14 @@ def run(args):
     openapi = (base + api['openapi']) if api['openapi'].startswith('/') else api['openapi']
     probe = ready or openapi
 
+    token = None
+    if api['token_env']:
+        token = os.environ.get(api['token_env'])
+        if not token:
+            print(f'FAIL the environment variable {api["token_env"]} ("api.token_env" in .aidlc.json) is not set: export '
+                  'a bearer token for the local service, then run again')
+            return 1
+
     out = []
     process = None
     try:
@@ -253,7 +266,7 @@ def run(args):
             if not wait_ready(probe, args.startup_timeout, process):
                 print(f'FAIL the service did not answer at {probe} within {args.startup_timeout:g}s after `{api["start"]}`')
                 return 1
-        status, body = get(openapi, timeout=60)
+        status, body = get(openapi, timeout=60, token=token)
         try:
             doc = json.loads(body) if status == 200 else None
         except ValueError:
@@ -279,7 +292,7 @@ def run(args):
         failed = []
         if not args.no_smoke:
             # What the user will do after importing: run the file. So the file is read back and run, not the document.
-            failed, lines = run_collection(json.loads(collection_file.read_text()), doc, base, args.read_only)
+            failed, lines = run_collection(json.loads(collection_file.read_text()), doc, base, args.read_only, token)
             out += lines + failed
         # The code is the truth here: a finding of the contract gate (an error envelope the service does not use) is
         # shown, not fatal; `aidlc advance` runs the gate again.

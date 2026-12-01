@@ -316,12 +316,19 @@ def _api_block(api, label, findings):
     if not isinstance(api, dict) or not isinstance(api.get('openapi'), str):
         findings.append(fail(f'{label}: "api" must be an object with the "openapi" path or URL of the local service'))
         return None
-    block = {'start': None, 'ready': None, 'openapi': api['openapi'].strip(), 'base': None, 'port': None}
+    block = {'start': None, 'ready': None, 'openapi': api['openapi'].strip(), 'base': None, 'port': None, 'token_env': None}
     for key in ('start', 'ready', 'base'):
         if api.get(key) is not None and (not isinstance(api[key], str) or not api[key].strip()):
             findings.append(fail(f'{label}: "api.{key}" must be a non-empty string'))
         elif api.get(key):
             block[key] = api[key].strip()
+    token_env = api.get('token_env')
+    if token_env is not None:
+        if isinstance(token_env, str) and re.fullmatch(r'[A-Za-z_][A-Za-z0-9_]*', token_env):
+            block['token_env'] = token_env
+        else:
+            findings.append(fail(f'{label}: "api.token_env" is the NAME of the environment variable that holds the '
+                                 'bearer token, never the token itself'))
     port = api.get('port')
     if port is not None:
         if isinstance(port, int) and not isinstance(port, bool) and 0 < port < 65536:

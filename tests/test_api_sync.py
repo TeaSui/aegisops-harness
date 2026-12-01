@@ -60,6 +60,7 @@ class Service:
 
     def __init__(self, answers=None, doc=None):
         self.calls = []
+        self.auth = []
         self.answers = answers or {}
         outer = self
 
@@ -81,6 +82,7 @@ class Service:
                 if self.path == '/v3/api-docs':
                     return self.reply(200, json.dumps(doc or DOC).encode())
                 outer.calls.append((self.command, self.path))
+                outer.auth.append(self.headers.get('Authorization'))
                 shape = '/users/{id}' if self.path.startswith('/users/') else self.path
                 self.reply(outer.answers.get((self.command, shape), 201 if self.command == 'POST' else 200))
 
@@ -174,6 +176,33 @@ class SyncTest(Base):
         code, out = self.run_sync()
         self.assertEqual(code, 1, out)
         self.assertIn('without id', out)
+
+    def test_token_env_is_sent_as_bearer_and_never_written_to_a_file(self):
+        service = self.serve()
+        self.config(self.api(service, token_env='KYC_LOCAL_TOKEN'))
+        with mock.patch.dict(os.environ, {'KYC_LOCAL_TOKEN': 'secret-abc'}):
+            code, out = self.run_sync('--name', 'users')
+        self.assertEqual(code, 0, out)
+        self.assertEqual(set(service.auth), {'Bearer secret-abc'})
+        for path in (self.spec / 'contracts').iterdir():
+            self.assertNotIn('secret-abc', path.read_text(), path.name)
+        self.assertNotIn('secret-abc', out)
+
+    def test_without_token_env_no_authorization_is_sent(self):
+        service = self.serve()
+        self.config(self.api(service))
+        self.assertEqual(self.run_sync()[0], 0)
+        self.assertEqual(set(service.auth), {None})
+
+    def test_token_env_that_is_not_set_fails_and_names_the_variable(self):
+        service = self.serve()
+        self.config(self.api(service, token_env='KYC_LOCAL_TOKEN'))
+        with mock.patch.dict(os.environ):
+            os.environ.pop('KYC_LOCAL_TOKEN', None)
+            code, out = self.run_sync()
+        self.assertEqual(code, 1)
+        self.assertIn('KYC_LOCAL_TOKEN', out)
+        self.assertEqual(service.calls, [])
 
     def test_a_server_error_fails_even_when_documented(self):
         doc = json.loads(json.dumps(DOC))
@@ -321,6 +350,12 @@ class ConfigTest(unittest.TestCase):
             api = {'openapi': 'http://localhost:8080/v3/api-docs', key: 'https://staging.example.com/x'}
             config, findings = self.parse(api)
             self.assertTrue([f for f in findings if f[0] == 'FAIL' and 'loopback' in f[1]], (key, findings))
+
+    def test_token_env_must_be_a_variable_name_not_a_token(self):
+        config, findings = self.parse({'openapi': '/v3/api-docs', 'token_env': 'eyJhbGciOi.secret value'})
+        self.assertTrue([f for f in findings if f[0] == 'FAIL' and 'token_env' in f[1]], findings)
+        config, findings = self.parse({'openapi': '/v3/api-docs', 'token_env': 'KYC_TOKEN'})
+        self.assertEqual(config['api']['token_env'], 'KYC_TOKEN')
 
     def test_a_local_block_is_read(self):
         config, findings = self.parse({'start': './gradlew bootRun', 'ready': 'http://localhost:8080/actuator/health',
