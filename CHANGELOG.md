@@ -1,5 +1,10 @@
 # Changelog
 
+## 8.3.2 — 2026-12-01
+
+### Changed
+- `spec` step 1: a contract with no source is asked in rounds (recommended option first) until its source and every endpoint, path, topic and field are known, instead of once; the stop and the ban on guessing stay. `aidlc` points to it.
+
 ## 8.3.1 — 2026-12-05
 
 ### Fixed
