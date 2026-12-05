@@ -5,8 +5,8 @@ Usage: python3 scripts/gen-postman.py <contracts/x.openapi.yaml|json> [-o <out>]
 
 One request per operation and documented response code (sorted by path, method, code), named "<operationId> -> <code>".
 Each request asserts the status code and, for 2xx, that every required response property is present. Variables: baseUrl
-(--base-url, else the first absolute `servers` URL of the document, else the `server.port` the repository's Spring configuration names, else http://localhost:8080), authToken, and one per path
-parameter, holding the parameter's example (so the request runs as imported). The collection records a short OpenAPI digest, so check-contract.py can fail a stale one.
+(--base-url, else the first absolute `servers` URL of the document, else the `server.port` the repository's
+Spring configuration names, else http://localhost:8080), authToken, and one per path parameter, holding the parameter's example (so the request runs as imported). The collection records a short OpenAPI digest, so check-contract.py can fail a stale one.
 Stdlib only (YAML through check-contract's loader).
 """
 import importlib.util
@@ -90,7 +90,8 @@ def detect_port(folder):
 
 
 def repo_port(path):
-    """The `server.port` of the Spring configuration nearest above `path`, searched only inside the git repository that holds it."""
+    """The `server.port` of the Spring configuration nearest above `path`,
+    searched only inside the git repository that holds it."""
     here = pathlib.Path(path).resolve().parent
     chain = [here, *here.parents]
     root = next((i for i, folder in enumerate(chain) if (folder / '.git').exists()), None)

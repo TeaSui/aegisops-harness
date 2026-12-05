@@ -363,7 +363,7 @@ def main(argv=None):
             warning = size_warning(base and changed_lines(base, args.head or 'HEAD'), body)
             if warning:
                 print(warning, file=sys.stderr)
-            pr = api.create(args.title, body, args.base, args.head)
+            pr = api.create(args.title, body, args.base or base, args.head)
             print(pr.get('url') or json.dumps(pr))
             return 0
         if args.cmd == 'checks':
