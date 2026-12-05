@@ -116,34 +116,7 @@ def stop(process):
     process.poll()
 
 
-def detect_port(folder):
-    """`server.port` of the Spring configuration under `folder` (application.properties|yml|yaml), or None."""
-    resources = pathlib.Path(folder) / 'src' / 'main' / 'resources'
-    for name in ('application.properties', 'application.yml', 'application.yaml'):
-        try:
-            text = (resources / name).read_text()
-        except OSError:
-            continue
-        if name.endswith('.properties'):
-            found = re.search(r'^\s*server\.port\s*[=:]\s*(?:\$\{[^:}]*:)?(\d+)', text, re.M)
-            if found:
-                return int(found.group(1))
-            continue
-        lines = text.splitlines()
-        for i, line in enumerate(lines):
-            if line.rstrip() == 'server:':
-                indent = None
-                for inner in lines[i + 1:]:
-                    if not inner.strip() or inner.lstrip().startswith('#'):
-                        continue
-                    here = len(inner) - len(inner.lstrip())
-                    if here == 0:
-                        break
-                    indent = here if indent is None else indent
-                    found = re.match(r'\s*port:\s*(?:\$\{[^:}]*:)?(\d+)', inner) if here == indent else None
-                    if found:
-                        return int(found.group(1))
-    return None
+detect_port = gp.detect_port
 
 
 def free_port():

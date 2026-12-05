@@ -179,6 +179,38 @@ class BitbucketTest(Base):
         self.assertEqual((code, json.loads(out)['state']), (0, 'MERGED'))
         self.assertEqual(FakeBitbucket.state['merged'], {'merge_strategy': 'squash', 'close_source_branch': True})
 
+    def test_a_pr_over_the_size_limit_is_created_with_a_warning_unless_the_body_gives_a_reason(self):
+        (self.repo / 'big.txt').write_text('line\n' * 30)
+        self.git('add', '-A')
+        self.git('commit', '-qm', 'big')
+        env = {'AEGISOPS_HARNESS_PR_MAX_LINES': '20'}
+        code, out, err = self.cli('create', '--title', 'T', '--body', 'b', env=env)
+        self.assertEqual(code, 0, err)
+        self.assertIn('30 changed lines', err)
+        self.assertIn('Size:', err)
+        self.assertIn('pull-requests/1', out)
+        code, out, err = self.cli('create', '--title', 'T2', '--body', 'b\n\nSize: one migration, cannot be split', env=env)
+        self.assertEqual(code, 0, err)
+        self.assertNotIn('changed lines', err)
+
+    def test_a_size_line_needs_a_reason_and_a_non_positive_limit_means_the_default(self):
+        self.assertIsNotNone(pr.size_warning(30, 'b\nSize:', 20))
+        self.assertIsNotNone(pr.size_warning(30, 'b\nSize:\n\n## Test plan\nrun it', 20))
+        self.assertIsNone(pr.size_warning(30, 'b\nSize: one migration', 20))
+        old = os.environ.get('AEGISOPS_HARNESS_PR_MAX_LINES')
+        os.environ['AEGISOPS_HARNESS_PR_MAX_LINES'] = '0'
+        try:
+            self.assertIsNone(pr.size_warning(30, 'b'))
+        finally:
+            os.environ.pop('AEGISOPS_HARNESS_PR_MAX_LINES') if old is None else os.environ.update(AEGISOPS_HARNESS_PR_MAX_LINES=old)
+
+    def test_a_pr_within_the_limit_gets_no_warning(self):
+        (self.repo / 'small.txt').write_text('line\n' * 3)
+        self.git('add', '-A')
+        self.git('commit', '-qm', 'small')
+        code, _, err = self.cli('create', '--title', 'T', '--body', 'b')
+        self.assertEqual((code, err), (0, ''))
+
     def test_comments_reply_and_default_branch_commands_are_gone(self):
         """8.3.0: no skill reads or answers PR comments by script, and nothing asks for the default branch."""
         for argv in (('comments',), ('reply', '1', '5', '--body', 'x'), ('default-branch',)):

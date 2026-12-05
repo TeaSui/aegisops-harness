@@ -4,7 +4,7 @@
   pr.py provider                      github | bitbucket, and why (exit 0)
   pr.py auth                          can this session open PRs? (exit 0 yes, 1 no, with what to set)
   pr.py view [PR] [--branch B]        JSON {number, state, url, head, base, head_sha}; exit 1 when there is none
-  pr.py create --title T (--body B | --body-file F) [--base B] [--head H]     prints the PR URL
+  pr.py create --title T (--body B | --body-file F) [--base B] [--head H]     prints the PR URL; warns on stderr over 2000 changed lines unless the body has a `Size:` line
   pr.py checks [PR] [--branch B] [--watch] [--interval S] [--timeout S] [--json]
                                       exit 0 all green, 1 a check failed, 8 still pending, 2 no checks reported
   pr.py merge [PR] [--strategy squash|merge|rebase] [--delete-branch]
@@ -67,6 +67,31 @@ def provider(cwd=None):
 
 def branch(cwd=None):
     return git(['rev-parse', '--abbrev-ref', 'HEAD'], cwd)
+
+
+MAX_LINES = 2000  # no human reviews more than this meaningfully; AEGISOPS_HARNESS_PR_MAX_LINES overrides
+
+
+def changed_lines(base, head, cwd=None):
+    """Added plus deleted lines of `head` against `base` (binary files not counted), or None when git cannot tell."""
+    for ref in (f'origin/{base}', base):
+        result = subprocess.run(['git', 'diff', '--numstat', f'{ref}...{head}'], cwd=cwd, capture_output=True, text=True)
+        if result.returncode == 0:
+            return sum(int(n) for row in result.stdout.splitlines() for n in row.split('\t')[:2] if n.isdigit())
+    return None
+
+
+def size_warning(lines, body, limit=None):
+    """The warning for a PR over the size limit that gives no `Size:` reason in its body, else None. A warning, never a refusal."""
+    try:
+        limit = limit or int(os.environ.get('AEGISOPS_HARNESS_PR_MAX_LINES') or MAX_LINES)
+    except ValueError:
+        limit = MAX_LINES
+    limit = limit if limit > 0 else MAX_LINES
+    if lines is None or lines <= limit or re.search(r'^Size:[ \t]*\S', body, re.M):
+        return None
+    return (f'pr.py: {lines} changed lines (limit {limit}): keep one logical change per PR and split this one, '
+            'or add a line "Size: <why it cannot be split>" to the PR body')
 
 
 def read_body(args):
@@ -330,7 +355,15 @@ def main(argv=None):
             print(json.dumps(pr) if pr else 'no pull request for this branch')
             return 0 if pr else 1
         if args.cmd == 'create':
-            pr = api.create(args.title, read_body(args), args.base, args.head)
+            body = read_body(args)
+            try:
+                base = args.base or api.default_branch()
+            except PRError:
+                base = None  # the size warning is advice: never let it stop the PR
+            warning = size_warning(base and changed_lines(base, args.head or 'HEAD'), body)
+            if warning:
+                print(warning, file=sys.stderr)
+            pr = api.create(args.title, body, args.base or base, args.head)
             print(pr.get('url') or json.dumps(pr))
             return 0
         if args.cmd == 'checks':

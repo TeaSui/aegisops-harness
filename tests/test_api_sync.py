@@ -397,8 +397,14 @@ class SyncTest(Base):
                      'base': base})
         code, out = self.run_sync('--startup-timeout', '20')
         self.assertEqual(code, 0, out)
-        with self.assertRaises(OSError):
-            socket.create_connection(('127.0.0.1', port), timeout=1).close()
+        for _ in range(50):  # the service may take a moment to release the port after it is stopped
+            try:
+                socket.create_connection(('127.0.0.1', port), timeout=1).close()
+            except OSError:
+                break
+            time.sleep(0.1)
+        else:
+            self.fail('the service is still listening after api-sync finished')
 
     def test_a_service_that_never_answers_fails_with_the_command_named(self):
         port = free_port()
@@ -466,7 +472,7 @@ class PortTest(unittest.TestCase):
             folder = pathlib.Path(tmp)
             (folder / 'src/main/resources').mkdir(parents=True)
             (folder / 'src/main/resources' / name).write_text(text)
-            return sync.detect_port(folder)
+            return gen_postman.detect_port(folder)
 
     def test_spring_configuration_names_the_port(self):
         self.assertEqual(self.detect('application.properties', 'a=1\nserver.port=9091\n'), 9091)
@@ -496,6 +502,48 @@ class GenPostmanTest(unittest.TestCase):
         with_server = dict(DOC, servers=[{'url': 'http://kyc.local:7001'}])
         self.assertEqual(self.variables(self.build(with_server))['baseUrl'], 'http://kyc.local:7001')
         self.assertEqual(self.variables(self.build(DOC))['baseUrl'], 'http://localhost:8080')
+
+    def test_without_a_server_the_port_is_the_one_the_repository_configures(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = pathlib.Path(tmp)
+            (repo / '.git').mkdir()
+            (repo / 'src/main/resources').mkdir(parents=True)
+            (repo / 'src/main/resources/application.yml').write_text('server:\n  port: 9091\n')
+            contracts = repo / 'docs/specs/kyc/contracts'
+            contracts.mkdir(parents=True)
+            path = contracts / 'kyc.openapi.json'
+            path.write_text(json.dumps(DOC))
+            self.assertEqual(self.variables(gen_postman.build(path))['baseUrl'], 'http://localhost:9091')
+            self.assertEqual(self.variables(gen_postman.build(path, 'http://localhost:7000'))['baseUrl'], 'http://localhost:7000')
+
+    def test_no_repository_means_no_search(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            outer = pathlib.Path(tmp)
+            if any((d / '.git').exists() for d in [outer, *outer.parents]):
+                self.skipTest('the temporary directory lies inside a git repository')
+            (outer / 'src/main/resources').mkdir(parents=True)
+            (outer / 'src/main/resources/application.properties').write_text('server.port=9999\n')
+            path = outer / 'sub' / 'x.openapi.json'
+            path.parent.mkdir()
+            path.write_text(json.dumps(DOC))
+            self.assertEqual(self.variables(gen_postman.build(path))['baseUrl'], 'http://localhost:8080')
+
+    def test_a_configuration_that_is_not_text_is_skipped(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            (pathlib.Path(tmp) / 'src/main/resources').mkdir(parents=True)
+            (pathlib.Path(tmp) / 'src/main/resources/application.properties').write_bytes(b'\xff\xfe\x00')
+            self.assertIsNone(gen_postman.detect_port(tmp))
+
+    def test_the_search_for_the_port_stops_at_the_repository_root(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            outer = pathlib.Path(tmp)
+            (outer / 'src/main/resources').mkdir(parents=True)
+            (outer / 'src/main/resources/application.properties').write_text('server.port=9999\n')
+            repo = outer / 'repo'
+            (repo / '.git').mkdir(parents=True)
+            path = repo / 'x.openapi.json'
+            path.write_text(json.dumps(DOC))
+            self.assertEqual(self.variables(gen_postman.build(path))['baseUrl'], 'http://localhost:8080')
 
     def test_a_path_variable_holds_the_examples_so_the_request_runs_as_imported(self):
         doc = json.loads(json.dumps(DOC))
