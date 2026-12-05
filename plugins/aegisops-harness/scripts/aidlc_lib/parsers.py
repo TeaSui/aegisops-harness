@@ -1,4 +1,6 @@
 """Parsers for spec.md, plan.md, tasks.md, review.md, ship.md, .aidlc.json."""
+import os
+import shlex
 import urllib.parse
 from aidlc_lib.core import *  # noqa: F401,F403
 
@@ -310,6 +312,29 @@ def parse_config(text, label):
 
 
 GUARDRAILS = ('lint', 'secrets', 'mutation')
+GUARDRAIL_LABELS = {'lint': 'Lint', 'secrets': 'Secrets scan', 'mutation': 'Mutation testing'}
+
+
+def command_words(cmd):
+    """The words of a shell command, comments dropped, operators split off, paths reduced to their last part."""
+    try:
+        lexer = shlex.shlex(cmd, posix=True, punctuation_chars=True)
+        lexer.whitespace_split, lexer.commenters = True, '#'
+        words = list(lexer)
+    except ValueError:
+        words = cmd.split()
+    return [os.path.basename(word) or word for word in words]
+
+
+def runs_tool(cmd, tool):
+    """True when the tool's words appear in a row among the command's words (`lint` does not match `splint`, nor a
+    comment). It proves the command names the tool, not that the tool runs: `true || gitleaks` still matches."""
+    try:
+        wanted = [os.path.basename(word) or word for word in shlex.split(tool)]
+    except ValueError:
+        wanted = tool.split()
+    words = command_words(cmd)
+    return bool(wanted) and any(words[i:i + len(wanted)] == wanted for i in range(len(words) - len(wanted) + 1))
 
 
 def _guardrails(block, cmd, label, findings):
@@ -331,7 +356,9 @@ def _guardrails(block, cmd, label, findings):
             waiver = WAIVER.match(value.strip())
             if waiver and not waiver.group(1).strip():
                 findings.append(fail(f'{label}: "verify.guardrails.{name}": "none" needs a reason ("none — <reason>")'))
-            elif not waiver and value.strip() not in cmd:
+            elif not waiver and len(value.strip()) < 3:
+                findings.append(fail(f'{label}: "verify.guardrails.{name}" {value.strip()!r} is too short to be a tool name'))
+            elif not waiver and not runs_tool(cmd, value.strip()):
                 findings.append(fail(f'{label}: "verify.guardrails.{name}" names {value.strip()!r}, which verify.cmd '
                                      'does not run: add it to the command or write "none — <reason>"'))
             else:

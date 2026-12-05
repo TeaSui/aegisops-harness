@@ -133,7 +133,7 @@ def _ci_base(args):
 
 def _guardrail_waivers(config):
     waived = [(name, WAIVER.match(value)) for name, value in (config.get('guardrails') or {}).items()]
-    return [f'{name.capitalize()} is waived ({m.group(1).strip()})' for name, m in waived if m]
+    return [f'{GUARDRAIL_LABELS[name]} is waived ({m.group(1).strip()})' for name, m in waived if m and name in GUARDRAIL_LABELS]
 
 
 def _waivers(config):
@@ -489,7 +489,7 @@ def cmd_config(args):
     data['verify'].update(cmd=args.cmd, junit=args.junit)
     if args.unit:
         data['verify']['unit'] = args.unit
-    guardrails = {name: getattr(args, name) for name in GUARDRAILS if getattr(args, name)}
+    guardrails = {name: getattr(args, name) for name in GUARDRAILS if getattr(args, name) is not None}
     if guardrails:
         data['verify']['guardrails'] = guardrails
     text = json.dumps(data, indent=2, ensure_ascii=False) + '\n'
@@ -500,10 +500,10 @@ def cmd_config(args):
     path.write_text(text, encoding='utf-8')
     rel = Repo(root).rel(path)
     absent = [name for name in GUARDRAILS if name not in guardrails]
+    notes = [f'WARN guardrails not declared: {", ".join(absent)} (--lint, --secrets, --mutation: a tool the command '
+             'runs, or "none — <reason>")'] if absent else []
     return 0, {'path': rel, 'config': data}, [
-        f'OK wrote {rel}',
-        *([f'WARN guardrails not declared: {", ".join(absent)} (--lint, --secrets, --mutation: a tool the command runs, '
-           'or "none — <reason>")'] if absent else []), 'Keep the JUnit reports and build output git-ignored, protect this file '
+        f'OK wrote {rel}', *notes, 'Keep the JUnit reports and build output git-ignored, protect this file '
         '(CODEOWNERS), and merge it to the default branch: until then the gates run in onboarding mode.']
 
 

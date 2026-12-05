@@ -64,6 +64,20 @@ class GuardrailConfigTest(unittest.TestCase):
         _, notdict = parse(['lint'])
         self.assertTrue(levels(notdict, 'FAIL'))
 
+    def test_only_whole_words_of_the_command_count(self):
+        for cmd, tool in (('gradle splint test', 'lint'), ('echo ok # gitleaks', 'gitleaks'),
+                          ('gradle test', 'spotlessCheck')):
+            _, findings = parse({'lint': tool, 'secrets': 'none — x', 'mutation': 'none — x'}, cmd=cmd)
+            self.assertEqual(len(levels(findings, 'FAIL')), 1, (cmd, tool))
+        for cmd, tool in (('./gradlew test && /usr/local/bin/gitleaks dir .', 'gitleaks'),
+                          ('npm run lint; npm test', 'npm run lint'), ('make "lint"', 'lint')):
+            _, findings = parse({'lint': tool, 'secrets': 'none — x', 'mutation': 'none — x'}, cmd=cmd)
+            self.assertEqual(levels(findings, 'FAIL'), [], (cmd, tool))
+
+    def test_a_name_under_three_characters_fails(self):
+        _, findings = parse({'lint': 'ci', 'secrets': 'none — x', 'mutation': 'none — x'}, cmd='make ci')
+        self.assertIn('too short', levels(findings, 'FAIL')[0])
+
     def test_an_unknown_guardrail_name_fails(self):
         _, findings = parse({'lint': 'spotlessCheck', 'secrets': 'gitleaks', 'mutation': 'pitest', 'sast': 'semgrep'})
         self.assertIn('sast', levels(findings, 'FAIL')[0])
@@ -83,14 +97,18 @@ class GuardrailInitTest(Base):
         code, out, err = self.cli('config', 'init', '--cmd', CMD, '--junit', 'build/**/*.xml')
         self.assertEqual(code, 0, out + err)
         self.assertNotIn('guardrails', json.loads((self.repo / '.aidlc.json').read_text())['verify'])
-        self.assertIn('lint', out + err)
+        self.assertIn('WARN guardrails not declared: lint, secrets, mutation', out + err)
+
+    def test_config_init_with_an_empty_value_fails_instead_of_skipping_it(self):
+        code, out, err = self.cli('config', 'init', '--cmd', CMD, '--junit', 'x', '--lint', '')
+        self.assertNotEqual(code, 0, out + err)
+        self.assertIn('guardrails.lint', out + err)
 
     def test_config_init_refuses_a_tool_the_command_does_not_run(self):
         code, out, err = self.cli('config', 'init', '--cmd', 'gradle test', '--junit', 'x', '--lint', 'spotlessCheck')
         self.assertNotEqual(code, 0, out + err)
         self.assertIn('spotlessCheck', out + err)
         self.assertFalse((self.repo / '.aidlc.json').exists())
-
 
 
 class GuardrailVerifyTest(ConfigCase):
@@ -103,8 +121,9 @@ class GuardrailVerifyTest(ConfigCase):
         return self.cli('verify', 'refunds')
 
     def test_verify_shows_the_missing_guardrails_as_a_warning(self):
-        _, out, err = self.run_verify('true')
-        self.assertIn('guardrails', out + err)
+        code, out, err = self.run_verify('true')
+        self.assertEqual(code, 0, out + err)
+        self.assertRegex(out + err, r'WARN [^\n]*"verify.guardrails" does not declare lint, secrets, mutation')
 
     def test_verify_fails_when_a_declared_tool_is_not_in_the_command(self):
         code, out, err = self.run_verify('true', {'lint': 'spotlessCheck', 'secrets': 'none — hook',
@@ -117,6 +136,15 @@ class GuardrailVerifyTest(ConfigCase):
                                                   'mutation': 'none — nightly'})
         self.assertEqual(code, 0, out + err)
         self.assertIn('Lint is waived (generated code only)', out + err)
+
+    def test_the_ship_claims_name_a_waived_guardrail_and_only_then(self):
+        config = {'cmd': 'true', 'guardrails': {'lint': 'eslint', 'secrets': 'none — the hook scans', 'mutation': 'pitest'},
+                  'source': 'main', 'label': '.aidlc.json'}
+        lines = aidlc._waivers(config)
+        self.assertIn('Secrets scan is waived (the hook scans)', lines)
+        self.assertEqual([l for l in lines if 'waived' in l], ['Secrets scan is waived (the hook scans)'])
+        config['guardrails'] = {'lint': 'eslint'}
+        self.assertEqual([l for l in aidlc._waivers(config) if 'waived' in l], [])
 
 
 if __name__ == '__main__':
