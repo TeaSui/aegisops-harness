@@ -74,6 +74,12 @@ class GuardrailConfigTest(unittest.TestCase):
             _, findings = parse({'lint': tool, 'secrets': 'none — x', 'mutation': 'none — x'}, cmd=cmd)
             self.assertEqual(levels(findings, 'FAIL'), [], (cmd, tool))
 
+    def test_an_option_value_is_not_a_tool_and_an_unbalanced_quote_fails_closed(self):
+        _, findings = parse({'lint': 'ruff', 'secrets': 'none — x', 'mutation': 'none — x'}, cmd='make --config=/etc/ruff')
+        self.assertEqual(len(levels(findings, 'FAIL')), 1)
+        _, findings = parse({'lint': 'semgrep', 'secrets': 'none — x', 'mutation': 'none — x'}, cmd="echo 'semgrep")
+        self.assertEqual(len(levels(findings, 'FAIL')), 1)
+
     def test_a_name_under_three_characters_fails(self):
         _, findings = parse({'lint': 'ci', 'secrets': 'none — x', 'mutation': 'none — x'}, cmd='make ci')
         self.assertIn('too short', levels(findings, 'FAIL')[0])

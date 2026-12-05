@@ -323,14 +323,14 @@ def command_words(cmd):
         words = list(lexer)
     except ValueError:
         words = cmd.split()
-    return [os.path.basename(word) or word for word in words]
+    return [word if word.startswith('-') else os.path.basename(word) or word for word in words]
 
 
 def runs_tool(cmd, tool):
     """True when the tool's words appear in a row among the command's words (`lint` does not match `splint`, nor a
     comment). It proves the command names the tool, not that the tool runs: `true || gitleaks` still matches."""
     try:
-        wanted = [os.path.basename(word) or word for word in shlex.split(tool)]
+        wanted = command_words(tool)
     except ValueError:
         wanted = tool.split()
     words = command_words(cmd)
