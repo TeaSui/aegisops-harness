@@ -41,7 +41,7 @@ Releases are driven by `version` in `plugins/aegisops-harness/.claude-plugin/plu
 | `python3` | All hooks and `scripts/` |
 | [`gitleaks`](https://github.com/gitleaks/gitleaks) | Secret gate on `git commit` / `git push` (fails closed when missing) |
 | `gh` (GitHub) or Bitbucket Cloud credentials | Opening, checking and merging PRs (`scripts/pr.py`), the ship gate |
-| `.aidlc.json` in the target repository | Pins the verify command the gates trust (`aidlc config init`); without it `aidlc verify` stops |
+| `.aidlc.json` in the target repository | Pins the verify command the gates trust (`aidlc config init`, with `--lint`, `--secrets` and `--mutation` naming the guardrails the command runs); without it `aidlc verify` stops |
 | `ruby` (optional) | Full YAML parsing in `tools/check-setup.py` and `scripts/check-contract.py` (when PyYAML is absent) |
 
 ### Bitbucket Cloud

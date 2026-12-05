@@ -1,5 +1,11 @@
 # Changelog
 
+## 8.5.0 — 2026-12-05
+
+### Added
+- `verify.guardrails` in `.aidlc.json`: the deterministic guardrails (book ch. 8, Layer 1) the pinned command runs, `lint`, `secrets` and `mutation`, each a tool name that appears in `verify.cmd` or `"none — <reason>"`. A guardrail not declared warns (existing configs keep working); a named tool the command does not run fails; a waiver reason shows in `aidlc verify` and in the ship claims. `aidlc config init` takes `--lint`, `--secrets`, `--mutation` and warns for the ones left out.
+- The `verify` skill says what each one is for and that the reviewer carries what the command does not run. The plugin does not run these tools itself: the repository's command does, so the stack (Gradle, npm, ...) stays the repository's choice. The match is on whole words of the command (comments ignored; a value under 3 characters fails): it shows the command names the tool, not that the tool runs. Known limit: a Windows path with backslashes does not match (fails closed: write the tool's name only, or `none — <reason>`).
+
 ## 8.4.2 — 2026-12-05
 
 Sample prompts of the book (ch. 6) compared with the skills; the gaps closed.

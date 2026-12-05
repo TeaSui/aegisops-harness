@@ -131,6 +131,11 @@ def _ci_base(args):
     return None
 
 
+def _guardrail_waivers(config):
+    waived = [(name, WAIVER.match(value)) for name, value in (config.get('guardrails') or {}).items()]
+    return [f'{GUARDRAIL_LABELS[name]} is waived ({m.group(1).strip()})' for name, m in waived if m and name in GUARDRAIL_LABELS]
+
+
 def _waivers(config):
     lines = []
     if config['source'] == 'onboarding':
@@ -139,6 +144,7 @@ def _waivers(config):
     if config.get('junit_waiver'):
         lines.append(f'JUnit is waived ({config["junit_waiver"]}): criteria are traced by a text search, not by a test '
                      'that ran')
+    lines += _guardrail_waivers(config)
     if config.get('ci_waiver'):
         lines.append(f'CI is waived ({config["ci_waiver"]})')
     return lines
@@ -216,6 +222,7 @@ def run_verification(spec, config, timeout):
     """The proof, computed now: the pinned suite once, then every `Verify: test` criterion must have a passing test
     in the JUnit reports. (findings, payload)."""
     notes = [f for f in config['findings'] if f[0] == 'WARN']
+    notes += [warn(line) for line in _guardrail_waivers(config)]
     findings, payload = run_pinned(spec, config, timeout)
     findings = notes + findings
     junit = payload['junit']
@@ -482,6 +489,9 @@ def cmd_config(args):
     data['verify'].update(cmd=args.cmd, junit=args.junit)
     if args.unit:
         data['verify']['unit'] = args.unit
+    guardrails = {name: getattr(args, name) for name in GUARDRAILS if getattr(args, name) is not None}
+    if guardrails:
+        data['verify']['guardrails'] = guardrails
     text = json.dumps(data, indent=2, ensure_ascii=False) + '\n'
     _, findings = parse_config(text, CONFIG_NAME)
     if failed(findings):
@@ -489,8 +499,11 @@ def cmd_config(args):
     folder.mkdir(parents=True, exist_ok=True)
     path.write_text(text, encoding='utf-8')
     rel = Repo(root).rel(path)
+    absent = [name for name in GUARDRAILS if name not in guardrails]
+    notes = [f'WARN guardrails not declared: {", ".join(absent)} (--lint, --secrets, --mutation: a tool the command '
+             'runs, or "none — <reason>")'] if absent else []
     return 0, {'path': rel, 'config': data}, [
-        f'OK wrote {rel}', 'Keep the JUnit reports and build output git-ignored, protect this file '
+        f'OK wrote {rel}', *notes, 'Keep the JUnit reports and build output git-ignored, protect this file '
         '(CODEOWNERS), and merge it to the default branch: until then the gates run in onboarding mode.']
 
 

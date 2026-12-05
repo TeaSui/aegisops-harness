@@ -1,4 +1,6 @@
 """Parsers for spec.md, plan.md, tasks.md, review.md, ship.md, .aidlc.json."""
+import os
+import shlex
 import urllib.parse
 from aidlc_lib.core import *  # noqa: F401,F403
 
@@ -260,7 +262,8 @@ def parse_config(text, label):
       {"schema": 1,
        "verify": {"cmd": "<the full test suite>",
                   "junit": "<glob of the reports it writes>" | "none — <reason>",
-                  "unit": "<the fast unit-test command>"},        optional: the task loop (red, green) runs this
+                  "unit": "<the fast unit-test command>",         optional: the task loop (red, green) runs this
+                  "guardrails": {"lint": T, "secrets": T, "mutation": T}},   T: a tool in cmd | "none — <reason>"
        "ci": "required" | "none — <reason>"}                      optional, default required
 
     config: cmd, unit (or None), junit (glob or None), junit_waiver, ci_waiver. Waivers hold the reason."""
@@ -298,13 +301,74 @@ def parse_config(text, label):
     if 'revert_check' in verify:
         findings.append(warn(f'{label}: "verify.revert_check" was removed in 8.3.0 and is ignored: delete it '
                              '(for tests that prove nothing, run a mutation-testing tool in the pinned command)'))
+    guardrails = _guardrails(verify.get('guardrails'), cmd, label, findings)
     unit = verify.get('unit')
     if unit is not None and (not isinstance(unit, str) or not unit.strip()):
         findings.append(fail(f'{label}: "verify.unit" must be the command that runs the fast unit tests (omit it if none)'))
         unit = None
     return {'cmd': cmd.strip(), 'unit': unit.strip() if unit else None, 'junit': glob, 'junit_waiver': junit_waiver,
-            'ci_waiver': _switch(data.get('ci'), '"ci"', label, findings),
+            'guardrails': guardrails, 'ci_waiver': _switch(data.get('ci'), '"ci"', label, findings),
             'api': _api_block(data.get('api'), label, findings)}, findings
+
+
+GUARDRAILS = ('lint', 'secrets', 'mutation')
+GUARDRAIL_LABELS = {'lint': 'Lint', 'secrets': 'Secrets scan', 'mutation': 'Mutation testing'}
+
+
+def command_words(cmd):
+    """The words of a shell command, comments dropped, operators split off, paths reduced to their last part."""
+    try:
+        lexer = shlex.shlex(cmd, posix=True, punctuation_chars=True)
+        lexer.whitespace_split, lexer.commenters = True, '#'
+        words = list(lexer)
+    except ValueError:
+        words = cmd.split()
+    return [word if word.startswith('-') else os.path.basename(word) or word for word in words]
+
+
+def runs_tool(cmd, tool):
+    """True when the tool's words appear in a row among the command's words (`lint` does not match `splint`, nor a
+    comment). It proves the command names the tool, not that the tool runs: `true || gitleaks` still matches."""
+    try:
+        wanted = command_words(tool)
+    except ValueError:
+        wanted = tool.split()
+    words = command_words(cmd)
+    return bool(wanted) and any(words[i:i + len(wanted)] == wanted for i in range(len(words) - len(wanted) + 1))
+
+
+def _guardrails(block, cmd, label, findings):
+    """verify.guardrails: {lint, secrets, mutation}, each a tool name that appears in verify.cmd or "none — <reason>".
+    Absent ones warn (older configs keep working); a named tool the command does not run fails. -> {name: value}."""
+    if block is None:
+        block = {}
+    if not isinstance(block, dict):
+        findings.append(fail(f'{label}: "verify.guardrails" must be an object with {", ".join(GUARDRAILS)}'))
+        return {}
+    declared = {}
+    for name, value in block.items():
+        if name not in GUARDRAILS:
+            findings.append(fail(f'{label}: "verify.guardrails.{name}" is not one of {", ".join(GUARDRAILS)}'))
+        elif not isinstance(value, str) or not value.strip():
+            findings.append(fail(f'{label}: "verify.guardrails.{name}" must be a tool name that appears in verify.cmd '
+                                 'or "none — <reason>"'))
+        else:
+            waiver = WAIVER.match(value.strip())
+            if waiver and not waiver.group(1).strip():
+                findings.append(fail(f'{label}: "verify.guardrails.{name}": "none" needs a reason ("none — <reason>")'))
+            elif not waiver and len(value.strip()) < 3:
+                findings.append(fail(f'{label}: "verify.guardrails.{name}" {value.strip()!r} is too short to be a tool name'))
+            elif not waiver and not runs_tool(cmd, value.strip()):
+                findings.append(fail(f'{label}: "verify.guardrails.{name}" names {value.strip()!r}, which verify.cmd '
+                                     'does not run: add it to the command or write "none — <reason>"'))
+            else:
+                declared[name] = value.strip()
+    missing = [name for name in GUARDRAILS if name not in block]
+    if missing:
+        findings.append(warn(f'{label}: "verify.guardrails" does not declare {", ".join(missing)}: name the tool '
+                             'verify.cmd runs for each (lint, secrets scan, mutation testing on the touched files) '
+                             'or "none — <reason>"; the reviewer carries what the command does not'))
+    return declared
 
 
 def _api_block(api, label, findings):
