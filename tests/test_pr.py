@@ -195,6 +195,7 @@ class BitbucketTest(Base):
 
     def test_a_size_line_needs_a_reason_and_a_non_positive_limit_means_the_default(self):
         self.assertIsNotNone(pr.size_warning(30, 'b\nSize:', 20))
+        self.assertIsNotNone(pr.size_warning(30, 'b\nSize:\n\n## Test plan\nrun it', 20))
         self.assertIsNone(pr.size_warning(30, 'b\nSize: one migration', 20))
         old = os.environ.get('AEGISOPS_HARNESS_PR_MAX_LINES')
         os.environ['AEGISOPS_HARNESS_PR_MAX_LINES'] = '0'
