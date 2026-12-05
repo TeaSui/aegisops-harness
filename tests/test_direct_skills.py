@@ -76,7 +76,7 @@ class DirectSkillsTest(unittest.TestCase):
 
     def test_8_4_2_the_spec_is_not_written_before_the_questions_are_answered(self):
         text = (PLUGIN / 'skills' / 'spec' / 'SKILL.md').read_text()
-        self.assertIn('write no spec.md until the rounds end', text)
+        self.assertIn('draft no spec.md content until the rounds end', text)
         self.assertNotIn('draft with your recommended answer', text)
 
     def test_8_4_2_the_plan_reads_how_the_code_handles_the_concern_first(self):
@@ -87,6 +87,25 @@ class DirectSkillsTest(unittest.TestCase):
         self.assertIn('Do not edit spec.md or plan.md', text)
         self.assertIn('stop and report what you tried', text)
         self.assertIn('## Surprises', text)
+
+
+    def test_8_4_2_the_skills_agree_on_where_the_spec_questions_are_asked(self):
+        spec = (PLUGIN / 'skills' / 'spec' / 'SKILL.md').read_text()
+        aidlc = (PLUGIN / 'skills' / 'aidlc' / 'SKILL.md').read_text()
+        step6 = spec[spec.index('6. **Approval stop'):spec.index('Write PROGRESS.md')]
+        self.assertNotIn('AskUserQuestion', step6.split('Then `Approve spec')[0])
+        self.assertIn('`spec` steps 3 and 6', aidlc)
+        self.assertNotIn('`spec` step 6,', aidlc)
+
+    def test_8_4_2_pasted_and_delegated_specs_have_a_defined_path(self):
+        step3 = (PLUGIN / 'skills' / 'spec' / 'SKILL.md').read_text().split('3. **Interview')[1].split('\n4. ')[0]
+        self.assertIn('rounds only for the gaps', step3)
+        self.assertIn('skips the rounds: every item below that is a no is recorded as `Assumption:`', step3)
+
+    def test_8_4_2_the_docs_that_list_the_progress_headings_name_surprises(self):
+        for doc in (PLUGIN / 'references' / 'documentation-layout.md', PLUGIN / 'skills' / 'spec' / 'SKILL.md',
+                    ROOT / 'HOW-IT-WORKS.md'):
+            self.assertIn('urprises', doc.read_text(), doc.name)
 
 
 if __name__ == '__main__':
