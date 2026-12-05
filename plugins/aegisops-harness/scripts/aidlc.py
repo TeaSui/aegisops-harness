@@ -12,7 +12,7 @@ CLI: python3 scripts/aidlc.py <command> [--json] [--repo DIR]   exit 0 pass, 1 g
   approve SPEC [--plan] [--by NAME] [--delegated]
                                            record approved_by (spec) or plan_approved_by (plan) in the README; a person's
                                            act (hooks/ship-gate.py refuses it to the model unless the user typed it)
-  config init --cmd C --junit G [--unit U] [--dir D]
+  config init --cmd C --junit G [--unit U] [--lint T] [--secrets T] [--mutation T] [--dir D]
                                            write .aidlc.json (never overwrites)
   ci [--base REF] [--branch B] [--require reviewed|verified|none]  recompute the proof on the checked-out head
   init SPEC --key KEY                      create the spec folder with skeletons
@@ -79,6 +79,9 @@ def build_parser():
     config.add_argument('action', choices=['init'])
     config.add_argument('--cmd')
     config.add_argument('--junit')
+    for name, what in (('lint', 'the linter or type check'), ('secrets', 'the secrets scan'),
+                       ('mutation', 'mutation testing on the touched files')):
+        config.add_argument('--' + name, help=f'{what} the command runs (a token in --cmd), or "none — <reason>"')
     config.add_argument('--unit', help='the fast unit-test command of the task loop (red, green)')
     config.add_argument('--dir', help='a service folder with its own docs/specs/ (default: the repository root)')
     approve = add('approve', cmd_approve, 'spec')
