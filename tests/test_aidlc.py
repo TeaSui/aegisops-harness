@@ -864,7 +864,7 @@ class InitTest(Base):
         folder = self.repo / 'docs' / 'specs' / 'payouts'
         self.assertEqual(sorted(p.name for p in folder.iterdir()), ['PROGRESS.md', 'README.md', 'plan.md', 'spec.md', 'tasks.md'])
         progress = (folder / 'PROGRESS.md').read_text()
-        for heading in ('## Decided', '## Done', '## Next'):
+        for heading in ('## Decided', '## Surprises', '## Done', '## Next'):
             self.assertIn(heading, progress)
         for heading, name in (('## Goal', 'spec.md'), ('## Acceptance Criteria', 'spec.md'), ('## Non-Goals', 'spec.md'),
                               ('## Trade-offs', 'plan.md')):
