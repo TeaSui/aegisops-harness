@@ -65,7 +65,7 @@ def detect_port(folder):
     for name in ('application.properties', 'application.yml', 'application.yaml'):
         try:
             text = (resources / name).read_text()
-        except OSError:
+        except (OSError, ValueError):  # missing, unreadable or not UTF-8
             continue
         if name.endswith('.properties'):
             found = re.search(r'^\s*server\.port\s*[=:]\s*(?:\$\{[^:}]*:)?(\d+)', text, re.M)
@@ -90,14 +90,14 @@ def detect_port(folder):
 
 
 def repo_port(path):
-    """The port of the Spring service whose repository holds `path`: the nearest folder above it, up to the repository root, with a configured `server.port`."""
+    """The `server.port` of the Spring configuration nearest above `path`, searched only inside the git repository that holds it."""
     here = pathlib.Path(path).resolve().parent
-    for folder in [here, *here.parents]:
+    chain = [here, *here.parents]
+    root = next((i for i, folder in enumerate(chain) if (folder / '.git').exists()), None)
+    for folder in chain[:root + 1] if root is not None else []:  # no repository around the file: no search
         port = detect_port(folder)
         if port:
             return port
-        if (folder / '.git').exists():
-            break
     return None
 
 

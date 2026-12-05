@@ -87,7 +87,8 @@ def size_warning(lines, body, limit=None):
         limit = limit or int(os.environ.get('AEGISOPS_HARNESS_PR_MAX_LINES') or MAX_LINES)
     except ValueError:
         limit = MAX_LINES
-    if lines is None or lines <= limit or re.search(r'^Size:', body, re.M):
+    limit = limit if limit > 0 else MAX_LINES
+    if lines is None or lines <= limit or re.search(r'^Size:\s*\S', body, re.M):
         return None
     return (f'pr.py: {lines} changed lines (limit {limit}): keep one logical change per PR and split this one, '
             'or add a line "Size: <why it cannot be split>" to the PR body')

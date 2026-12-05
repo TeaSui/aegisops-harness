@@ -193,6 +193,16 @@ class BitbucketTest(Base):
         self.assertEqual(code, 0, err)
         self.assertNotIn('changed lines', err)
 
+    def test_a_size_line_needs_a_reason_and_a_non_positive_limit_means_the_default(self):
+        self.assertIsNotNone(pr.size_warning(30, 'b\nSize:', 20))
+        self.assertIsNone(pr.size_warning(30, 'b\nSize: one migration', 20))
+        old = os.environ.get('AEGISOPS_HARNESS_PR_MAX_LINES')
+        os.environ['AEGISOPS_HARNESS_PR_MAX_LINES'] = '0'
+        try:
+            self.assertIsNone(pr.size_warning(30, 'b'))
+        finally:
+            os.environ.pop('AEGISOPS_HARNESS_PR_MAX_LINES') if old is None else os.environ.update(AEGISOPS_HARNESS_PR_MAX_LINES=old)
+
     def test_a_pr_within_the_limit_gets_no_warning(self):
         (self.repo / 'small.txt').write_text('line\n' * 3)
         self.git('add', '-A')

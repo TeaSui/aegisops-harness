@@ -516,6 +516,18 @@ class GenPostmanTest(unittest.TestCase):
             self.assertEqual(self.variables(gen_postman.build(path))['baseUrl'], 'http://localhost:9091')
             self.assertEqual(self.variables(gen_postman.build(path, 'http://localhost:7000'))['baseUrl'], 'http://localhost:7000')
 
+    def test_no_repository_means_no_search_and_a_binary_configuration_is_skipped(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            outer = pathlib.Path(tmp)
+            (outer / 'src/main/resources').mkdir(parents=True)
+            (outer / 'src/main/resources/application.properties').write_text('server.port=9999\n')
+            path = outer / 'sub' / 'x.openapi.json'
+            path.parent.mkdir()
+            path.write_text(json.dumps(DOC))
+            self.assertEqual(self.variables(gen_postman.build(path))['baseUrl'], 'http://localhost:8080')
+            (outer / 'src/main/resources/application.properties').write_bytes(b'\xff\xfe\x00')
+            self.assertIsNone(gen_postman.detect_port(outer))
+
     def test_the_search_for_the_port_stops_at_the_repository_root(self):
         with tempfile.TemporaryDirectory() as tmp:
             outer = pathlib.Path(tmp)
