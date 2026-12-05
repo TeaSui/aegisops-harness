@@ -566,6 +566,8 @@ A fresh session resumes from this file and the spec folder, not from the convers
 
 ## Decided
 
+## Surprises
+
 ## Done
 
 ## Next

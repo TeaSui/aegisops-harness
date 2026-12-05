@@ -74,6 +74,20 @@ class DirectSkillsTest(unittest.TestCase):
             self.assertIn('only when', text, stage)
             self.assertIn('/aegisops-harness:aidlc', text, stage)
 
+    def test_8_4_2_the_spec_is_not_written_before_the_questions_are_answered(self):
+        text = (PLUGIN / 'skills' / 'spec' / 'SKILL.md').read_text()
+        self.assertIn('write no spec.md until the rounds end', text)
+        self.assertNotIn('draft with your recommended answer', text)
+
+    def test_8_4_2_the_plan_reads_how_the_code_handles_the_concern_first(self):
+        self.assertIn('how the existing code handles', (PLUGIN / 'skills' / 'plan' / 'SKILL.md').read_text())
+
+    def test_8_4_2_build_keeps_spec_and_plan_and_records_surprises(self):
+        text = (PLUGIN / 'skills' / 'build' / 'SKILL.md').read_text()
+        self.assertIn('Do not edit spec.md or plan.md', text)
+        self.assertIn('stop and report what you tried', text)
+        self.assertIn('## Surprises', text)
+
 
 if __name__ == '__main__':
     unittest.main()

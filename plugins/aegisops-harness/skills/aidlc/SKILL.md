@@ -37,7 +37,7 @@ A gate that fails is not a stop: fix what it names and rerun. Open questions are
 
 Stages: `proposed → accepted → planned → building → verified → reviewed → shipped`; `aidlc status` shows them, `aidlc check <f> --to <stage>` names what a gate lacks. Only `aidlc advance` moves README `status:`. `advance <f> <stage> --back --reason "…"` goes back (to `accepted` or earlier it clears `plan_approved_by`, to `proposed` also `approved_by`).
 
-PROGRESS.md is the handoff for a fresh session; update it at the end of each stage: `## Decided` (routine choices no criterion fixes, each with its reason), `## Done`, `## Next`.
+PROGRESS.md is the handoff for a fresh session; update it at the end of each stage: `## Decided` (routine choices no criterion fixes, each with its reason), `## Surprises` (unexpected code, assumptions, non-obvious findings from the build, one line each with its task), `## Done`, `## Next`.
 
 ## Report
 Stage reached, PR link, assumptions and decisions, open risks, the Learn answers, next command.

@@ -1,5 +1,17 @@
 # Changelog
 
+## 8.4.2 — 2026-12-05
+
+Sample prompts of the book (ch. 6) compared with the skills; the gaps closed.
+
+### Changed
+- `spec` asks first, writes after: the interview rounds (goal, trade-offs, edge cases, failure modes, concurrency, constraints, non-goals) run before `spec.md` exists, until you are 99% sure no later stage has to ask. An `Assumption:` line is only for what the user left to you or no file settles. Step 6 is the approval stop alone.
+- `plan` reads how the existing code handles each concern of the spec before it writes `plan.md`.
+- `build`: do not edit `spec.md` or `plan.md` while building; a blocker you cannot resolve means stop and report what you tried.
+
+### Added
+- `PROGRESS.md` has `## Surprises` (unexpected code, assumptions, non-obvious findings of the build, one line each with its task), written by `build`. It replaces the book's separate `implementation_notes.md`. Existing `PROGRESS.md` files without it still work.
+
 ## 8.4.1 — 2026-12-05
 
 ### Added
