@@ -5,13 +5,14 @@ Usage: python3 scripts/gen-postman.py <contracts/x.openapi.yaml|json> [-o <out>]
 
 One request per operation and documented response code (sorted by path, method, code), named "<operationId> -> <code>".
 Each request asserts the status code and, for 2xx, that every required response property is present. Variables: baseUrl
-(--base-url, else the first absolute `servers` URL of the document, else http://localhost:8080), authToken, and one per path
+(--base-url, else the first absolute `servers` URL of the document, else the `server.port` the repository's Spring configuration names, else http://localhost:8080), authToken, and one per path
 parameter, holding the parameter's example (so the request runs as imported). The collection records a short OpenAPI digest, so check-contract.py can fail a stale one.
 Stdlib only (YAML through check-contract's loader).
 """
 import importlib.util
 import json
 import pathlib
+import re
 import sys
 
 HERE = pathlib.Path(__file__).resolve().parent
@@ -58,12 +59,54 @@ def param_value(doc, param):
     return str({'integer': 1, 'number': 1, 'boolean': 'true'}.get(schema.get('type'), 'string'))
 
 
-def base_url(doc):
+def detect_port(folder):
+    """`server.port` of the Spring configuration under `folder` (application.properties|yml|yaml), or None."""
+    resources = pathlib.Path(folder) / 'src' / 'main' / 'resources'
+    for name in ('application.properties', 'application.yml', 'application.yaml'):
+        try:
+            text = (resources / name).read_text()
+        except OSError:
+            continue
+        if name.endswith('.properties'):
+            found = re.search(r'^\s*server\.port\s*[=:]\s*(?:\$\{[^:}]*:)?(\d+)', text, re.M)
+            if found:
+                return int(found.group(1))
+            continue
+        lines = text.splitlines()
+        for i, line in enumerate(lines):
+            if line.rstrip() == 'server:':
+                indent = None
+                for inner in lines[i + 1:]:
+                    if not inner.strip() or inner.lstrip().startswith('#'):
+                        continue
+                    here = len(inner) - len(inner.lstrip())
+                    if here == 0:
+                        break
+                    indent = here if indent is None else indent
+                    found = re.match(r'\s*port:\s*(?:\$\{[^:}]*:)?(\d+)', inner) if here == indent else None
+                    if found:
+                        return int(found.group(1))
+    return None
+
+
+def repo_port(path):
+    """The port of the Spring service whose repository holds `path`: the nearest folder above it, up to the repository root, with a configured `server.port`."""
+    here = pathlib.Path(path).resolve().parent
+    for folder in [here, *here.parents]:
+        port = detect_port(folder)
+        if port:
+            return port
+        if (folder / '.git').exists():
+            break
+    return None
+
+
+def base_url(doc, path=None):
     for server in doc.get('servers') or []:
         url = (server or {}).get('url', '') if isinstance(server, dict) else ''
         if url.startswith(('http://', 'https://')):
             return url.rstrip('/')
-    return 'http://localhost:8080'
+    return 'http://localhost:%d' % ((repo_port(path) if path else None) or 8080)
 
 
 def build(path, base=None):
@@ -98,7 +141,7 @@ def build(path, base=None):
     return {'info': {'name': (doc.get('info') or {}).get('title', path.stem), 'schema': SCHEMA,
                      'description': STAMP + digest(path)},
             'item': items,
-            'variable': [{'key': 'baseUrl', 'value': (base or base_url(doc)).rstrip('/')}, {'key': 'authToken', 'value': ''}]
+            'variable': [{'key': 'baseUrl', 'value': (base or base_url(doc, path)).rstrip('/')}, {'key': 'authToken', 'value': ''}]
                         + [{'key': name, 'value': path_params[name]} for name in sorted(path_params)]}
 
 

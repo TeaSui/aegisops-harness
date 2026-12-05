@@ -1,5 +1,11 @@
 # Changelog
 
+## 8.4.1 — 2026-12-05
+
+### Fixed
+- `gen-postman.py`: a collection made at the spec stage (no running service, no `servers` in the document) no longer points at `localhost:8080`: `baseUrl` is the `server.port` of the Spring configuration found above the contract file, up to the repository root, else 8080. `api-sync.py` still replaces it with the host the service really ran on.
+- `tests/test_api_sync.py`: the check that `api.start` is stopped waited for the port to close with no delay, and failed now and then under load.
+
 ## 8.4.0 — 2026-12-01
 
 ### Added
