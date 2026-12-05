@@ -2,6 +2,10 @@
 
 ## 8.4.1 — 2026-12-05
 
+### Added
+- `pr.py create` warns on stderr when the PR changes more than 2000 lines (`AEGISOPS_HARNESS_PR_MAX_LINES`), unless the body has a `Size:` line giving the reason. A warning, never a refusal.
+- `code-reviewer` checklist (the four item names are unchanged): `standards` also covers stale docs, leftovers of an earlier attempt and costly queries or calls; `security` also applies when the diff logs, exports or sends personal data somewhere new; `REVIEW.md` has three lists (Conventions, Past incidents, Do not review).
+
 ### Fixed
 - `gen-postman.py`: a collection made at the spec stage (no running service, no `servers` in the document) no longer points at `localhost:8080`: `baseUrl` is the `server.port` of the Spring configuration found above the contract file, up to the repository root, else 8080. `api-sync.py` still replaces it with the host the service really ran on.
 - `tests/test_api_sync.py`: the check that `api.start` is stopped waited for the port to close with no delay, and failed now and then under load.
