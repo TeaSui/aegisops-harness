@@ -129,6 +129,23 @@ class EvidenceAndCourseCorrectionTest(unittest.TestCase):
         self.assertIn('advance <f> proposed --back --reason', text)
         self.assertIn('Never edit spec.md or plan.md in place', text)
 
+    def test_plan_gets_a_readiness_review_before_the_approval_stop(self):
+        plan = self.text('skills', 'plan', 'SKILL.md')
+        self.assertIn('Readiness review', plan)
+        self.assertLess(plan.index('Readiness review'), plan.index('**Approval stop'))
+        self.assertIn('mode: readiness', plan)
+        agent = self.text('agents', 'code-reviewer.md')
+        self.assertIn('## Readiness mode', agent)
+        for item in ('criteria', 'plan', 'tasks'):
+            self.assertIn(f'- {item}:', agent.split('## Readiness mode')[1], item)
+        self.assertIn('Verdict: READY', agent)
+        self.assertIn('NOT_READY', agent)
+
+    def test_readiness_mode_reads_no_diff_and_writes_no_review_md(self):
+        mode = self.text('agents', 'code-reviewer.md').split('## Readiness mode')[1]
+        self.assertIn('no diff', mode)
+        self.assertIn('not review.md', mode)
+
 
 if __name__ == '__main__':
     unittest.main()
