@@ -84,7 +84,7 @@ class DirectSkillsTest(unittest.TestCase):
 
     def test_8_4_2_build_keeps_spec_and_plan_and_records_surprises(self):
         text = (PLUGIN / 'skills' / 'build' / 'SKILL.md').read_text()
-        self.assertIn('Do not edit spec.md or plan.md', text)
+        self.assertIn('Never edit spec.md or plan.md', text)
         self.assertIn('stop and report what you tried', text)
         self.assertIn('## Surprises', text)
 
@@ -106,6 +106,45 @@ class DirectSkillsTest(unittest.TestCase):
         for doc in (PLUGIN / 'references' / 'documentation-layout.md', PLUGIN / 'skills' / 'spec' / 'SKILL.md',
                     ROOT / 'HOW-IT-WORKS.md'):
             self.assertIn('urprises', doc.read_text(), doc.name)
+
+
+class EvidenceAndCourseCorrectionTest(unittest.TestCase):
+    """8.6.0: zero findings still needs evidence; a spec that is wrong is amended through approval, not edited in place."""
+
+    def text(self, *parts):
+        return PLUGIN.joinpath(*parts).read_text()
+
+    def test_reviewer_names_evidence_for_every_pass_and_a_clean_review(self):
+        text = self.text('agents', 'code-reviewer.md')
+        self.assertIn('A `pass` with no evidence is a rubber stamp', text)
+        self.assertRegex(text, r'file:line or the test')
+
+    def test_review_skill_sends_an_evidence_free_clean_review_back(self):
+        text = self.text('skills', 'review', 'SKILL.md')
+        self.assertIn('goes back to the reviewer once', text)
+        self.assertIn('names its evidence', text)
+
+    def test_build_amends_a_wrong_spec_through_approval(self):
+        text = self.text('skills', 'build', 'SKILL.md')
+        self.assertIn('advance <f> proposed --back --reason', text)
+        self.assertIn('Never edit spec.md or plan.md in place', text)
+
+    def test_plan_gets_a_readiness_review_before_the_approval_stop(self):
+        plan = self.text('skills', 'plan', 'SKILL.md')
+        self.assertIn('Readiness review', plan)
+        self.assertLess(plan.index('Readiness review'), plan.index('**Approval stop'))
+        self.assertIn('mode: readiness', plan)
+        agent = self.text('agents', 'code-reviewer.md')
+        self.assertIn('## Readiness mode', agent)
+        for item in ('criteria', 'plan', 'tasks'):
+            self.assertIn(f'- {item}:', agent.split('## Readiness mode')[1], item)
+        self.assertIn('Verdict: READY', agent)
+        self.assertIn('NOT_READY', agent)
+
+    def test_readiness_mode_reads_no_diff_and_writes_no_review_md(self):
+        mode = self.text('agents', 'code-reviewer.md').split('## Readiness mode')[1]
+        self.assertIn('no diff', mode)
+        self.assertIn('not review.md', mode)
 
 
 if __name__ == '__main__':

@@ -116,7 +116,7 @@ def render():
            '## The lifecycle', '', '```text',
            '/aegisops-harness:aidlc <request or pasted spec>     (or each stage on its own)',
            '  spec     spec.md: goal, criteria, constraints, Security     gate: your approval (/aegisops-harness:approve)',
-           '  plan     plan.md (trade-offs) + tasks.md                    gate: your approval of the plan (approve --plan)',
+           '  plan     plan.md + tasks.md, readiness-checked              gate: your approval of the plan (approve --plan)',
            '  build    TDD task by task, one agent                        reminder: failing test before code',
            '  verify   the pinned suite, run now                          gate: red without the change, green with it,',
            '                                                                    a passing test per criterion (JUnit)',

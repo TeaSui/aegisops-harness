@@ -108,7 +108,7 @@ Trust model: prompts advise, and hooks guard the default path (a session that fo
 
 | Agent | Used in | Model |
 |---|---|---|
-| `aegisops-harness:code-reviewer` | review: the one reviewer, with a checklist | sonnet |
+| `aegisops-harness:code-reviewer` | review: the one reviewer, with a checklist (every `pass` names its evidence); plan: its readiness check | sonnet |
 
 ## ✅ Validating changes
 
