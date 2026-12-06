@@ -6,8 +6,7 @@ Book ch. 7 (BMAD) compared with the skills; three gaps closed. No personas: one 
 
 ### Changed
 - A review that finds nothing must show its work. The gate fails a checklist `pass` with no evidence after the dash (`- tests: pass —`); the reviewer prompt asks for the file:line or the test behind every `pass`, and the `review` skill sends an evidence-free clean review back to the reviewer once. BMAD halts on zero findings; here a clean review is accepted, but only with proof, so false positives are not invited.
-- `build` no longer stops dead on a wrong spec. With the user's agreement: `aidlc advance <f> proposed --back --reason "<why>"` (clears both approvals and the ticked boxes), amend `spec.md`, `approve`, re-plan, note it under Decided. Editing spec.md or plan.md in place stays forbidden. (The engine already supported `--back`; the skill did not say to use it.)
-
+- `build` no longer stops dead on a wrong spec. With the user's agreement: `aidlc advance <f> proposed --back --reason "<why>"` (clears both approvals and unticks the spec's criteria), amend `spec.md`, `approve`, re-plan, note it under Decided. Editing spec.md or plan.md in place stays forbidden. (The engine already supported `--back`; the skill did not say to use it.)
 - `plan` gets a readiness review before the approval stop (BMAD's implementation-readiness check): the same `code-reviewer`, `mode: readiness`, reads spec, plan, tasks and the code the plan names, and judges what the gate cannot (criteria that can be decided, a plan that fits the code, tasks that prove it). It is not a review round and writes no `review.md`.
 
 ### Known limit

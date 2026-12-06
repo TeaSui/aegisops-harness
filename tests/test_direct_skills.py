@@ -121,8 +121,8 @@ class EvidenceAndCourseCorrectionTest(unittest.TestCase):
 
     def test_review_skill_sends_an_evidence_free_clean_review_back(self):
         text = self.text('skills', 'review', 'SKILL.md')
-        self.assertIn('no findings', text.lower())
-        self.assertIn('evidence', text)
+        self.assertIn('goes back to the reviewer once', text)
+        self.assertIn('names its evidence', text)
 
     def test_build_amends_a_wrong_spec_through_approval(self):
         text = self.text('skills', 'build', 'SKILL.md')
