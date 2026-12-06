@@ -1,5 +1,16 @@
 # Changelog
 
+## 8.6.0 — 2026-12-06
+
+Book ch. 7 (BMAD) compared with the skills; two gaps closed. No personas: one reviewer stays.
+
+### Changed
+- A review that finds nothing must show its work. The gate fails a checklist `pass` with no evidence after the dash (`- tests: pass —`); the reviewer prompt asks for the file:line or the test behind every `pass`, and the `review` skill sends an evidence-free clean review back to the reviewer once. BMAD halts on zero findings; here a clean review is accepted, but only with proof, so false positives are not invited.
+- `build` no longer stops dead on a wrong spec. With the user's agreement: `aidlc advance <f> proposed --back --reason "<why>"` (clears both approvals and the ticked boxes), amend `spec.md`, `approve`, re-plan, note it under Decided. Editing spec.md or plan.md in place stays forbidden. (The engine already supported `--back`; the skill did not say to use it.)
+
+### Known limit
+- The evidence check is that a `pass` says something, not that the evidence is true: the independent reviewer is still a model.
+
 ## 8.5.0 — 2026-12-05
 
 ### Added

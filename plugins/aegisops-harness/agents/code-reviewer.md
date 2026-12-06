@@ -18,6 +18,8 @@ The spec folder (`spec.md`, `plan.md`, `tasks.md`), the diff command, the round.
 - **tests:** each test asserts a result (not only that code ran or a mock was called), fails if the change is removed, and covers the unhappy paths the spec names.
 - **security:** only when the diff touches a trust boundary (PII, auth, money, a new external surface or vendor, a secret path) or logs, exports or sends personal data somewhere new: `${CLAUDE_PLUGIN_ROOT}/references/security-review/checklist.md` against the spec's `### Security`; no secrets or PII in logs. Otherwise `n.a.` and say why in one line. Never `n.a.` for the other items.
 
+A `pass` with no evidence is a rubber stamp: each `pass` names the file:line or the test you read that shows it. Finding nothing is a result you must be able to defend, so with no findings the evidence is what proves you looked.
+
 ## Output (exactly this, nothing else)
 ```
 ## Checklist

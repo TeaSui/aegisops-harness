@@ -685,6 +685,13 @@ class ReviewedGateTest(Base):
         for needle, text in cases.items():
             self.assertFails(self.review(text), needle)
 
+    def test_a_pass_needs_evidence(self):
+        """8.6.0: `pass` with nothing after the dash is a rubber stamp: the gate refuses it."""
+        for item in ('standards: pass — no violation', 'tests: pass — the refund test asserts the returned amount'):
+            name = item.split(':')[0]
+            self.assertFails(self.review(REVIEW.replace(item, f'{name}: pass —')), f'"{name}: pass" has no evidence')
+            self.assertFails(self.review(REVIEW.replace(item, f'{name}: pass — .')), f'"{name}: pass" has no evidence')
+
     def test_an_open_blocker_fails_and_an_open_nit_only_warns(self):
         self.assertFails(self.review(REVIEW.replace('- [x] R1 (blocker)', '- [ ] R1 (blocker)')), 'open blocker R1')
         findings = self.review(REVIEW.replace('- [x] R2 (nit)', '- [ ] R2 (nit)'))

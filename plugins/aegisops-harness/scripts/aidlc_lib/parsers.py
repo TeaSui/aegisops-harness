@@ -456,6 +456,9 @@ def review_findings(review, label):
             findings.append(fail(f'{label}: checklist item "{item}" is missing (`- {item}: pass|fail|n.a. — <evidence>`)'))
         elif found['result'] == 'fail':
             findings.append(fail(f'{label}:{found["line"]}: checklist item "{item}" failed: {found["note"][:100]}'))
+        elif found['result'] == 'pass' and not re.search(r'\w', found['note']):
+            findings.append(fail(f'{label}:{found["line"]}: "{item}: pass" has no evidence: name the file:line or the '
+                                 'test that shows it'))
         elif found['result'] == 'na' and (item != 'security' or not found['note']):
             findings.append(fail(f'{label}:{found["line"]}: "{item}: n.a." is only for security, and it says why '
                                  '(the diff touches no trust boundary)'))
