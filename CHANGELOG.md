@@ -28,7 +28,7 @@ The lifecycle is now the book's loop, Specify, Plan, Execute, Verify, Integrate,
 - A `.aidlc.json` with an `api` block still reads; `aidlc` warns that the block was removed and is ignored.
 
 ### Kept on purpose
-- `generate-service-docs` and `upgrade-service-docs` (living docs), `pr.py` with both GitHub and Bitbucket, and `tdd-gate` (a reminder, once per session: the proof is `verify`).
+- `generate-service-docs` and `upgrade-service-docs` (living docs) and `pr.py` with both GitHub and Bitbucket.
 
 ## 8.8.0 — 2026-12-08
 

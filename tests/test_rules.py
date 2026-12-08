@@ -92,6 +92,16 @@ class RulesCopyTest(Base):
         self.assertEqual((self.rules() / 'conventions.md').read_text(), '# the team rule\n')
         self.assertEqual(self.cli_json('rules', 'sync')[1]['updated'], [])
 
+    def test_a_copy_that_cannot_be_read_is_reported_not_a_crash(self):
+        self.cli('rules', 'init')
+        (self.rules() / 'aegisops-evidence.md').write_bytes(b'\xff\xfe\x00bad')
+        code, out, err = self.cli('init', 'refunds', '--key', 'RFD')
+        self.assertEqual(code, 0, err)
+        self.assertIn('aidlc rules sync', out)
+        code, payload = self.cli_json('rules', 'sync')
+        self.assertEqual(code, 0, payload)
+        self.assertIn('aegisops-evidence.md', payload['updated'])
+
     def test_the_rules_are_few_and_short_because_every_session_of_the_project_reads_them(self):
         self.assertLessEqual(sum(p.stat().st_size for p in PLUGIN_RULES), 4096)
 

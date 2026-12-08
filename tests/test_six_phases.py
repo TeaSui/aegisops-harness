@@ -60,5 +60,51 @@ class SixPhasesTest(unittest.TestCase):
                 self.assertIsNone(old.search(path.read_text(errors='ignore')), str(path.relative_to(ROOT)))
 
 
+class OldStatusTest(unittest.TestCase):
+    """A README written before 9.0.0 says accepted, building, reviewed or shipped: say what to set, never pass silently."""
+
+    def repo_with(self, status):
+        import os
+        import subprocess
+        import tempfile
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        root = pathlib.Path(tmp.name).resolve()
+        for cmd in (['git', 'init', '-q', '-b', 'main'], ['git', 'config', 'user.email', 'a@b.c'], ['git', 'config', 'user.name', 't']):
+            subprocess.run(cmd, cwd=root, check=True)
+        folder = root / 'docs' / 'specs' / 'refunds'
+        folder.mkdir(parents=True)
+        (folder / 'README.md').write_text(f'---\nstatus: {status}\nkey: RFD\nbranch: feat/x\n---\n# r\n')
+        (root / '.aidlc.json').write_text('{"schema": 1, "verify": {"cmd": "true", "junit": "none — fixture"}}')
+        subprocess.run(['git', 'add', '-A'], cwd=root, check=True)
+        subprocess.run(['git', 'commit', '-qm', 'base'], cwd=root, check=True)
+        subprocess.run(['git', 'checkout', '-q', '-b', 'feat/x'], cwd=root, check=True)
+        return root, os
+
+    def cli(self, root, *argv):
+        import contextlib
+        import io
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = aidlc.main([*map(str, argv), '--repo', str(root)])
+        return code, out.getvalue() + err.getvalue()
+
+    def test_status_advance_back_and_ci_name_the_new_status(self):
+        for old, new in (('accepted', 'specified'), ('building', 'executing'), ('reviewed', 'verified'), ('shipped', 'integrated')):
+            root, _ = self.repo_with(old)
+            code, out = self.cli(root, 'status')
+            self.assertIn(f'{old} is not an AIDLC stage', out, old)
+            self.assertIn(f'{old}→{new}', out, old)
+            code, out = self.cli(root, 'advance', 'refunds', 'planned')
+            self.assertEqual(code, 2, old)
+            self.assertIn(f'{old}→{new}', out, old)
+            code, out = self.cli(root, 'advance', 'refunds', 'proposed', '--back', '--reason', 'x')
+            self.assertEqual(code, 2, old)
+            self.assertIn('set `status:`', out, old)
+            code, out = self.cli(root, 'ci', '--base', 'main', '--branch', 'feat/x')
+            self.assertEqual(code, 1, (old, out))
+            self.assertIn(f'{old}→{new}', out, old)
+
+
 if __name__ == '__main__':
     unittest.main()

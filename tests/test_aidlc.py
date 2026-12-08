@@ -780,6 +780,14 @@ class IntegratedGateTest(Base):
         self.spec_file('integrate.md', SHIP.replace('decision: GO\n', 'decision: GO\nversion: 1.2.0\n'))
         self.assertPasses(aidlc.check(self.spec, 'integrated'))
 
+class IntegratedNeedsTickedBoxesTest(Base):
+    def test_an_unticked_test_criterion_blocks_integrated_even_with_review_md(self):
+        self.integrated_ready()
+        text = (self.spec / 'spec.md').read_text().replace('- [x] RFD-1:', '- [ ] RFD-1:')
+        self.spec_file('spec.md', text)
+        self.assertFails(aidlc.check(self.spec, 'integrated'), 'is not ticked')
+
+
 class LearnedGateTest(Base):
     """The book's Learn phase: five answers after the merge. The earlier gates (CI of a merged PR) are not re-run."""
 
@@ -808,6 +816,14 @@ class LearnedGateTest(Base):
             self.assertFails(aidlc.check(self.spec, 'learned'), f'the "{label}:" answer is missing')
         self.spec_file('learn.md', LEARN.replace('- Next: partial refunds.', '- Next:'))
         self.assertFails(aidlc.check(self.spec, 'learned'), 'the "Next:" answer is empty')
+
+    def test_a_placeholder_or_an_empty_shrug_is_not_an_answer(self):
+        self.ready()
+        for bad in ('<answer>', 'n/a', 'None.', 'TBD', 'nothing'):
+            self.spec_file('learn.md', LEARN.replace('- Checks: none wrong.', f'- Checks: {bad}'))
+            self.assertTrue(any('"Checks:" answer' in m for m in self.fails(aidlc.check(self.spec, 'learned'))), bad)
+        self.spec_file('learn.md', LEARN.replace('- Checks: none wrong.', '- Checks: none wrong, the done-checks held.'))
+        self.assertPasses(aidlc.check(self.spec, 'learned'))
 
     def test_it_does_not_ask_the_provider_for_ci_after_the_merge(self):
         self.ready()

@@ -94,6 +94,16 @@ def failed(findings):
     return any(level == 'FAIL' for level, _ in findings)
 
 
+LEGACY_STATUS = {'accepted': 'specified', 'building': 'executing', 'reviewed': 'verified', 'shipped': 'integrated'}
+
+
+def stage_problem(status):
+    """Why a README `status:` is not an AIDLC stage, and for an old one (before 9.0.0) what to set by hand."""
+    hint = (' (accepted→specified, building→executing, reviewed→verified, shipped→integrated: the lifecycle is the '
+            "book's six phases since 9.0.0)") if status in LEGACY_STATUS else ''
+    return f'status: {status} is not an AIDLC stage' + (f': set `status:` in README.md by hand{hint}' if hint else '')
+
+
 def earlier(findings):
     """The findings of an earlier gate as a later gate carries them (its OK line dropped): a stage set by hand grants nothing."""
     return [finding for finding in findings if finding[0] != 'OK']

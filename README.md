@@ -4,9 +4,9 @@
 
 [How it works (one page)](HOW-IT-WORKS.md) · [Changelog](CHANGELOG.md) (the version is in `plugins/aegisops-harness/.claude-plugin/plugin.json`) · MIT
 
-A workflow starts when you run one of its commands. The skills are model-invocable (their one-line descriptions are in every session): `aidlc` invokes each stage with the Skill tool, the stage skills say they run only when you asked for that stage or `aidlc` runs it, and the two docs commands stay user-started. Every stage ends at an `aidlc` gate. The hooks are on in every session: the rules loader, the secret scan, the spec guard and the integrate gate with the approve guard.
+A workflow starts when you run one of its commands. The skills are model-invocable (their one-line descriptions are in every session): `aidlc` invokes each stage with the Skill tool, the stage skills say they run only when you asked for that stage or `aidlc` runs it, and the two docs commands stay user-started. Every stage ends at an `aidlc` gate. The hooks are on in every session: the secret scan, the spec guard and the integrate gate with the approve guard.
 
-**What enforces what.** Prompts advise. Hooks and local gates are a guard rail for the default path: they read files the session itself can write. Enforcement is `aidlc ci` as a required status check on a protected branch: it re-runs the pinned suite on the pull request head, proves the suite goes red without the change, and trusts no stored log. See [Enforce it in CI](#-enforce-it-in-ci).
+**What enforces what.** Prompts advise. Hooks and local gates are a guard rail for the default path: they read files the session itself can write. Enforcement is `aidlc ci` as a required status check on a protected branch: it re-runs the pinned suite on the pull request head and trusts no stored log. See [Enforce it in CI](#-enforce-it-in-ci).
 
 ---
 
@@ -40,7 +40,7 @@ Releases are driven by `version` in `plugins/aegisops-harness/.claude-plugin/plu
 |---|---|
 | `python3` | All hooks and `scripts/` |
 | [`gitleaks`](https://github.com/gitleaks/gitleaks) | Secret gate on `git commit` / `git push` (fails closed when missing) |
-| `gh` (GitHub) or Bitbucket Cloud credentials | Opening, checking and merging PRs (`scripts/pr.py`), the ship gate |
+| `gh` (GitHub) or Bitbucket Cloud credentials | Opening, checking and merging PRs (`scripts/pr.py`), the integrate gate |
 | `.claude/rules/` in the target repository | The project's rules, in Claude Code's own folder (`aidlc rules init` writes `conventions.md`, `incidents.md`, `do-not-review.md` and a copy of each plugin rule as `aegisops-<name>.md`; never overwrites; `aidlc rules sync` refreshes the copies). Claude Code loads them into every session; `spec`, `plan`, `build` and the reviewer hold the work to them. Write each rule as a lesson (what, why, what instead). `CLAUDE.md` is Claude Code's own `/init`. |
 | `.aidlc.json` in the target repository | Pins the verify command the gates trust (`aidlc config init`, `--stack java|node|go|rust|php|python` for a starting point, with `--lint`, `--secrets` and `--mutation` naming the guardrails the command runs); without it `aidlc verify` stops |
 | `ruby` (optional) | Full YAML parsing in `tools/check-setup.py` (when PyYAML is absent) |

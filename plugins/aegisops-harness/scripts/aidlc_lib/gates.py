@@ -253,7 +253,7 @@ def _check(spec, target=None, ticking=False):
     if target not in GATES:
         return findings + [fail(f'no gate for stage {target!r} (gates: {", ".join(GATES)})')]
     try:
-        findings += GATES[target](spec, ticking=True) if ticking else GATES[target](spec)
+        findings += GATES[target](spec, ticking=True) if ticking and target == 'verified' else GATES[target](spec)
     except Exception as err:  # a gate bug must be a finding, never a traceback
         findings.append(fail(f'{label}: gate {target} could not run ({err.__class__.__name__}: {err})'))
     if not failed(findings):

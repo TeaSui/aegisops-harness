@@ -272,6 +272,8 @@ def cmd_advance(args):
 def _advance(spec, target, args):
     current = spec.stage
     payload = {'spec': spec.repo.rel(spec.dir), 'from': current, 'to': target, 'advanced': False}
+    if current not in STAGES:
+        raise UsageError(f'{spec.label("README.md")}: {stage_problem(current)}')
     if args.back:
         return _move_back(spec, current, target, args.reason, payload)
     expected = STAGES[STAGES.index(target) - 1] if target in STAGES[1:] else None
@@ -431,7 +433,7 @@ def cmd_ci(args):
     head = repo.git('rev-parse', 'HEAD')
     head = head.stdout.strip()[:12] if head is not None and head.returncode == 0 else '?'
     specs = [spec for spec in (Spec(folder, repo) for folder in repo.spec_dirs())
-             if branch and spec.meta.get('branch') == branch and spec.stage in STAGES]
+             if branch and spec.meta.get('branch') == branch]
     findings, rows = [], []
     if repo.code_dirty:
         findings.append(fail('the checkout has uncommitted code: this check judges a commit'))
@@ -441,6 +443,9 @@ def cmd_ci(args):
         config = spec.config if bound else load_config(repo, [root])
         row = {'name': name, 'stage': spec.stage if bound else '-', 'config': None, 'claims': []}
         rows.append(row)
+        if bound and spec.stage not in STAGES:
+            findings.append(fail(f'{name}: {stage_problem(spec.stage)}'))
+            continue
         if config is None:
             findings.append(fail(NO_CONFIG.format(name=CONFIG_NAME)))
             continue
@@ -707,7 +712,7 @@ def stale_plugin_rules(root):
         try:
             if (folder / name).read_text(encoding='utf-8') != text:
                 stale.append(name)
-        except OSError:
+        except (OSError, ValueError):  # missing, unreadable or not UTF-8: it is not the plugin's text
             stale.append(name)
     return stale
 
@@ -730,9 +735,17 @@ def cmd_rules(args):
         if not target.exists():
             target.write_text(text, encoding='utf-8')
             (written if args.action == 'init' else updated).append(name)
-        elif args.action == 'sync' and target.read_text(encoding='utf-8') != text:
-            target.write_text(text, encoding='utf-8')
-            updated.append(name)
+        elif args.action == 'sync':
+            try:
+                current = target.read_text(encoding='utf-8')
+            except (OSError, ValueError):
+                current = None
+            if current != text:
+                try:
+                    target.write_text(text, encoding='utf-8')
+                except OSError as err:
+                    raise UsageError(f'cannot write {RULES_DIR}/{name}: {err.strerror or err}') from err
+                updated.append(name)
     lines = [f'OK wrote {RULES_DIR}/: {", ".join(written)}' if written else f'OK {RULES_DIR}/ has every file: nothing written']
     if updated:
         lines.append(f'OK refreshed from the plugin: {", ".join(updated)}')

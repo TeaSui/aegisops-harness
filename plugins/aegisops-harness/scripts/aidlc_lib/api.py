@@ -44,7 +44,10 @@ def status(repo):
         nxt = next_stage(spec.stage)
         item = {'path': root.rel(folder), 'slug': spec.slug, 'stage': spec.stage, 'next': nxt, 'passes': None,
                 'blockers': []}
-        if nxt:
+        if spec.stage not in STAGES:
+            item['passes'] = False
+            item['blockers'] = [f'{root.rel(folder)}/README.md: {stage_problem(spec.stage)}']
+        elif nxt:
             findings = _check(spec, nxt)
             item['passes'] = not failed(findings)
             item['blockers'] = [m for level, m in findings if level == 'FAIL']

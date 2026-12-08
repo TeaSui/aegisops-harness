@@ -212,7 +212,7 @@ class Spec:
         findings = []
         status = meta.get('status') or 'proposed'
         if status not in STAGES:
-            findings.append(fail(f'{label}: status: {status} is not an AIDLC stage'))
+            findings.append(fail(f'{label}: {stage_problem(status)}'))
         return meta, text, findings
 
     @property
