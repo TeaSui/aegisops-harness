@@ -37,6 +37,7 @@ _contract = _load('aidlc_check_contract', HERE / 'check-contract.py')
 
 CODE_EXT = tuple(_tdd.CODE_EXT) + ('.feature', '.sql', '.proto', '.graphql')  # test files for traceability
 TEST_PATH = _tdd.TEST_PATH
+RUST_TEST = _tdd.RUST_TEST
 SPEC_README = re.compile(r'(^|/)docs/specs/([^/]+)/README\.md$')
 STAGES = ('proposed', 'accepted', 'planned', 'building', 'verified', 'reviewed', 'shipped')
 # Files that are not code: docs, specs, changelogs, licences (a change to them is not an uncommitted code change).
@@ -209,10 +210,10 @@ def section_ranges(lines, start=0):
 
 def id_pattern(req_id):
     """RFD-1 as an exact upper-case token, or rfd_1 / RFD_1 inside an identifier that starts with `test`
-    (test_rfd_1_rejects). Never RFD-10, XRFD-1, rfd-1 in prose, or order_1 for ORDER-1."""
+    (test_rfd_1_rejects, Go's TestRFD_1_rejects). Never RFD-10, XRFD-1, rfd-1 in prose, or order_1 for ORDER-1."""
     prefix, number = req_id.rsplit('-', 1)
     token = rf'(?<![A-Za-z0-9_]){re.escape(prefix)}-{number}(?![0-9])'
-    test_identifier = rf'(?<![A-Za-z0-9_])(?i:test[A-Za-z0-9_]*?_{re.escape(prefix)}_{number})(?![0-9])'
+    test_identifier = rf'(?<![A-Za-z0-9_])(?i:test(?:[A-Za-z0-9_]*?_)?{re.escape(prefix)}_{number})(?![0-9])'
     return re.compile(f'{token}|{test_identifier}')
 
 

@@ -475,9 +475,42 @@ def cmd_ci(args):
 CONFIG_SKELETON = {'schema': SCHEMA, 'verify': {'cmd': '', 'junit': ''}}
 
 
+# `config init --stack`: a starting point per stack, never a verdict. Each pins one command that runs lint, tests with a
+# JUnit report, a secrets scan and mutation testing, names those tools as guardrails, and lists what to install. An
+# explicit flag beats the preset. Edit the result: scope mutation testing to what the team can afford to run.
+STACKS = {
+    'java': {'cmd': './gradlew spotlessCheck test pitest && gitleaks dir .', 'unit': './gradlew test',
+             'junit': 'build/test-results/**/*.xml', 'lint': 'spotlessCheck', 'secrets': 'gitleaks', 'mutation': 'pitest',
+             'needs': 'Gradle plugins spotless and info.solidsoft.pitest; gitleaks'},
+    'node': {'cmd': 'npx eslint . && npx vitest run --reporter=junit --outputFile=reports/junit.xml && gitleaks dir . '
+                    '&& npx stryker run', 'unit': 'npx vitest run', 'junit': 'reports/junit.xml', 'lint': 'eslint',
+             'secrets': 'gitleaks', 'mutation': 'stryker',
+             'needs': 'eslint, vitest (with jest: jest-junit), @stryker-mutator/core; gitleaks (Next.js and plain Node)'},
+    'go': {'cmd': 'golangci-lint run && gotestsum --junitfile reports/junit.xml ./... && gitleaks dir . '
+                  '&& go-mutesting ./...', 'unit': 'go test ./...', 'junit': 'reports/junit.xml', 'lint': 'golangci-lint',
+           'secrets': 'gitleaks', 'mutation': 'go-mutesting',
+           'needs': 'golangci-lint, gotestsum, go-mutesting; gitleaks'},
+    'rust': {'cmd': 'cargo clippy --all-targets -- -D warnings && cargo nextest run --profile ci && gitleaks dir . '
+                    '&& cargo mutants', 'unit': 'cargo nextest run', 'junit': 'target/nextest/ci/junit.xml',
+             'lint': 'clippy', 'secrets': 'gitleaks', 'mutation': 'cargo mutants',
+             'needs': 'cargo-nextest with a `ci` profile that writes junit.xml (.config/nextest.toml), cargo-mutants; gitleaks'},
+    'php': {'cmd': 'vendor/bin/phpstan analyse && vendor/bin/phpunit --log-junit reports/junit.xml && gitleaks dir . '
+                   '&& vendor/bin/infection', 'unit': 'vendor/bin/phpunit', 'junit': 'reports/junit.xml',
+            'lint': 'phpstan', 'secrets': 'gitleaks', 'mutation': 'infection',
+            'needs': 'phpstan, phpunit, infection/infection (composer require --dev); gitleaks'},
+    'python': {'cmd': 'ruff check . && pytest --junitxml=reports/junit.xml && gitleaks dir . && mutmut run',
+               'unit': 'pytest', 'junit': 'reports/junit.xml', 'lint': 'ruff', 'secrets': 'gitleaks',
+               'mutation': 'mutmut', 'needs': 'ruff, pytest, mutmut; gitleaks'},
+}
+
+
 def cmd_config(args):
     """init: write the repository config (never overwrites)."""
     root = repo_arg(args)
+    preset = STACKS[args.stack] if args.stack else {}
+    for name in ('cmd', 'junit', 'unit', *GUARDRAILS):
+        if getattr(args, name) is None and name in preset:
+            setattr(args, name, preset[name])
     folder = (root / args.dir).resolve() if args.dir else root
     path = folder / CONFIG_NAME
     if path.exists():
@@ -502,6 +535,9 @@ def cmd_config(args):
     absent = [name for name in GUARDRAILS if name not in guardrails]
     notes = [f'WARN guardrails not declared: {", ".join(absent)} (--lint, --secrets, --mutation: a tool the command '
              'runs, or "none — <reason>")'] if absent else []
+    if preset:
+        notes.insert(0, f'NOTE stack {args.stack} is a starting point: install {preset["needs"]}; edit the command '
+                        '(scope mutation testing to what you can afford) before merging it.')
     return 0, {'path': rel, 'config': data}, [
         f'OK wrote {rel}', *notes, 'Keep the JUnit reports and build output git-ignored, protect this file '
         '(CODEOWNERS), and merge it to the default branch: until then the gates run in onboarding mode.']

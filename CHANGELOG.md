@@ -5,11 +5,18 @@
 ### Added
 - Project rules in `.claude/rules/`, Claude Code's own folder. `aidlc rules init` writes `conventions.md`, `incidents.md` and `do-not-review.md` (never overwrites a file the team wrote); `aidlc init` warns when the repository has no rule file. Claude Code loads the folder into every session; `spec`, `plan`, `build` and the reviewer hold the work to it, and the skeleton asks for each rule as a lesson (what, why, what instead), as the book's ch. 7 advises. Before this, the reviewer read a `REVIEW.md` that nothing created.
 
+### Added (stacks other than Java)
+- `aidlc config init --stack java|node|go|rust|php|python`: a starting point per stack (the command with lint, a JUnit report, gitleaks and mutation testing; the three guardrails; the tools to install). An explicit flag beats the preset. Starting points, not verdicts: the flags of the mutation tools are the ones those tools document, not tried here.
+- A Rust file with `#[test]` or `#[cfg(test)]` counts as a test file, so a `Verify: test` criterion is traced to an inline test, and the TDD reminder does not fire on an edit that adds one. A PHPUnit `*Test.php` is a test wherever it lives.
+- A criterion ID is found in Go's `TestRFD_1_…` as well as `test_rfd_1_…`; `TestXRFD_1` and `TestRFD_10` still do not match.
+- The `build` skill lists how to name the criterion in each language; `verify` says which runner writes the JUnit report per stack and that `api-sync` needs an OpenAPI document (`api.port` or `--base-url` outside Spring).
+
 ### Changed
 - `spec.md` has no `## Contracts` section: the book's spec is Goal, Context, Constraints, Acceptance Criteria, Non-Goals. An interface is one line under Context pointing at its contract. The `contracts/` folder, `contract: external`, the contract gate and `api-sync` are unchanged (the contract gate is the book's ch. 8 guardrail, not part of the spec). The README had called Contracts part of the book's shape; it was not.
 - The reviewer reads `.claude/rules/`; a repository that still has `REVIEW.md` with its three lists is read as before. `CLAUDE.md` is Claude Code's own `/init`; `GLOSSARY.md` stays with `generate-service-docs`.
 
 ### Known limit
+- The presets and the Rust, Go and PHP matching are tested on fixtures, not on a real Rust, Go, PHP or Next.js repository. `phpunit` camelCase names (`testRfd1`) do not match: use `test_rfd_1_…` or the token in a string.
 - Nothing checks that the rules are good or that the model follows them: the gate does not read them. A repository with no rule file only gets the warning at `aidlc init`.
 
 ## 8.6.0 — 2026-12-06

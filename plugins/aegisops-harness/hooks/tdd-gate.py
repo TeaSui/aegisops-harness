@@ -17,7 +17,7 @@ import sys
 
 CODE_EXT = ('.java', '.kt', '.scala', '.py', '.js', '.jsx', '.ts', '.tsx', '.go', '.rs', '.cs', '.rb', '.php',
             '.swift', '.dart', '.c', '.cc', '.cpp', '.h')
-TEST_PATH = re.compile(r'(^|/)(tests?|__tests__|specs?|e2e)(/|$)|(^|/)src/test/|(Test|Tests|IT)\.(java|kt|scala|cs)$'
+TEST_PATH = re.compile(r'(^|/)(tests?|__tests__|specs?|e2e)(/|$)|(^|/)src/test/|(Test|Tests|IT)\.(java|kt|scala|cs)$|Test\.php$'
                        r'|\.(test|spec)\.[jt]sx?$|(^|/)test_[^/]*\.py$|_test\.(go|py)$')
 SKIP_DIRS = re.compile(r'(^|/)(node_modules|build|dist|target|\.gradle|\.git|vendor)(/|$)')
 RED = re.compile(r'BUILD FAILED|tests? completed, \d+ failed|\b[1-9]\d* failed\b|AssertionError|# fail [1-9]'
@@ -47,6 +47,17 @@ STATE_DIR = pathlib.Path.home() / '.claude' / 'state' / 'tdd'
 def is_prod_code(path):
     path = path.replace('\\', '/')
     return path.endswith(CODE_EXT) and not TEST_PATH.search(path) and not SKIP_DIRS.search(path)
+
+
+RUST_TEST = re.compile(r'#\[(?:cfg\(test\)|(?:\w+::)?test\b)')  # Rust keeps unit tests inline, in the file they test
+
+
+def writes_rust_test(tin):
+    """An edit of a .rs file that adds a test (`#[test]`, `#[cfg(test)]`, `#[tokio::test]`) is a test write."""
+    if not str(tin.get('file_path', '')).endswith('.rs'):
+        return False
+    texts = [tin.get('content'), tin.get('new_string')] + [e.get('new_string') for e in tin.get('edits') or []]
+    return any(isinstance(text, str) and RUST_TEST.search(text) for text in texts)
 
 
 def segments(command):
@@ -138,7 +149,7 @@ def main():
         return 0
     if tool in ('Edit', 'Write', 'MultiEdit'):
         target = str(tin.get('file_path', ''))
-        target = target if is_prod_code(target) else None
+        target = target if is_prod_code(target) and not writes_rust_test(tin) else None
     elif tool == 'Bash':
         target = bash_writes_prod(str(tin.get('command', '')))
     else:

@@ -42,7 +42,7 @@ Releases are driven by `version` in `plugins/aegisops-harness/.claude-plugin/plu
 | [`gitleaks`](https://github.com/gitleaks/gitleaks) | Secret gate on `git commit` / `git push` (fails closed when missing) |
 | `gh` (GitHub) or Bitbucket Cloud credentials | Opening, checking and merging PRs (`scripts/pr.py`), the ship gate |
 | `.claude/rules/` in the target repository | The project's rules, in Claude Code's own folder (`aidlc rules init` writes `conventions.md`, `incidents.md`, `do-not-review.md`; never overwrites). Claude Code loads them into every session; `spec`, `plan`, `build` and the reviewer hold the work to them. Write each rule as a lesson (what, why, what instead). `CLAUDE.md` is Claude Code's own `/init`. |
-| `.aidlc.json` in the target repository | Pins the verify command the gates trust (`aidlc config init`, with `--lint`, `--secrets` and `--mutation` naming the guardrails the command runs); without it `aidlc verify` stops |
+| `.aidlc.json` in the target repository | Pins the verify command the gates trust (`aidlc config init`, `--stack java|node|go|rust|php|python` for a starting point, with `--lint`, `--secrets` and `--mutation` naming the guardrails the command runs); without it `aidlc verify` stops |
 | `ruby` (optional) | Full YAML parsing in `tools/check-setup.py` and `scripts/check-contract.py` (when PyYAML is absent) |
 
 ### Bitbucket Cloud
