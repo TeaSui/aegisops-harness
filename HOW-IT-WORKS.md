@@ -41,8 +41,8 @@ Setup for the last row, once per repository: `aidlc config init` (pins the verif
 | Stage 5: PR, CI, integrate.md → integrated (merge on request) | `/aegisops-harness:integrate` | — |
 | Stage 6: after the merge, learn.md, the spec amended, the docs promoted → learned | `/aegisops-harness:learn` | — |
 | Bug fix or small change with no new decision | `/aegisops-harness:fix` | `test-driven-development` → `verify` → `integrate` |
-| After the merge: promote the spec into the living docs, write its traceability | `/aegisops-harness:upgrade-service-docs` | — |
-| A service has no living docs yet | `/aegisops-harness:generate-service-docs` | — |
+| After the merge: promote the spec into the living docs, write its traceability, refresh AGENTS.md | `/aegisops-harness:upgrade-service-docs` | — |
+| A service has no living docs or AGENTS.md yet | `/aegisops-harness:generate-service-docs` | — |
 
 ## Support skills (invoked by a stage)
 

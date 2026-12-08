@@ -16,6 +16,7 @@ No role-based trees (`docs/requirements/`, `docs/security/`, `docs/contracts/`, 
 Living files are written only by `/aegisops-harness:generate-service-docs` (build/normalize) and `/aegisops-harness:upgrade-service-docs` (promote); workflow agents read them.
 
 ```
+<service>/AGENTS.md      # the index a session reads first (§2.1); CLAUDE.md imports it with `@AGENTS.md`
 <service>/docs/
 ├── README.md            # purpose, ownership, reading order, index of specs/ and adr/
 ├── architecture.md      # C4 container/component, deployment, NFR/SLO, conventions, test strategy
@@ -33,6 +34,35 @@ Living files are written only by `/aegisops-harness:generate-service-docs` (buil
 ```
 
 Living files describe only what the code does now (intent and gaps go in specs). A single repo with no system root uses this layout at the repo root, plus `GLOSSARY.md`.
+
+### 2.1 `AGENTS.md`: what a new session reads first
+Claude Code loads `CLAUDE.md` at startup, not `AGENTS.md`, so `CLAUDE.md` holds one line, `@AGENTS.md`, and the index is shared with the other agents that read `AGENTS.md`. The file is an index of pointers, never copies of the docs (a session loads a doc only when it needs it): at most 80 lines, written by `generate-service-docs`, refreshed by `upgrade-service-docs`.
+
+```markdown
+# <service>
+<One sentence: what the service does, from the code.>
+
+## Commands
+- Test: <unit command>; full pinned verify: `.aidlc.json` (`verify.cmd`).
+- Build / run: <command from the build file>.
+
+## Read first
+- docs/README.md: index and reading order.
+- docs/architecture.md: structure, code conventions, test strategy.
+- docs/business-logic.md: the domain flows. (only files that exist)
+- GLOSSARY.md: domain terms.
+
+## Open work
+- docs/specs/<slug>/: <status> (every spec not yet `learned`)
+
+## Rules
+- .claude/rules/: the project's rules and the plugin's (`aidlc rules init`).
+
+## Notes
+<The team's own lines. Never touched by the skills.>
+```
+
+The skills own every section but `## Notes`. A system root gets the same shape, listing its services and `00-overview/service-map.md`.
 
 ## 3. System scope — `<system-root>/docs/` (multi-service)
 

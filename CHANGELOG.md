@@ -1,5 +1,15 @@
 # Changelog
 
+## 9.1.0 — 2026-12-09
+
+### Added
+- **`AGENTS.md`, the index a new session reads first.** `generate-service-docs` writes it last, at the service root (and the system root), and `upgrade-service-docs` refreshes it after a merge: at most 80 lines of pointers, never copies, so a session loads a doc only when it needs it. Sections (layout §2.1): `## Commands` (from `.aidlc.json` and the build file), `## Read first` (the living docs and `GLOSSARY.md`), `## Open work` (the specs not yet `learned`), `## Rules` (`.claude/rules/`) and `## Notes`, which is the team's and is never touched.
+- **`CLAUDE.md` imports it.** Claude Code loads `CLAUDE.md` at startup, not `AGENTS.md`, so the skills create a `CLAUDE.md` holding only `@AGENTS.md`, or add that one line to an existing one and say so; nothing else in it changes. The index stays readable by the other agents that read `AGENTS.md`.
+- `learn` step 5 names the refresh as the next session's first read.
+
+### Known limit
+- Not run on a real service: the skills' text and the layout are tested, not what the model writes. Nothing checks that `AGENTS.md` stays under 80 lines or that its pointers resolve.
+
 ## 9.0.0 — 2026-12-08
 
 The plugin loses what the book does not ask for and what no real service has proved. Everything removed is in the tag `v8.8.0`.

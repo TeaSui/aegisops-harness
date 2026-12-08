@@ -32,8 +32,8 @@ COMMANDS = (
 )
 # User-started skills (disable-model-invocation) with the situation they serve (their own descriptions follow in the map).
 COMMAND_FILES = {
-    'upgrade-service-docs': 'After the merge: promote the spec into the living docs, write its traceability',
-    'generate-service-docs': 'A service has no living docs yet',
+    'upgrade-service-docs': 'After the merge: promote the spec into the living docs, write its traceability, refresh AGENTS.md',
+    'generate-service-docs': 'A service has no living docs or AGENTS.md yet',
 }
 # Support skills: not started by the user; a stage invokes them with the Skill tool when the change calls for them.
 SUPPORT = (

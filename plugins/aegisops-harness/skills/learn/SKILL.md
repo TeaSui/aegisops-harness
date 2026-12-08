@@ -18,7 +18,7 @@ description: "Stage 6: after the merge, five answers in learn.md and the spec am
    A defect that escaped becomes a regression test (`/aegisops-harness:fix`), not a note. "Nothing" is an answer when it says why.
 3. **A yes to `Spec:` or `Plan:` amends `spec.md` or `plan.md`** (the implementation showed what they missed): ask `Approve spec <slug> as amended?` (or `Approve plan …`), then `aidlc approve <f>` (`--plan` for the plan) records it again, with no stage change. The `spec-guard` hook lets this edit through at `integrated`.
 4. **Rules.** A lesson that should bind the next feature is written into `.claude/rules/conventions.md` or `incidents.md` of the repository (`aidlc rules init` makes them), in the rule's shape: what to do, why, what instead. Ask first; the rules are the team's.
-5. **Promote the docs:** `/aegisops-harness:upgrade-service-docs <service> <feature>` folds the verified behaviour into the living docs and records `docs_promoted:` on the spec (a service with no living docs says so in `Next:`).
+5. **Promote the docs:** `/aegisops-harness:upgrade-service-docs <service> <feature>` folds the verified behaviour into the living docs, refreshes the `AGENTS.md` index (the next session's first read) and records `docs_promoted:` on the spec (a service with no living docs says so in `Next:`).
 6. `aidlc advance <f> learned` (`aidlc check <f> --to learned` says why not). Commit `learn.md` and the amendments. Update PROGRESS.md.
 
 ## 2. Without a spec (`/aegisops-harness:fix`)

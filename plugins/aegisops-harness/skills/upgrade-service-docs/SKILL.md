@@ -28,6 +28,7 @@ Promote a merged change into the living docs and record it on its spec: step 5 o
    - `configuration.md`.
    - `troubleshooting.md`: in Known concerns, add what the change introduced or left pending (from `DONE_WITH_CONCERNS`) and remove what it resolved.
    - `README.md`: the specs index and the ADR index.
+   - `AGENTS.md` (layout §2.1), last: refresh `## Read first` for living files added or renamed, `## Open work` (add the spec while it is open, drop it once `learned`), and `## Commands` only if the build or test command changed; the 80-line limit holds. Never touch `## Notes`. If `CLAUDE.md` lacks `@AGENTS.md`, add that one line and say so.
 5. **System docs**, when a system root exists, in this order: `03-cross-cutting/all-apis-catalog.md`, `all-events-catalog.md`, `all-topics-and-queues.md`, `02-collaboration/end-to-end-flows.md`, `sequence-diagrams.md`, `integration-points.md`, `01-services/<service>.md`. Update `00-overview/service-map.md` only if service boundaries changed.
 6. **Style.** Use Mermaid for diagrams and terminology from `GLOSSARY.md`. Describe current behavior only; link open specs instead of narrating intent.
 7. **Record the promotion.**
@@ -48,7 +49,7 @@ Promote a merged change into the living docs and record it on its spec: step 5 o
 
 ## Output
 1. What changed in the code.
-2. The docs updated or created, with full paths and a one-line note each.
+2. The docs updated or created (`AGENTS.md` included), with full paths and a one-line note each.
 3. The traceability table and the source revisions.
 4. The ADR check: `adr/` present, ADRs linked, missing ADRs, candidate ADRs.
 5. Gaps that need human review.
