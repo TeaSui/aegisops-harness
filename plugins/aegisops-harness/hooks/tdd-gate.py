@@ -49,14 +49,14 @@ def is_prod_code(path):
     return path.endswith(CODE_EXT) and not TEST_PATH.search(path) and not SKIP_DIRS.search(path)
 
 
-RUST_TEST = re.compile(r'#\[(?:cfg\(test\)|(?:\w+::)?test\b)')  # Rust keeps unit tests inline, in the file they test
+RUST_TEST = re.compile(r'(?m)^[ \t]*#\[(?:cfg\(test\)|(?:\w+::)?test\b)')  # Rust keeps unit tests inline, in the file they test
 
 
 def writes_rust_test(tin):
     """An edit of a .rs file that adds a test (`#[test]`, `#[cfg(test)]`, `#[tokio::test]`) is a test write."""
     if not str(tin.get('file_path', '')).endswith('.rs'):
         return False
-    texts = [tin.get('content'), tin.get('new_string')] + [e.get('new_string') for e in tin.get('edits') or []]
+    texts = [tin.get('content'), tin.get('new_string')] + [e.get('new_string') for e in tin.get('edits') or [] if isinstance(e, dict)]
     return any(isinstance(text, str) and RUST_TEST.search(text) for text in texts)
 
 

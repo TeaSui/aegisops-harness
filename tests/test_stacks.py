@@ -43,6 +43,10 @@ class StackPresetTest(Base):
         self.assertTrue(payload['config']['verify']['guardrails']['mutation'].startswith('none'))
         self.assertIn('golangci-lint', payload['config']['verify']['cmd'])
 
+    def test_an_empty_flag_is_not_replaced_by_the_preset(self):
+        code, payload = self.init('--stack', 'go', '--lint', '')
+        self.assertEqual(code, 2, payload)
+
     def test_an_unknown_stack_is_a_usage_error(self):
         self.assertEqual(self.cli('config', 'init', '--stack', 'cobol')[0], 2)
 
@@ -104,6 +108,19 @@ class TddGateRustTest(unittest.TestCase):
         edit = self.run_hook('check', {'tool_name': 'Edit', 'tool_input': {
             'file_path': '/r/src/other.rs', 'new_string': '#[test]\nfn test_x() {}\n'}})
         self.assertEqual(edit.returncode, 0, edit.stderr)
+
+    def test_a_marker_in_a_comment_or_string_is_not_a_test(self):
+        for n, text in enumerate(('// see #[test] in tests.rs\npub fn f() {}', 'let s = "#[cfg(test)]";')):
+            edit = self.run_hook('check', {'session_id': f'm{n}', 'tool_name': 'Edit',  # the reminder shows once per session
+                                           'tool_input': {'file_path': '/r/src/lib.rs', 'new_string': text}})
+            self.assertEqual(edit.returncode, 2, text)
+
+    def test_multiedit_with_a_test_passes_and_a_malformed_edits_list_does_not_crash(self):
+        ok = self.run_hook('check', {'tool_name': 'MultiEdit', 'tool_input': {'file_path': '/r/src/lib.rs', 'edits': [
+            {'old_string': 'a', 'new_string': '    #[test]\n    fn test_x() {}'}]}})
+        self.assertEqual(ok.returncode, 0, ok.stderr)
+        bad = self.run_hook('check', {'tool_name': 'MultiEdit', 'tool_input': {'file_path': '/r/src/lib.rs', 'edits': ['x']}})
+        self.assertEqual(bad.returncode, 2, bad.stderr)  # a production edit with no test: the reminder, not a crash
 
     def test_rust_production_code_still_gets_the_reminder(self):
         edit = self.run_hook('check', {'tool_name': 'Edit', 'tool_input': {'file_path': '/r/src/lib.rs', 'new_string': 'pub fn f() {}'}})

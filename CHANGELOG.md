@@ -8,6 +8,7 @@
 ### Added (stacks other than Java)
 - `aidlc config init --stack java|node|go|rust|php|python`: a starting point per stack (the command with lint, a JUnit report, gitleaks and mutation testing; the three guardrails; the tools to install). An explicit flag beats the preset. Starting points, not verdicts: the flags of the mutation tools are the ones those tools document, not tried here.
 - A Rust file with `#[test]` or `#[cfg(test)]` counts as a test file, so a `Verify: test` criterion is traced to an inline test, and the TDD reminder does not fire on an edit that adds one. A PHPUnit `*Test.php` is a test wherever it lives.
+- Known limits of that: a Rust edit that adds a test and production code in one write is treated as a test write (the reminder is advisory and once per session); a PHP file named `*Test.php` is a test by name, so a production `LatestTest.php` would be too.
 - A criterion ID is found in Go's `TestRFD_1_…` as well as `test_rfd_1_…`; `TestXRFD_1` and `TestRFD_10` still do not match.
 - The `build` skill lists how to name the criterion in each language; `verify` says which runner writes the JUnit report per stack and that `api-sync` needs an OpenAPI document (`api.port` or `--base-url` outside Spring).
 
