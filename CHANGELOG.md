@@ -1,5 +1,28 @@
 # Changelog
 
+## 9.1.0 — 2026-12-09
+
+### Added
+- **`AGENTS.md`, the index a new session reads first.** `generate-service-docs` writes it last, at the service root (and the system root), and `upgrade-service-docs` refreshes it after a merge: at most 80 lines of pointers, never copies, so a session loads a doc only when it needs it. Sections (layout §2.1): `## Commands` (from `.aidlc.json` and the build file), `## Read first` (the living docs and `GLOSSARY.md`), `## Open work` (the specs not yet `learned`), `## Rules` (`.claude/rules/`) and `## Notes`, which is the team's and is never touched.
+- **`CLAUDE.md` imports it.** Claude Code loads `CLAUDE.md` at startup, not `AGENTS.md`, so the skills create a `CLAUDE.md` holding only `@AGENTS.md`, or add that one line to an existing one and say so; nothing else in it changes. The index stays readable by the other agents that read `AGENTS.md`.
+- `learn` step 5 names the refresh as the next session's first read.
+- **`aidlc verify` prints each `Verify: test` criterion with its passing tests and the run's totals** (a criterion with none, or a failed test, is a `WARN` line).
+- **Rule `rules/execution.md`: never optimize around wrong code, rewrite it.** Outdated or wrong code the task must touch is rewritten as well as possible, inside the spec's scope, with the behavior that must stay pinned by a test first. No flag, special case, wrapper, shim, dead code, branch that preserves old behavior, or comment about what used to be (git history holds the past); the `code-reviewer` standards check flags them as a blocker. The rules' budget is 4.5 KB (was 4 KB).
+
+### Changed
+- **Skills read shorter** (50.1 KB to 47.2 KB). `specify`, `plan`, `execute`, `verify`, `integrate`, `learn`, `aidlc` and `test-driven-development` lose repeated passages and long run-on steps; situational text is read on demand from `references/`: the `.aidlc.json` format, the JUnit report per stack and the guardrail semantics (`verify-config.md`), the reviewer's readiness mode (`readiness-review.md`), the TDD edge cases (`tdd-edge-cases.md`) and the spec amendment during execute (`amend-spec.md`). `plan` numbers its readiness review as step 4 and the approval stop as step 5.
+
+### Removed
+- **`verify.unit` and `config init --unit`.** One pinned command, `verify.cmd`, runs the full suite (every kind of test the repository has) once at verify. Red and green run the task's `Test:`, narrowed to its own tests. `verify.unit` in an old `.aidlc.json` is ignored with a warning; the stack presets no longer write it.
+
+### Changed (breaking)
+- **A task has no status.** The book's `tasks.md` is a checklist of "Done when" boxes, and that is the whole status: a task is done when it has a done check and every one is ticked. The `Status: ready-for-agent | done` line (from the plugin's own `tickets.md`, not from the book) is gone, and with it `aidlc task-done`, which only wrote that line. A `Status:` line in an old `tasks.md` is ignored with a warning. `aidlc next` lists the tasks whose dependencies have every check ticked; the planned gate and `advance verified` fail a task with no done check; `advance verified` also fails one with an unticked check.
+- **`Status: ready-for-agent` no longer hands the decisions over.** It had a second meaning, "the spec is handed over, do not ask", which the `integrate` gate hook read to allow `aidlc approve --delegated`. Only words in the request do now ("do not ask", "end to end", "without asking").
+- `.claude/worktrees/` is ignored by the repository: `claude --worktree` and EnterWorktree create their folders there.
+
+### Known limit
+- Not run on a real service: the skills' text and the layout are tested, not what the model writes. Nothing checks that `AGENTS.md` stays under 80 lines or that its pointers resolve.
+
 ## 9.0.0 — 2026-12-08
 
 The plugin loses what the book does not ask for and what no real service has proved. Everything removed is in the tag `v8.8.0`.

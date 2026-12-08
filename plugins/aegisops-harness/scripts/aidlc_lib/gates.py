@@ -55,8 +55,8 @@ def gate_planned(spec):
     full = config['cmd'] if config and not failed(config['findings']) else None
     for task in tasks if full else []:
         if task['test'] and same_command(task['test'], full):
-            findings.append(warn(f'{spec.label("tasks.md")}: {task["id"]} Test: runs the full suite; use the unit '
-                                 'command (red and green run the unit tests only)'))
+            findings.append(warn(f'{spec.label("tasks.md")}: {task["id"]} Test: runs the full suite; narrow it to '
+                                 'the task\'s tests (the full suite runs once, at verify)'))
     return unique(findings)
 
 
@@ -87,8 +87,11 @@ def gate_verified(spec, ticking=False):
     findings = earlier(gate_planned(spec))
     for task in spec.tasks[0] or []:
         where = f'{spec.label("tasks.md")}:{task["line"]}'
-        if not task['done']:
-            findings.append(fail(f'{where}: {task["id"]} is not done (aidlc task-done)'))
+        boxes = task.get('criteria', [])
+        if not boxes:
+            findings.append(fail(f'{where}: {task["id"]} has no done check (a `- [ ]` line the tests prove)'))
+        elif not task['done']:
+            findings.append(fail(f'{where}: {task["id"]} is not done: tick each done check once a test shows it'))
         findings += [fail(f'{spec.label("tasks.md")}:{c["line"]}: {task["id"]} acceptance criterion not ticked: '
                           f'{c["text"][:80]}') for c in task.get('criteria', []) if not c['done']]
     for req in spec.requirements[0] or []:

@@ -14,7 +14,7 @@ The spec folder (`spec.md`, `plan.md`, `tasks.md`), the diff command, the round.
 
 ## Checklist (answer every item: pass, fail or n.a., with evidence)
 - **acceptance:** walk each acceptance criterion of spec.md against the diff: where in the code and which test shows it; a Non-Goal built anyway or a broken Constraint fails. A criterion with no code, or code with no criterion, fails.
-- **standards:** the project's conventions; error handling, naming, no dead or duplicated code, no stubs, TODOs or hard-coded hosts, no debug log, commented-out block or unused helper left from an earlier attempt; the README, runbook or `docs/` the change makes stale are updated; nothing quietly costly (a query per row, an unbounded query, a new external call on a hot path).
+- **standards:** the project's conventions; error handling, naming, no dead or duplicated code, no stubs, TODOs or hard-coded hosts, no debug log, commented-out block or unused helper left from an earlier attempt; a branch, field or comment that only records what the old code did or why it changed (a blocker: git history holds the past); a flag, shim or wrapper placed beside wrong code instead of rewriting it; the README, runbook or `docs/` the change makes stale are updated; nothing quietly costly (a query per row, an unbounded query, a new external call on a hot path).
 - **tests:** each test asserts a result (not only that code ran or a mock was called), fails if the change is removed, and covers the unhappy paths the spec names.
 - **security:** only when the diff touches a trust boundary (PII, auth, money, a new external surface or vendor, a secret path) or logs, exports or sends personal data somewhere new: `${CLAUDE_PLUGIN_ROOT}/references/security-review/checklist.md` against the spec's `### Security`; no secrets or PII in logs. Otherwise `n.a.` and say why in one line. Never `n.a.` for the other items.
 
@@ -34,23 +34,4 @@ A `pass` with no evidence is a rubber stamp: each `pass` names the file:line or 
 Numbering continues across rounds (`R<next>`). `blocker`: wrong behaviour, a missing acceptance, a vacuous test, a security hole. `warning`: likely to bite later. `nit`: taste; at most five, and none when taste only. No findings: write `No findings.` under Findings. Then a last line, `Verdict: APPROVE` (no open blocker) or `Verdict: REQUEST_CHANGES`. Round 2: review only the fix diff and the findings still open. Do not praise, summarise the change or repeat the spec.
 
 ## Readiness mode
-When the request says `mode: readiness`, you review the plan before any code exists: no diff, no tests to run. Read `spec.md`, `plan.md`, `tasks.md`, the code the plan names, and the project conventions. Same stance: assume it is not ready. Answer every item, `pass` or `fail`, with evidence (a criterion ID, a task ID or file:line):
-- criteria: each acceptance criterion is observable and decidable by a test or a named check, matches its `Verify:` value, and has no word that cannot be measured ("fast", "secure", "handles"); each Constraint and Non-Goal is clear enough to be broken.
-- plan: every criterion has an approach in `plan.md`; every trade-off without a clear winner is decided; the plan agrees with how the files it names already work (you opened them); no step needs a decision the spec leaves open.
-- tasks: every criterion is covered, each task fits one session, each done check names the test that proves it, and the order follows what each task needs.
-- security: only when the spec has a trust boundary: its `### Security` constraints appear in the plan and in a task's done check; otherwise `n.a.` and one line why.
-
-Output exactly:
-```
-## Readiness
-- criteria: pass|fail — <evidence>
-- plan: pass|fail — <evidence>
-- tasks: pass|fail — <evidence>
-- security: pass|fail|n.a. — <evidence>
-
-## Findings
-- [ ] P1 (blocker|warning): <spec.md|plan.md|tasks.md>:<line> — <one-line fix>
-
-Verdict: READY
-```
-`Verdict: READY` (no open blocker) or `Verdict: NOT_READY`. No findings: `No findings.` with the evidence above. The result goes to the planner, not review.md: it is not a review round and does not count against the two code rounds.
+When the request says `mode: readiness`, read `${CLAUDE_PLUGIN_ROOT}/references/readiness-review.md` and follow it instead of the review mode above: you judge a plan before any code exists.

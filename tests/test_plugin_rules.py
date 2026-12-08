@@ -14,7 +14,7 @@ import unittest
 PLUGIN = pathlib.Path(__file__).resolve().parent.parent / 'plugins' / 'aegisops-harness'
 GUARD = PLUGIN / 'hooks' / 'spec-guard.py'
 RULES = sorted((PLUGIN / 'rules').glob('*.md'))
-BUDGET_BYTES = 4096  # every session pays for these
+BUDGET_BYTES = 4608  # every session pays for these
 
 
 def run(hook, payload, env=None):
@@ -26,6 +26,18 @@ class RulesFilesTest(unittest.TestCase):
     def test_the_rules_exist_and_are_small(self):
         self.assertEqual([p.stem for p in RULES], ['authority', 'evidence', 'execution', 'spec-integrity', 'stop-and-ask'])
         self.assertLessEqual(sum(p.stat().st_size for p in RULES), BUDGET_BYTES)
+
+    def test_wrong_code_is_rewritten_never_patched_around(self):
+        text = (PLUGIN / 'rules' / 'execution.md').read_text()
+        self.assertIn('rewrite', text)
+        self.assertRegex(text, r'(?i)flag|shim|wrapper|special case')
+
+    def test_code_never_narrates_its_own_past(self):
+        text = (PLUGIN / 'rules' / 'execution.md').read_text()
+        self.assertRegex(text, r'(?i)git history')
+        self.assertRegex(text, r'(?i)comment')
+        reviewer = (PLUGIN / 'agents' / 'code-reviewer.md').read_text()
+        self.assertRegex(reviewer, r'(?i)comment[^\n]*(past|history|earlier)')
 
     def test_each_rule_says_why_or_what_instead(self):
         for path in RULES:

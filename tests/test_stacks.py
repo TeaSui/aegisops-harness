@@ -23,7 +23,7 @@ class StackPresetTest(Base):
             code, payload = self.init('--stack', stack)
             self.assertEqual(code, 0, (stack, payload))
             verify = payload['config']['verify']
-            self.assertTrue(verify['cmd'] and verify['junit'] and verify['unit'], stack)
+            self.assertTrue(verify['cmd'] and verify['junit'], stack)
             self.assertEqual(sorted(verify['guardrails']), ['lint', 'mutation', 'secrets'], stack)
             _, findings = aidlc.parse_config((self.repo / '.aidlc.json').read_text(), '.aidlc.json')
             self.assertEqual([m for lv, m in findings if lv in ('FAIL', 'WARN')], [], stack)
@@ -91,7 +91,7 @@ class SkillsTeachPerLanguageNamingTest(unittest.TestCase):
             self.assertIn(needle, text, needle)
 
     def test_verify_says_which_stacks_make_the_junit_report(self):
-        text = (PLUGIN / 'skills' / 'verify' / 'SKILL.md').read_text()
+        text = (PLUGIN / 'references' / 'verify-config.md').read_text()
         for needle in ('gotestsum', 'nextest', '--log-junit', 'jest-junit', '--stack'):
             self.assertIn(needle, text, needle)
 

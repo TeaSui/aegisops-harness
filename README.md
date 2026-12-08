@@ -67,8 +67,8 @@ Check with `python3 <plugin>/scripts/pr.py auth` in the repository: exit 0 means
 | One stage at a time | `/aegisops-harness:specify` · `plan` · `execute` · `verify` · `integrate` · `learn` |
 | Where is every spec, and what next | `/aegisops-harness:aidlc` (no argument) |
 | Resume after `/clear` or a new session | `/aegisops-harness:aidlc <slug>` (reads `PROGRESS.md`) |
-| After the merge: living docs and traceability | `/aegisops-harness:upgrade-service-docs <service> <feature>` |
-| A service has no living docs | `/aegisops-harness:generate-service-docs [service]` |
+| After the merge: living docs, traceability and the `AGENTS.md` index | `/aegisops-harness:upgrade-service-docs <service> <feature>` |
+| A service has no living docs or `AGENTS.md` | `/aegisops-harness:generate-service-docs [service]` |
 | Bug fix or small change, no new decision | `/aegisops-harness:fix <bug>` |
 
 What each command loads, which gate stops it and which files it leaves: [HOW-IT-WORKS.md](HOW-IT-WORKS.md).
@@ -81,7 +81,7 @@ The six stages are the book's loop (ch. 6), one skill each, and a spec's status 
 |---|---|---|---|---|
 | Specify | `/aegisops-harness:specify` | `specified` | `spec.md` | your approval |
 | Plan | `plan` | `planned` | `plan.md`, `tasks.md` | your approval of the plan |
-| Execute | `execute` | `executing` (tasks done) | code, one test-first task at a time | `task-done` per task |
+| Execute | `execute` | `executing` (tasks done) | code, one test-first task at a time | every done check ticked |
 | Verify | `verify` | `verified` | `review.md` | Layer 1 (the pinned suite, a passing test per criterion) and Layer 2 (one fresh reviewer, two rounds at most) |
 | Integrate | `integrate` | `integrated` | the PR, `integrate.md` | CI green, GO; then a person reads the PR and merges |
 | Learn | `learn` | `learned` | `learn.md`, the spec amended, a rule | five answers, after the merge |

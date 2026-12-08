@@ -86,10 +86,9 @@ class ConfigCase(Base):
         self.assertEqual(self.cli('advance', 'refunds', 'executing')[0], 0)
         self.write('src/refunds/model.py', MODEL)
         self.write('tests/test_refunds.py', test_text)
+        self.spec_file('tasks.md', (tasks or TASKS).replace('- [ ]', '- [x]'))  # every done check ticked: the tasks are done
         if commit:
             self.commit('code')
-        for task in ('T1', 'T2'):
-            self.assertEqual(self.cli('task-done', 'refunds', task)[0], 0)
 
     def warns(self, findings):
         return [m for level, m in findings if level == 'WARN']
@@ -240,6 +239,11 @@ class JunitPerStoryTest(ConfigCase):
         self.ready(**kw)
         return self.cli('verify', 'refunds')
 
+    def run_json(self, report, **kw):
+        self.config_on_main(REPORT + report, junit='ignored/*.xml')
+        self.ready(**kw)
+        return self.cli_json('verify', 'refunds')
+
     def test_an_id_in_a_comment_is_not_traceability(self):
         code, out, _ = self.run_report(junit(('refund works', 'pass')), test_text='# RFD-1: refund a captured payment\n')
         self.assertEqual(code, 1, out)
@@ -249,6 +253,20 @@ class JunitPerStoryTest(ConfigCase):
         code, out, err = self.run_report(junit(('RFD-1 refunds a captured payment', 'pass')),
                                          test_text='# RFD-1: refund a captured payment\n')
         self.assertEqual(code, 0, out + err)
+
+    def test_verify_shows_each_criterion_with_its_passing_tests(self):
+        report = junit(('RFD-1 refunds', 'pass'), ('RFD-1 refunds twice', 'pass'), ('RFD-1 rejects zero', 'skip'),
+                       ('unrelated checkout test', 'pass'))
+        code, out, err = self.run_report(report, test_text='# RFD-1\n')
+        self.assertEqual(code, 0, out + err)
+        self.assertIn('RFD-1: 2 passing tests', out)
+        self.assertIn('3 tests ran, 0 failed', out)               # skipped is not a test that ran
+
+    def test_the_criteria_table_flags_a_criterion_with_no_passing_test_and_a_failing_run(self):
+        code, payload = self.run_json(junit(('RFD-1 refunds', 'fail'), ('other', 'pass')), test_text='# RFD-1\n')
+        levels = {f['message']: f['level'] for f in payload['findings']}
+        self.assertEqual(levels['RFD-1: 0 passing tests'], 'WARN')
+        self.assertEqual(levels['2 tests ran, 1 failed'], 'WARN')
 
     def test_a_skipped_story_test_does_not_trace_it(self):
         code, out, _ = self.run_report(junit(('RFD-1 refunds', 'skip')), test_text='# RFD-1\n')
@@ -425,26 +443,22 @@ class ThreeRunsTest(ConfigCase):
         self.assertEqual(code, 2)
         self.assertIn('unrecognized arguments', err)
 
-    def test_config_init_takes_the_unit_command(self):
-        code, out, err = self.cli('config', 'init', '--cmd', './gradlew test', '--unit', './gradlew unitTest',
-                                  '--junit', 'build/test-results/**/*.xml')
-        self.assertEqual(code, 0, out + err)
-        data = json.loads((self.repo / '.aidlc.json').read_text())
-        self.assertEqual(data['verify'], {'cmd': './gradlew test', 'junit': 'build/test-results/**/*.xml',
-                                          'unit': './gradlew unitTest'})
+    def test_config_init_has_no_unit_command(self):
+        code, _, err = self.cli('config', 'init', '--cmd', 'true', '--junit', 'none — x', '--unit', 'true')
+        self.assertEqual(code, 2)
+        self.assertIn('unrecognized arguments', err)
 
-    def test_a_blank_unit_command_is_a_config_failure(self):
-        self.bare_config(unit='  ')
+    def test_a_unit_command_in_an_old_config_is_ignored_with_a_warning(self):
+        self.bare_config(unit='./gradlew unitTest')
         self.ready()
         code, out, _ = self.cli('verify', 'refunds')
-        self.assertEqual(code, 1, out)
-        self.assertIn('verify.unit', out)
+        self.assertEqual(code, 0, out)
+        self.assertIn('"verify.unit" was removed in 9.1.0', out)
 
-    def test_config_show_status_fast_verify_cmd_and_task_done_run_are_unknown(self):
+    def test_config_show_status_fast_verify_cmd_and_task_done_are_unknown(self):
         self.ready()
         for argv in (('config', 'show'), ('status', '--fast'), ('verify', 'refunds', '--cmd', 'true'),
-                     ('verify', 'refunds', '--junit', 'x'), ('task-done', 'refunds', 'T1', '--run'),
-                     ('task-done', 'refunds', 'T1', '--cmd', 'true')):
+                     ('verify', 'refunds', '--junit', 'x'), ('task-done', 'refunds', 'T1')):
             self.assertEqual(self.cli(*argv)[0], 2, argv)
 
 

@@ -51,7 +51,8 @@ def _kill_tree(proc):
 def parse_junit(paths, req_ids, repo):
     """(summary, findings): summary {passed, failed, req_pass, req_fail, unreadable}."""
     patterns = {rid: id_pattern(rid) for rid in req_ids}
-    summary = {'passed': 0, 'failed': 0, 'cases': 0, 'req_pass': set(), 'req_fail': set(), 'unreadable': False}
+    summary = {'passed': 0, 'failed': 0, 'cases': 0, 'req_pass': set(), 'req_fail': set(), 'req_tests': {},
+               'unreadable': False}
     findings = []
     for path in paths:
         try:
@@ -73,6 +74,8 @@ def parse_junit(paths, req_ids, repo):
             for rid, pattern in patterns.items():
                 if pattern.search(name) and not (skipped and not bad):
                     summary['req_fail' if bad else 'req_pass'].add(rid)
+                    if not bad:
+                        summary['req_tests'][rid] = summary['req_tests'].get(rid, 0) + 1
     summary['req_pass'] = sorted(summary['req_pass'] - summary['req_fail'])
     summary['req_fail'] = sorted(summary['req_fail'])
     return summary, findings
@@ -242,7 +245,17 @@ def cmd_verify(args):
         return refused
     findings, payload = run_verification(spec, config, args.timeout)
     ok = [('OK', f'verify: the pinned command exited {payload["command_exit"]}')] if not failed(findings) else []
-    return finding_result(findings + ok, payload)
+    return finding_result(findings + ok + _criteria_table(spec, payload['junit']), payload)
+
+
+def _criteria_table(spec, junit):
+    """One line per `Verify: test` criterion with the tests that passed for it, then the run's totals: the reader
+    needs no JUnit XML to see what the suite proved."""
+    if not isinstance(junit, dict) or junit.get('unreadable'):
+        return []
+    lines = [('OK' if junit['req_tests'].get(rid) else 'WARN', f'{rid}: {junit["req_tests"].get(rid, 0)} passing tests')
+             for rid in _tested(spec)]
+    return lines + [('WARN' if junit['failed'] else 'OK', f'{junit["passed"] + junit["failed"]} tests ran, {junit["failed"]} failed')]
 
 
 def cmd_status(args):
@@ -341,46 +354,6 @@ def _move_back(spec, current, target, reason, payload):
         _set_boxes(spec, False)
     payload.update(advanced=True, reason=reason)
     return 0, payload, [f'OK {payload["spec"]}: {current} → {target} (back: {reason})']
-
-
-def cmd_task_done(args):
-    """Set `Status: done` once every check of the task is ticked. Runs no test: the agent saw red, then green, on the
-    unit command, and the full suite runs once at verify."""
-    spec = spec_arg(args)
-    tasks, problems = spec.tasks
-    task = next((t for t in tasks or [] if t['id'] == args.task), None)
-    if task is None:
-        raise UsageError(f'{args.task} is not a task in {spec.label("tasks.md")}')
-    open_criteria = [fail(f'{spec.label("tasks.md")}:{c["line"]}: {task["id"]} acceptance criterion not ticked: '
-                          f'{c["text"][:80]}') for c in task.get('criteria', []) if not c['done']]
-    if open_criteria:  # the implementer ticks each criterion once a test shows it; done means all of them
-        return finding_result(open_criteria, {'spec': spec.repo.rel(spec.dir), 'task': task['id'], 'ticked': False})
-    done = {t['id'] for t in tasks if t['done']}
-    findings = [warn(f'{task["id"]} depends on open {d}') for d in task['depends'] if d not in done]
-    payload = {'spec': spec.repo.rel(spec.dir), 'task': task['id'], 'ticked': False}
-    with spec_lock(spec.dir):
-        if not _tick(spec.dir / 'tasks.md', task['id']):
-            findings.append(fail(f'{task["id"]} is no longer in {spec.label("tasks.md")}; nothing ticked'))
-            return finding_result(findings, payload)
-    payload.update(ticked=True)
-    return finding_result(findings + [('OK', f'{task["id"]} done')], payload)
-
-
-def _tick(plan, task_id):
-    """Set the task's `Status:` to done."""
-    text, newline = read_for_edit(plan)
-    tasks, _ = parse_tasks(text, plan.name)
-    task = next((t for t in tasks if t['id'] == task_id), None)
-    if task is None:
-        return False
-    lines = text.split('\n')
-    if task['status_line']:
-        line = lines[task['status_line'] - 1]
-        lines[task['status_line'] - 1] = line[:len(line) - len(line.lstrip())] + 'Status: done'
-    else:
-        lines.insert(task['line'], 'Status: done')
-    write_atomic(plan, '\n'.join(lines), newline)
-    return True
 
 
 def cmd_approve(args):
@@ -483,27 +456,27 @@ CONFIG_SKELETON = {'schema': SCHEMA, 'verify': {'cmd': '', 'junit': ''}}
 # JUnit report, a secrets scan and mutation testing, names those tools as guardrails, and lists what to install. An
 # explicit flag beats the preset. Edit the result: scope mutation testing to what the team can afford to run.
 STACKS = {
-    'java': {'cmd': './gradlew spotlessCheck test pitest && gitleaks dir .', 'unit': './gradlew test',
+    'java': {'cmd': './gradlew spotlessCheck test pitest && gitleaks dir .',
              'junit': 'build/test-results/**/*.xml', 'lint': 'spotlessCheck', 'secrets': 'gitleaks', 'mutation': 'pitest',
              'needs': 'Gradle plugins spotless and info.solidsoft.pitest; gitleaks'},
     'node': {'cmd': 'npx eslint . && npx vitest run --reporter=junit --outputFile=reports/junit.xml && gitleaks dir . '
-                    '&& npx stryker run', 'unit': 'npx vitest run', 'junit': 'reports/junit.xml', 'lint': 'eslint',
+                    '&& npx stryker run', 'junit': 'reports/junit.xml', 'lint': 'eslint',
              'secrets': 'gitleaks', 'mutation': 'stryker',
              'needs': 'eslint, vitest (with jest: jest-junit), @stryker-mutator/core; gitleaks (Next.js and plain Node)'},
     'go': {'cmd': 'golangci-lint run && gotestsum --junitfile reports/junit.xml ./... && gitleaks dir . '
-                  '&& go-mutesting ./...', 'unit': 'go test ./...', 'junit': 'reports/junit.xml', 'lint': 'golangci-lint',
+                  '&& go-mutesting ./...', 'junit': 'reports/junit.xml', 'lint': 'golangci-lint',
            'secrets': 'gitleaks', 'mutation': 'go-mutesting',
            'needs': 'golangci-lint, gotestsum, go-mutesting; gitleaks'},
     'rust': {'cmd': 'cargo clippy --all-targets -- -D warnings && cargo nextest run --profile ci && gitleaks dir . '
-                    '&& cargo mutants', 'unit': 'cargo nextest run', 'junit': 'target/nextest/ci/junit.xml',
+                    '&& cargo mutants', 'junit': 'target/nextest/ci/junit.xml',
              'lint': 'clippy', 'secrets': 'gitleaks', 'mutation': 'cargo mutants',
              'needs': 'cargo-nextest with a `ci` profile that writes junit.xml (.config/nextest.toml), cargo-mutants; gitleaks'},
     'php': {'cmd': 'vendor/bin/phpstan analyse && vendor/bin/phpunit --log-junit reports/junit.xml && gitleaks dir . '
-                   '&& vendor/bin/infection', 'unit': 'vendor/bin/phpunit', 'junit': 'reports/junit.xml',
+                   '&& vendor/bin/infection', 'junit': 'reports/junit.xml',
             'lint': 'phpstan', 'secrets': 'gitleaks', 'mutation': 'infection',
             'needs': 'phpstan, phpunit, infection/infection (composer require --dev); gitleaks'},
     'python': {'cmd': 'ruff check . && pytest --junitxml=reports/junit.xml && gitleaks dir . && mutmut run',
-               'unit': 'pytest', 'junit': 'reports/junit.xml', 'lint': 'ruff', 'secrets': 'gitleaks',
+               'junit': 'reports/junit.xml', 'lint': 'ruff', 'secrets': 'gitleaks',
                'mutation': 'mutmut', 'needs': 'ruff, pytest, mutmut; gitleaks'},
 }
 
@@ -512,7 +485,7 @@ def cmd_config(args):
     """init: write the repository config (never overwrites)."""
     root = repo_arg(args)
     preset = STACKS[args.stack] if args.stack else {}
-    for name in ('cmd', 'junit', 'unit', *GUARDRAILS):
+    for name in ('cmd', 'junit', *GUARDRAILS):
         if getattr(args, name) is None and name in preset:
             setattr(args, name, preset[name])
     folder = (root / args.dir).resolve() if args.dir else root
@@ -524,8 +497,6 @@ def cmd_config(args):
                          '(or --junit "none — <reason>")')
     data = json.loads(json.dumps(CONFIG_SKELETON))
     data['verify'].update(cmd=args.cmd, junit=args.junit)
-    if args.unit:
-        data['verify']['unit'] = args.unit
     guardrails = {name: getattr(args, name) for name in GUARDRAILS if getattr(args, name) is not None}
     if guardrails:
         data['verify']['guardrails'] = guardrails
@@ -603,9 +574,8 @@ TASKS_SKELETON = """# Tasks — {slug}
 ## T1: <one verb, one outcome>
 Blocked by: none
 Covers: {key}-1..{key}-3
-Status: ready-for-agent        (aidlc task-done sets: done)
 - [ ] <done check: an objective result>
-Test: <a test or command>      (the unit command for red and green)
+Test: <a test or command>      (narrowed to the task's tests; red and green run it)
 Files: <glob>, <glob>          (optional: what the task touches; the gate warns past 3 files across layers)
 -->
 """

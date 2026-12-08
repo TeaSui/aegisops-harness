@@ -17,6 +17,9 @@ Thumbs.db
 
 # Test / Scratch files
 .test_probe
+# Claude Code worktrees: `claude --worktree` and EnterWorktree put them here, one folder per branch
+/.claude/worktrees/
+
 # JUnit report of the pinned verify command (.aidlc.json): a report in a tracked path would change the code fingerprint
 /reports/
 

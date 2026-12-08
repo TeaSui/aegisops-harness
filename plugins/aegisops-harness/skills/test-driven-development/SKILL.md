@@ -6,45 +6,41 @@ user-invocable: false
 
 # Test-Driven Development
 
-**Hard rule:** RED-GREEN-REFACTOR, and before any production edit the new test has been run in this session and shown failing for the expected reason (it fails, not errors; the behavior is missing, not a typo). Show that output. A written but unrun test is not evidence. If tests cannot run in this repository, say so and name the check that stands in.
+**Hard rule:** red, green, refactor. Before any production edit, run the new test in this session and show it failing for the expected reason: it fails, not errors; the behavior is missing, not a typo. A written but unrun test is not evidence. If tests cannot run in this repository, say so and name the check that stands in.
 
-No hook enforces this: a hook cannot tell a change that needs a test from one that does not (docs, config, a refactor under existing coverage). What enforces it is `verify`: the pinned suite must have a passing test per criterion, and the guardrail `mutation` catches tests that stay green without the change.
+No hook enforces this (a hook cannot tell a change that needs a test from docs, config or a refactor under coverage). `verify` does: the pinned suite needs a passing test per criterion, and the `mutation` guardrail catches tests that stay green without the change.
 
-## What evidence each change needs
+## Evidence per change
 
 | Change | Evidence |
 |---|---|
-| New behavior, bug fix | RED → GREEN → REFACTOR; a regression test is shown failing before the fix and passing after |
-| Refactor | regression coverage of the affected behavior first, green throughout; a missing behavior found on the way gets a failing test first |
-| Prose, formatting, generated output, config only | the check that detects the actual defect (parse, schema or reference check, lint, build, isolated command fixture); config that changes runtime behavior also gets a behavior check when practical. No tests that restate the implementation |
+| New behavior, bug fix | red, green, refactor; a regression test seen failing before the fix and passing after |
+| Refactor | regression coverage of the behavior first, green throughout; a behavior missing on the way gets a failing test first |
+| Prose, formatting, generated output, config | the check that detects the real defect (parse, schema or reference check, lint, build, command fixture); config that changes runtime behavior also gets a behavior check when practical. No test that restates the implementation |
 
-Untested existing code you change gets tests for the behavior you touch. These choices need no extra permission. A check that cannot run is named as a gap with the best evidence used instead; never report a skipped check as passed.
+Untested code you change gets tests for the behavior you touch. A check that cannot run is named as a gap with the best evidence used instead; never report a skipped check as passed.
 
 ## Seams
 
-Tests live at seams: the public interface where behaviour is observed without reaching inside. Use the seams the spec's criteria or the plan name (no spec: the highest existing seam, else the fewest new ones, ideally one; state it in one line). Never test internals or private methods; verify through the interface, not a side channel (querying the database instead of calling it). Expected values come from the story or a worked example, never recomputed the way the code does (tautological). Vertical slices: one test → one implementation → repeat; never all tests first. With a spec, name each test with its story ID (`RFD-3`); use glossary terms.
+Test at seams: the public interface where behavior is observed. Use the seams the spec or plan names (no spec: the highest existing seam, else the fewest new ones, ideally one; say which in one line). Never test internals or private methods; verify through the interface, not a side channel such as querying the database. Expected values come from the story or a worked example, never recomputed the way the code does. One vertical slice at a time: one test, one implementation, repeat; never all tests first. With a spec, name each test with its story ID (`RFD-3`) and use the glossary's terms.
 
 ## Cycle
 
-Three test runs per change, the first two on the unit tests only: the failing test (red), the passing test (green), and the full suite once at `verify`. Run the task's `Test:` command (the unit command narrowed to the new test; `verify.unit` in `.aidlc.json` names the repository's); never the full suite in this loop.
+Three runs per change: red and green on the new test only (the task's `Test:` command, narrowed to it), then the full suite once at `verify`. Never the full suite in this loop.
 
-1. **RED:** one test, one behavior, named for the behavior, real code (mocks only when unavoidable), assertions derived from the criterion or requirement, never copied from the implementation.
-2. **Verify RED** (run that command). Passes at once → the behavior exists or the test misses it; fix the test, never force an unrelated failure. Errors → fix the error until it fails correctly. A failure you cannot explain is not valid red.
-3. **GREEN:** the simplest code that passes. No unrequested options (YAGNI), no unrelated refactor.
-4. **Verify GREEN:** this test and the others pass, output clean (no new errors or warnings). A failure → fix the code, not the test.
-5. **REFACTOR** on green only, adding no behavior. Then the next failing test.
+1. **Red:** one test, one behavior, named for it, real code (mocks only when unavoidable), assertions from the criterion, never copied from the implementation.
+2. **Verify red:** it passes at once → the behavior exists or the test misses it; fix the test, never force an unrelated failure. It errors → fix the error until it fails correctly. A failure you cannot explain is not a valid red.
+3. **Green:** the simplest code that passes; no unrequested options, no unrelated refactor.
+4. **Verify green:** this test and the others pass, output clean. A failure means fix the code, not the test.
+5. **Refactor** on green only, adding no behavior. Then the next failing test.
 
-Cannot see how to test it → write the wished-for API and the assertion first. Ask the user only when the expected behavior is theirs to decide, listing the approaches tried.
+Cannot see how to test it: write the wished-for API and the assertion first. Ask the user only when the expected behavior is theirs to decide, listing the approaches tried.
 
-## Implementation already written
+## Edge cases
 
-Preserve it. Write the test from the requirement, then show it failing against the pre-change behavior: in an isolated copy or worktree, or by temporarily reversing only your own known patch (keep a recoverable copy including untracked files; restore it after). Never use blanket delete, reset or checkout as recovery. With interleaved edits or unclear provenance use an isolated reproduction; if red cannot be established safely, report that, and never present a passing-only test as a red-green cycle.
-
-## Mocks
-
-Assert real behaviour, never that a mock was called; mock only the slow or external layer, with data that mirrors the real schema. Mock setup that outweighs the test means an integration test fits better.
+Implementation already written before the test, or mocks that outweigh the test: `${CLAUDE_PLUGIN_ROOT}/references/tdd-edge-cases.md`. In short: write the test from the requirement and show it failing against the pre-change behavior; assert real behavior, never that a mock was called.
 
 ## Done when
 
 - Every new or changed behavior has a test seen failing for the right reason, then passing; edge cases and error paths are covered.
-- Applicable checks pass; skipped ones are named; new failures and warnings are investigated and pre-existing ones distinguished.
+- Applicable checks pass; skipped ones are named; new failures and warnings are investigated and pre-existing ones told apart.

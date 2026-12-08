@@ -193,7 +193,7 @@ class ShipGateLifecycleTest(LifecycleBase):
         # H3: from main, `gh pr merge feat/refunds` must evaluate the spec on feat/refunds, not main's tree.
         self.tasks_done()
         self.git('add', '-A')
-        self.git('commit', '-qm', 'refunds wip')
+        self.git('commit', '--allow-empty', '-qm', 'refunds wip')
         self.git('checkout', '-q', 'main')
         result = self.merge('gh pr merge feat/refunds --squash')
         self.assertEqual(result.returncode, 2, result.stderr)
@@ -330,8 +330,10 @@ class ApproveGuardTest(ShipGateTest):
         result = self.approve(AIDLC + ' approve refunds --delegated', [typed('aidlc', 'Add refunds to the wallet.')])
         self.assertEqual(result.returncode, 2)
         self.assertIn('did not hand the decisions over', result.stderr)
-        for request in ('Add refunds end to end, do not ask.', 'Status: ready-for-agent\nAdd refunds'):
+        for request in ('Add refunds end to end, do not ask.', 'Add refunds without asking me anything.'):
             self.assertEqual(self.approve(AIDLC + ' approve refunds --delegated', [typed('aidlc', request)]).returncode, 0)
+        status_line = self.approve(AIDLC + ' approve refunds --delegated', [typed('aidlc', 'Status: ready-for-agent\nAdd refunds')])
+        self.assertEqual(status_line.returncode, 2)  # since 9.1.0 only words in the request hand the decisions over
         self.assertEqual(self.approve(AIDLC + ' approve refunds --delegated', []).returncode, 2)  # no request to read
         self.assertEqual(self.approve(AIDLC + ' approve refunds --delegated').returncode, 2)       # no transcript
 

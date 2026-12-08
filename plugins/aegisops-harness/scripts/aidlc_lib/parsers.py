@@ -110,8 +110,9 @@ def plan_doc_findings(text, label):
 
 
 def parse_tasks(text, label):
-    """(tasks, findings) for tasks.md: `## T<n>: <title>` sections with `Blocked by:`, `Covers:`, `Status:`
-    (ready-for-agent | done), acceptance checkboxes (the done checks) and optional `Test:`, `Files:`."""
+    """(tasks, findings) for tasks.md: `## T<n>: <title>` sections with `Blocked by:`, `Covers:`, done checks (the book's
+    "Done when" checkboxes) and optional `Test:`, `Files:`. A task is done when it has a done check and every one is
+    ticked: the boxes are the status (a `Status:` line, from before 9.1.0, is ignored with a warning)."""
     tickets, findings, current = [], [], None
     for n, line in enumerate(strip_noise(text), 1):
         heading = HEADING.match(line)
@@ -142,12 +143,14 @@ def parse_tasks(text, label):
                 current['status_line'] = n
     result = []
     for raw in tickets:
-        status = raw['fields'].get('status', 'ready-for-agent').strip().lower()
         criteria = raw.pop('criteria')
         status_line = raw.pop('status_line')
-        raw['done'] = status.startswith('done')
+        if status_line:
+            findings.append(warn(f'{label}:{status_line}: {raw["id"]} has a "Status:" line: it is ignored since 9.1.0, a '
+                                 'task is done when every one of its done checks is ticked (delete the line)'))
+        raw['done'] = bool(criteria) and all(c['done'] for c in criteria)
         ticket = _task(raw)
-        ticket.update(criteria=criteria, status_line=status_line)
+        ticket.update(criteria=criteria)
         result.append(ticket)
     return result, findings
 
@@ -262,11 +265,10 @@ def parse_config(text, label):
       {"schema": 1,
        "verify": {"cmd": "<the full test suite>",
                   "junit": "<glob of the reports it writes>" | "none — <reason>",
-                  "unit": "<the fast unit-test command>",         optional: the task loop (red, green) runs this
                   "guardrails": {"lint": T, "secrets": T, "mutation": T}},   T: a tool in cmd | "none — <reason>"
        "ci": "required" | "none — <reason>"}                      optional, default required
 
-    config: cmd, unit (or None), junit (glob or None), junit_waiver, ci_waiver. Waivers hold the reason."""
+    config: cmd, junit (glob or None), junit_waiver, ci_waiver. Waivers hold the reason."""
     try:
         data = json.loads(text)
     except ValueError as err:
@@ -304,11 +306,10 @@ def parse_config(text, label):
     if 'api' in data:
         findings.append(warn(f'{label}: the "api" block was removed in 9.0.0 with api-sync and is ignored: delete it'))
     guardrails = _guardrails(verify.get('guardrails'), cmd, label, findings)
-    unit = verify.get('unit')
-    if unit is not None and (not isinstance(unit, str) or not unit.strip()):
-        findings.append(fail(f'{label}: "verify.unit" must be the command that runs the fast unit tests (omit it if none)'))
-        unit = None
-    return {'cmd': cmd.strip(), 'unit': unit.strip() if unit else None, 'junit': glob, 'junit_waiver': junit_waiver,
+    if 'unit' in verify:
+        findings.append(warn(f'{label}: "verify.unit" was removed in 9.1.0 and is ignored: delete it '
+                             '(one pinned command runs the full suite, once, at verify)'))
+    return {'cmd': cmd.strip(), 'junit': glob, 'junit_waiver': junit_waiver,
             'guardrails': guardrails, 'ci_waiver': _switch(data.get('ci'), '"ci"', label, findings)}, findings
 
 

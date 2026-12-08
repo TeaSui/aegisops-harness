@@ -32,8 +32,8 @@ COMMANDS = (
 )
 # User-started skills (disable-model-invocation) with the situation they serve (their own descriptions follow in the map).
 COMMAND_FILES = {
-    'upgrade-service-docs': 'After the merge: promote the spec into the living docs, write its traceability',
-    'generate-service-docs': 'A service has no living docs yet',
+    'upgrade-service-docs': 'After the merge: promote the spec into the living docs, write its traceability, refresh AGENTS.md',
+    'generate-service-docs': 'A service has no living docs or AGENTS.md yet',
 }
 # Support skills: not started by the user; a stage invokes them with the Skill tool when the change calls for them.
 SUPPORT = (
@@ -116,7 +116,7 @@ def render():
            '/aegisops-harness:aidlc <request or pasted spec>     (or each stage on its own)',
            '  specify    spec.md: goal, criteria, constraints, Security   gate: your approval (/aegisops-harness:approve)',
            '  plan       plan.md + tasks.md, readiness-checked            gate: your approval of the plan (approve --plan)',
-           '  execute    TDD task by task, one agent                      gate: task-done needs every check ticked',
+           '  execute    TDD task by task, one agent                      gate: every done check ticked',
            '  verify     the pinned suite, run now; then one reviewer     gate: a passing test per criterion (JUnit),',
            '                                                                     no open blocker, Verdict: APPROVE',
            '  integrate  PR, CI green, integrate.md                       gate: a result from CI; then the merge',

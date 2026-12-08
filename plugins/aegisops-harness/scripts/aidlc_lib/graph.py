@@ -44,6 +44,8 @@ def plan_findings(tasks, req_ids, label):
         if tid in seen:
             findings.append(fail(f'{where}: duplicate task {tid} (also line {seen[tid]})'))
         seen.setdefault(tid, task['line'])
+        if not task.get('criteria'):
+            findings.append(fail(f'{where}: {tid} has no done check (a `- [ ]` line a test proves)'))
         if not task['covers_given']:
             findings.append(fail(f'{where}: {tid} covers nothing (add "covers: <IDs>" or "covers: none — <reason>")'))
         elif task['covers_none'] == '':
