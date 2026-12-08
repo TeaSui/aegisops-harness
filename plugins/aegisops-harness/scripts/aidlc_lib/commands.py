@@ -645,6 +645,11 @@ def cmd_init(args):
     if not any((repo.root / RULES_DIR).glob('*.md')):
         lines.append(f'WARN no project rules in {RULES_DIR}/: run `aidlc rules init`, then write the conventions '
                      'the reviewer must hold the code to')
+    else:
+        stale = stale_plugin_rules(repo.root)
+        if stale:
+            lines.append(f'WARN the plugin\'s rules in {RULES_DIR}/ are missing or out of date ({", ".join(stale)}): run '
+                         '`aidlc rules sync`')
     return 0, {'path': rel, 'files': written}, lines
 
 
@@ -672,21 +677,69 @@ RULE_SKELETONS = {
 }
 
 
+PLUGIN_RULES = HERE.parent / 'rules'  # the plugin's own rules; a plugin has no rules component, so a project gets copies
+RULE_PREFIX = 'aegisops-'  # the copies carry it, so `rules sync` never touches a file the team wrote
+
+
+def _plugin_version():
+    try:
+        return json.loads((HERE.parent / '.claude-plugin' / 'plugin.json').read_text(encoding='utf-8')).get('version', '?')
+    except (OSError, ValueError):
+        return '?'
+
+
+def _plugin_rule_copies():
+    """{file name in .claude/rules/: text}: each rule of the plugin, with a line saying where it comes from."""
+    copies = {}
+    for path in sorted(PLUGIN_RULES.glob('*.md')):
+        title, _, body = path.read_text(encoding='utf-8').partition('\n')
+        note = (f'<!-- AegisOps-Harness {_plugin_version()}: a copy of the plugin\'s rule, refreshed by `aidlc rules sync`; '
+                'write your own rules in other files. -->')
+        copies[RULE_PREFIX + path.name] = f'{title}\n{note}\n{body}'
+    return copies
+
+
+def stale_plugin_rules(root):
+    """Names of the plugin's rule copies that a project lacks or that differ from the plugin's current text."""
+    folder = root / RULES_DIR
+    stale = []
+    for name, text in _plugin_rule_copies().items():
+        try:
+            if (folder / name).read_text(encoding='utf-8') != text:
+                stale.append(name)
+        except OSError:
+            stale.append(name)
+    return stale
+
+
 def cmd_rules(args):
-    """`rules init`: write the skeleton of the project rules in .claude/rules/ (Claude Code's own folder); never
-    overwrites a file the team wrote, so it can run again."""
+    """`rules init`: the skeleton of the project's own rules plus a copy of each plugin rule, in .claude/rules/ (Claude Code's
+    own folder, loaded into every session); never overwrites a file that exists. `rules sync`: refresh the plugin's copies
+    (the `aegisops-` files) to the plugin's current text; the team's own files are not touched."""
     root = repo_arg(args)
     folder = root / RULES_DIR
     folder.mkdir(parents=True, exist_ok=True)
-    written = []
-    for name, text in RULE_SKELETONS.items():
-        if not (folder / name).exists():
-            (folder / name).write_text(text, encoding='utf-8')
-            written.append(name)
-    return 0, {'path': RULES_DIR, 'files': written}, [
-        f'OK wrote {RULES_DIR}/: {", ".join(written)}' if written else f'OK {RULES_DIR}/ already has them: nothing written',
-        'Write the rules, commit the folder. Claude Code loads them into every session; `spec`, `plan`, `build` and the '
-        'reviewer hold the work to them.']
+    written, updated = [], []
+    if args.action == 'init':
+        for name, text in RULE_SKELETONS.items():
+            if not (folder / name).exists():
+                (folder / name).write_text(text, encoding='utf-8')
+                written.append(name)
+    for name, text in _plugin_rule_copies().items():
+        target = folder / name
+        if not target.exists():
+            target.write_text(text, encoding='utf-8')
+            (written if args.action == 'init' else updated).append(name)
+        elif args.action == 'sync' and target.read_text(encoding='utf-8') != text:
+            target.write_text(text, encoding='utf-8')
+            updated.append(name)
+    lines = [f'OK wrote {RULES_DIR}/: {", ".join(written)}' if written else f'OK {RULES_DIR}/ has every file: nothing written']
+    if updated:
+        lines.append(f'OK refreshed from the plugin: {", ".join(updated)}')
+    lines.append('Commit the folder. Claude Code loads it into every session; `specify`, `plan`, `execute` and the reviewer '
+                 'hold the work to it. Your own rules go in `conventions.md` and `incidents.md`; `aidlc rules sync` refreshes '
+                 f'the `{RULE_PREFIX}` files after a plugin update.')
+    return 0, {'path': RULES_DIR, 'files': written, 'updated': updated}, lines
 
 
 __all__ = [name for name in dir() if not name.startswith('__')]  # private names too: the layers above use them

@@ -42,9 +42,7 @@ SUPPORT = (
 
 # Hook script → what it does to the session (one line each; the script's docstring has the detail).
 GATES = (
-    ('rules-loader.py', 'session start, resume, clear, compact', 'loads `rules/*.md` into the session (a plugin has no rules component)'),
     ('spec-guard.py', 'Edit / Write', 'an approved spec.md or plan.md is not edited in place: ask the user, `advance --back`, then approve again (ticking a box and the Learn amendment pass)'),
-    ('tdd-gate.py', 'Edit / Write', 'first production edit needs a failing test run first (asks once)'),
     ('security-gate.py', 'git commit / push (any spelling)', 'blocked while gitleaks finds a secret'),
     ('integrate-gate.py', 'merging a PR (gh, API call or GitHub MCP)', 'blocked until the branch\'s spec passes the '
      '`integrated` gate'),
@@ -118,7 +116,7 @@ def render():
            '/aegisops-harness:aidlc <request or pasted spec>     (or each stage on its own)',
            '  specify    spec.md: goal, criteria, constraints, Security   gate: your approval (/aegisops-harness:approve)',
            '  plan       plan.md + tasks.md, readiness-checked            gate: your approval of the plan (approve --plan)',
-           '  execute    TDD task by task, one agent                      reminder: failing test before code',
+           '  execute    TDD task by task, one agent                      gate: task-done needs every check ticked',
            '  verify     the pinned suite, run now; then one reviewer     gate: a passing test per criterion (JUnit),',
            '                                                                     no open blocker, Verdict: APPROVE',
            '  integrate  PR, CI green, integrate.md                       gate: a result from CI; then the merge',

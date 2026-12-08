@@ -1,6 +1,5 @@
-"""8.8.0: the plugin's rules. A plugin has no rules/ component (Claude Code loads none from a plugin), so `rules/*.md`
-is loaded by a SessionStart hook, and a spec-guard hook enforces the one rule a file can enforce.
-Run: python3 -m unittest tests.test_rules_loader -v
+"""The plugin's rules (`rules/*.md`, copied into a project by `aidlc rules init`) and the spec-guard hook, which enforces
+the one rule a file can enforce. Run: python3 -m unittest tests.test_plugin_rules -v
 """
 import importlib.util
 import json
@@ -13,7 +12,6 @@ import tempfile
 import unittest
 
 PLUGIN = pathlib.Path(__file__).resolve().parent.parent / 'plugins' / 'aegisops-harness'
-LOADER = PLUGIN / 'hooks' / 'rules-loader.py'
 GUARD = PLUGIN / 'hooks' / 'spec-guard.py'
 RULES = sorted((PLUGIN / 'rules').glob('*.md'))
 BUDGET_BYTES = 4096  # every session pays for these
@@ -36,29 +34,15 @@ class RulesFilesTest(unittest.TestCase):
             self.assertRegex(text, r'(?i)why|instead|because', path.name)
 
 
-class RulesLoaderTest(unittest.TestCase):
-    def test_session_start_injects_every_rule_as_context(self):
-        out = run(LOADER, {'hook_event_name': 'SessionStart', 'source': 'startup'})
-        self.assertEqual(out.returncode, 0, out.stderr)
-        data = json.loads(out.stdout)['hookSpecificOutput']
-        self.assertEqual(data['hookEventName'], 'SessionStart')
-        for path in RULES:
-            self.assertIn(path.read_text().splitlines()[0].lstrip('# '), data['additionalContext'])
+class NoLoaderTest(unittest.TestCase):
+    """8.8.0 loaded the rules with a SessionStart hook; 9.0.0 copies them into the project's `.claude/rules/`, which Claude
+    Code loads on its own (a plugin has no rules component), so the hook, its 4 KB in every repository and the
+    "ignore them elsewhere" header are gone."""
 
-    def test_it_is_registered_for_session_start_without_a_matcher_so_compaction_reloads_it(self):
-        hooks = json.loads((PLUGIN / 'hooks' / 'hooks.json').read_text())['hooks']['SessionStart']
-        commands = [h['command'] for entry in hooks for h in entry['hooks']]
-        self.assertTrue(any('rules-loader.py' in c for c in commands))
-        self.assertFalse(any('matcher' in entry for entry in hooks))
-
-    def test_the_context_says_the_rules_are_for_work_under_this_plugin(self):
-        context = json.loads(run(LOADER, {}).stdout)['hookSpecificOutput']['additionalContext']
-        self.assertIn('docs/specs', context.split('\n\n')[0])
-
-    def test_off_switch_and_bad_input_never_break_a_session(self):
-        self.assertEqual(run(LOADER, {}, {'AEGISOPS_HARNESS_RULES': 'off'}).stdout, '')
-        bad = subprocess.run([sys.executable, str(LOADER)], input='not json', capture_output=True, text=True)
-        self.assertEqual(bad.returncode, 0)
+    def test_no_session_start_hook_and_no_loader(self):
+        self.assertFalse((PLUGIN / 'hooks' / 'rules-loader.py').exists())
+        hooks = json.loads((PLUGIN / 'hooks' / 'hooks.json').read_text())['hooks']
+        self.assertNotIn('SessionStart', hooks)
 
 
 class SpecGuardTest(unittest.TestCase):

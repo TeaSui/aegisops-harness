@@ -2,11 +2,8 @@
 are found in Go, Rust and PHP test names. Run: python3 -m unittest tests.test_stacks -v
 """
 import json
-import os
 import pathlib
-import subprocess
 import sys
-import tempfile
 import unittest
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
@@ -85,46 +82,6 @@ class TestFilesPerLanguageTest(Base):
             self.assertTrue(pattern.search(name), name)
         for name in ('TestXRFD_1', 'TestRFD_10', 'XRFD-1', 'rfd_1_without_test'):
             self.assertFalse(pattern.search(name), name)
-
-
-class TddGateRustTest(unittest.TestCase):
-    def setUp(self):
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        self.home, self.repo = pathlib.Path(tmp.name) / 'home', pathlib.Path(tmp.name) / 'repo'
-        self.home.mkdir()
-        self.repo.mkdir()
-        (self.repo / 'Cargo.toml').write_text('')
-
-    def run_hook(self, mode, payload):
-        payload = {'session_id': 's1', 'cwd': str(self.repo), **payload}
-        return subprocess.run([sys.executable, str(PLUGIN / 'hooks' / 'tdd-gate.py'), mode], input=json.dumps(payload),
-                              env={**os.environ, 'HOME': str(self.home)}, capture_output=True, text=True)
-
-    def test_a_rust_test_written_inline_is_not_production_code(self):
-        code = '#[cfg(test)]\nmod t {\n    #[test]\n    fn test_rfd_1() { assert!(false); }\n}\n'
-        write = self.run_hook('check', {'tool_name': 'Write', 'tool_input': {'file_path': '/r/src/lib.rs', 'content': code}})
-        self.assertEqual(write.returncode, 0, write.stderr)
-        edit = self.run_hook('check', {'tool_name': 'Edit', 'tool_input': {
-            'file_path': '/r/src/other.rs', 'new_string': '#[test]\nfn test_x() {}\n'}})
-        self.assertEqual(edit.returncode, 0, edit.stderr)
-
-    def test_a_marker_in_a_comment_or_string_is_not_a_test(self):
-        for n, text in enumerate(('// see #[test] in tests.rs\npub fn f() {}', 'let s = "#[cfg(test)]";')):
-            edit = self.run_hook('check', {'session_id': f'm{n}', 'tool_name': 'Edit',  # the reminder shows once per session
-                                           'tool_input': {'file_path': '/r/src/lib.rs', 'new_string': text}})
-            self.assertEqual(edit.returncode, 2, text)
-
-    def test_multiedit_with_a_test_passes_and_a_malformed_edits_list_does_not_crash(self):
-        ok = self.run_hook('check', {'tool_name': 'MultiEdit', 'tool_input': {'file_path': '/r/src/lib.rs', 'edits': [
-            {'old_string': 'a', 'new_string': '    #[test]\n    fn test_x() {}'}]}})
-        self.assertEqual(ok.returncode, 0, ok.stderr)
-        bad = self.run_hook('check', {'tool_name': 'MultiEdit', 'tool_input': {'file_path': '/r/src/lib.rs', 'edits': ['x']}})
-        self.assertEqual(bad.returncode, 2, bad.stderr)  # a production edit with no test: the reminder, not a crash
-
-    def test_rust_production_code_still_gets_the_reminder(self):
-        edit = self.run_hook('check', {'tool_name': 'Edit', 'tool_input': {'file_path': '/r/src/lib.rs', 'new_string': 'pub fn f() {}'}})
-        self.assertEqual(edit.returncode, 2)
 
 
 class SkillsTeachPerLanguageNamingTest(unittest.TestCase):

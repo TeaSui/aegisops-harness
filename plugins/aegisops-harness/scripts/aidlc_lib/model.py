@@ -65,7 +65,7 @@ class Repo:
             return sorted(set(listing))
         found = []
         for folder, dirs, names in os.walk(self.root):
-            dirs[:] = sorted(d for d in dirs if not d.startswith('.') and not _tdd.SKIP_DIRS.search(d + '/'))
+            dirs[:] = sorted(d for d in dirs if not d.startswith('.') and not SKIP_DIRS.search(d + '/'))
             found += [self.rel(os.path.join(folder, name)) for name in names]
         return sorted(found)
 

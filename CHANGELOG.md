@@ -19,6 +19,11 @@ The lifecycle is now the book's loop, Specify, Plan, Execute, Verify, Integrate,
 - **Integrate** now says the book's human review: a person reads the PR with the spec; what they reject goes back to Specify, Plan or Execute.
 - `hooks/ship-gate.py` is `hooks/integrate-gate.py` and `AEGISOPS_HARNESS_SHIP_GATE` is `AEGISOPS_HARNESS_INTEGRATE_GATE`; `aidlc ci --require` is `verified` or `none` (default `verified`, the old `reviewed`), and so is the `require` input of the `aidlc-gate` action.
 
+### Rules and hooks
+- **`tdd-gate` is gone.** It reminded once per session and then let everything through (a hook cannot tell a change that needs a test from one that does not), so it enforced nothing; the proof is `verify` (a passing test per criterion, the `mutation` guardrail). What the engine took from it (which files are code, which are tests, Rust inline tests) now lives in `aidlc_lib/core.py`.
+- **`rules-loader` is gone** (8.8.0's SessionStart hook, which put 4 KB into every session in every repository). The plugin's rules stay in `plugins/aegisops-harness/rules/`, and `aidlc rules init` copies them into the project's own `.claude/rules/` as `aegisops-<name>.md`, where Claude Code loads them natively, only in a project that opted in. `aidlc rules sync` refreshes the copies after a plugin update (the team's own files are never touched); `aidlc init` warns when they are missing or stale.
+- The hooks left: the secret scan, the spec guard, the integrate gate with the approve guard.
+
 ### Compatibility
 - A `.aidlc.json` with an `api` block still reads; `aidlc` warns that the block was removed and is ignored.
 

@@ -53,9 +53,7 @@ class DirectSkillsTest(unittest.TestCase):
     def test_the_session_bootstrap_is_gone(self):
         self.assertFalse((PLUGIN / 'skills' / 'session-bootstrap').exists())
         self.assertFalse((PLUGIN / 'hooks' / 'session-start').exists())
-        # 8.8.0: the one SessionStart hook loads rules/ (a plugin has no rules component); it injects no snapshot or table
-        session = json.loads((PLUGIN / 'hooks' / 'hooks.json').read_text())['hooks'].get('SessionStart', [])
-        self.assertEqual([h['command'].split('/')[-1].rstrip('"') for e in session for h in e['hooks']], ['rules-loader.py'])
+        self.assertNotIn('SessionStart', json.loads((PLUGIN / 'hooks' / 'hooks.json').read_text())['hooks'])
         for path in ROOT.rglob('*'):
             if (not path.is_file() or '.git' in path.parts or '__pycache__' in path.parts
                     or path.name in ('CHANGELOG.md', 'test_direct_skills.py')):

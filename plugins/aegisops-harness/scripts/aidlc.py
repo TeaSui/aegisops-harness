@@ -16,7 +16,8 @@ CLI: python3 scripts/aidlc.py <command> [--json] [--repo DIR]   exit 0 pass, 1 g
                                            write .aidlc.json (never overwrites)
   ci [--base REF] [--branch B] [--require verified|none]  recompute the proof on the checked-out head
   init SPEC --key KEY                      create the spec folder with skeletons
-  rules init                               write the project rules skeleton in .claude/rules/ (never overwrites)
+  rules init|sync                          .claude/rules/: init writes the skeleton and a copy of the plugin's rules (never
+                                           overwrites); sync refreshes the copies after a plugin update
 SPEC is a folder path (contains '/') or a slug found under any docs/specs/ folder (init: <repo>/docs/specs/<slug>).
 --repo may be any folder of the repository (normalized to the git top level). advance, verify and ci accept
 --timeout SECONDS (default 1800). JSON: `exit` is always the CLI exit code; `command_exit` is the run command's.
@@ -91,7 +92,7 @@ def build_parser():
     approve.add_argument('--plan', action='store_true', help='approve the plan (plan.md) instead of the spec')
     approve.add_argument('--delegated', action='store_true', help='the request handed the decisions over: nobody read it')
     add('init', cmd_init, 'spec').add_argument('--key', required=True)
-    add('rules', cmd_rules).add_argument('action', choices=['init'])
+    add('rules', cmd_rules).add_argument('action', choices=['init', 'sync'])
     return parser
 
 

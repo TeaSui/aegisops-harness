@@ -32,11 +32,13 @@ def _load(name, path):
     return module
 
 
-_tdd = _load('aidlc_tdd_gate', HERE.parent / 'hooks' / 'tdd-gate.py')
-
-CODE_EXT = tuple(_tdd.CODE_EXT) + ('.feature', '.sql', '.proto', '.graphql')  # test files for traceability
-TEST_PATH = _tdd.TEST_PATH
-RUST_TEST = _tdd.RUST_TEST
+# What counts as code and as a test, for tracing a criterion to a test file (`tests_referencing`).
+CODE_EXT = ('.java', '.kt', '.scala', '.py', '.js', '.jsx', '.ts', '.tsx', '.go', '.rs', '.cs', '.rb', '.php', '.swift',
+            '.dart', '.c', '.cc', '.cpp', '.h', '.feature', '.sql', '.proto', '.graphql')
+TEST_PATH = re.compile(r'(^|/)(tests?|__tests__|specs?|e2e)(/|$)|(^|/)src/test/|(Test|Tests|IT)\.(java|kt|scala|cs)$|Test\.php$'
+                       r'|\.(test|spec)\.[jt]sx?$|(^|/)test_[^/]*\.py$|_test\.(go|py)$')
+SKIP_DIRS = re.compile(r'(^|/)(node_modules|build|dist|target|\.gradle|\.git|vendor)(/|$)')
+RUST_TEST = re.compile(r'(?m)^[ \t]*#\[(?:cfg\(test\)|(?:\w+::)?test\b)')  # Rust keeps unit tests inline, in the file they test
 SPEC_README = re.compile(r'(^|/)docs/specs/([^/]+)/README\.md$')
 # The book's loop (ch. 6): Specify, Plan, Execute, Verify, Integrate, Learn. A status is where the spec stands:
 # `proposed` while it is being specified, then the state each phase reaches; `executing` while the tasks are built.
