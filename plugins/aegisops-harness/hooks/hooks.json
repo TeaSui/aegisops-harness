@@ -1,6 +1,17 @@
 {
-  "description": "AegisOps-Harness gates: TDD (a failing test before production code), secret scan on commit and push, contract gate, ship gate (no merge before the shipped gate; the approve guard). No prompt routing and no session injection.",
+  "description": "AegisOps-Harness: the plugin's rules loaded at session start, and the gates: TDD (a failing test before production code), secret scan on commit and push, contract gate, spec guard (an approved spec or plan is not edited in place), ship gate (no merge before the shipped gate; the approve guard).",
   "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/rules-loader.py\"",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
     "PreToolUse": [
       {
         "matcher": "Bash",
@@ -30,6 +41,11 @@
       {
         "matcher": "Edit|Write|MultiEdit",
         "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/spec-guard.py\"",
+            "timeout": 5
+          },
           {
             "type": "command",
             "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/tdd-gate.py\" check",

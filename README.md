@@ -4,7 +4,7 @@
 
 [How it works (one page)](HOW-IT-WORKS.md) · [Changelog](CHANGELOG.md) (the version is in `plugins/aegisops-harness/.claude-plugin/plugin.json`) · MIT
 
-A workflow starts when you run one of its commands. The skills are model-invocable (their one-line descriptions are in every session): `aidlc` invokes each stage with the Skill tool, the stage skills say they run only when you asked for that stage or `aidlc` runs it, and the two docs commands stay user-started. Every stage ends at an `aidlc` gate. The hook gates (secret scan, TDD reminder, contract gate, ship gate with the approve guard) are on in every session.
+A workflow starts when you run one of its commands. The skills are model-invocable (their one-line descriptions are in every session): `aidlc` invokes each stage with the Skill tool, the stage skills say they run only when you asked for that stage or `aidlc` runs it, and the two docs commands stay user-started. Every stage ends at an `aidlc` gate. The hooks are on in every session: the rules loader, the secret scan, the TDD reminder, the contract gate, the spec guard and the ship gate with the approve guard.
 
 **What enforces what.** Prompts advise. Hooks and local gates are a guard rail for the default path: they read files the session itself can write. Enforcement is `aidlc ci` as a required status check on a protected branch: it re-runs the pinned suite on the pull request head, proves the suite goes red without the change, and trusts no stored log. See [Enforce it in CI](#-enforce-it-in-ci).
 
@@ -104,6 +104,21 @@ Once per repository, by a person:
 `aidlc ci` reads the base branch's `.aidlc.json`, runs the suite on the head, and evaluates every spec bound to the branch (at least `--require`, default `reviewed`). The job summary lists what it cannot check (who is said to have approved and reviewed, every waiver). Make it a required status check, pinned to a tag.
 
 Trust model: prompts advise, and hooks guard the default path (a session that forgets, not one that forges). Only `aidlc ci` as a required check on a protected branch, with CODEOWNERS on `.aidlc.json`, `docs/specs/` and the scripts, enforces; the approve guard stops the model recording a human approval, but not a hand edit of the README.
+
+## 📏 Rules, skills, hooks, agents: what goes where
+
+Claude Code has no `rules/` component for a plugin (only a project's own `.claude/rules/`), so the plugin's rules are files in `plugins/aegisops-harness/rules/` that a SessionStart hook (`hooks/rules-loader.py`) loads at startup, resume, clear and compact. Each piece of the plugin lives where its job is:
+
+| Kind | Holds | Here |
+|---|---|---|
+| `rules/` | What is always true, in any stage; short, each rule with its why and what to do instead (4 KB budget) | authority, evidence, execution, spec-integrity, stop-and-ask |
+| `skills/` | A procedure with steps, one stage or task; user-started ones (`disable-model-invocation`) are the former commands | the six stages, `aidlc`, `approve`, `fix`, `test-driven-development`, `generate-service-docs`, `upgrade-service-docs` |
+| `hooks/` | What a script can refuse deterministically | TDD, secrets, contract, spec guard, ship and approve guard |
+| `agents/` | A role that needs its own context | `aegisops-harness:code-reviewer` (review and readiness) |
+| `references/` | Data read on demand | documentation layout, security checklist |
+| `scripts/` | Code the skills run | `aidlc`, `pr.py`, `api-sync.py`, ... |
+
+A rule a hook can enforce is a hook (the spec guard); a rule only judgement can hold is a rule.
 
 ## 🤖 Agents
 

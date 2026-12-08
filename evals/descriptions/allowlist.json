@@ -1,12 +1,4 @@
 {
   "_comment": "Description pairs whose TF-IDF similarity is above the threshold on purpose. Each entry names what tells the two apart in their descriptions; re-check that reason whenever either description changes. evals/descriptions/run.py reports an entry as stale once its pair scores more than 0.05 below the threshold.",
-  "pairs": [
-    {
-      "pair": [
-        "generate-service-docs",
-        "upgrade-service-docs"
-      ],
-      "reason": "both write living docs: generate creates them when a service has none; upgrade promotes a verified or merged change into existing docs and records it on the spec"
-    }
-  ]
+  "pairs": []
 }

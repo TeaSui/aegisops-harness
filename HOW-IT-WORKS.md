@@ -41,8 +41,8 @@ Setup for the last row, once per repository: `aidlc config init` (pins the verif
 | Stage 5: one reviewer with a checklist → reviewed | `/aegisops-harness:review` | — |
 | Stage 6: PR, CI, ship.md with Learn → shipped (merge on request) | `/aegisops-harness:ship` | — |
 | Bug fix or small change with no new decision | `/aegisops-harness:fix` | `test-driven-development` → `verify` → `review` → `ship` |
-| A service has no living docs yet | `/aegisops-harness:generate-service-docs` | — |
 | After the merge: promote the spec into the living docs, write its traceability | `/aegisops-harness:upgrade-service-docs` | — |
+| A service has no living docs yet | `/aegisops-harness:generate-service-docs` | — |
 
 ## Support skills (invoked by a stage)
 
@@ -60,6 +60,8 @@ Setup for the last row, once per repository: `aidlc config init` (pins the verif
 
 | Hook | Fires on | Effect |
 |---|---|---|
+| `hooks/rules-loader.py` | session start, resume, clear, compact | loads `rules/*.md` into the session (a plugin has no rules component) |
+| `hooks/spec-guard.py` | Edit / Write | an approved spec.md or plan.md is not edited in place: ask the user, `advance --back`, then approve again (ticking a box and the ship Learn amendment pass) |
 | `hooks/tdd-gate.py` | Edit / Write | first production edit needs a failing test run first (asks once) |
 | `hooks/contract-gate.py` | Edit / Write / Bash | external API contract must pass check-contract.py (advisory) |
 | `hooks/security-gate.py` | git commit / push (any spelling) | blocked while gitleaks finds a secret |

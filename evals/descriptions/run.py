@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Description lint for skills/*/SKILL.md and commands/*.md: the menu text a person reads when choosing a command.
+"""Description lint for skills/*/SKILL.md (a skill with `disable-model-invocation: true` is a user-started command): the menu text a person reads when choosing a command.
 
 Deterministic and free. Per file:
   - frontmatter present and valid YAML (the same Ruby YAML check as tools/check-setup.py; skipped with a warning
@@ -88,9 +88,8 @@ def parse_fields(block):
 def collect(root):
     items = []
     for path in sorted((root / 'skills').glob('*/SKILL.md')):
-        items.append(('skill', path.parent.name, path))
-    for path in sorted((root / 'commands').glob('*.md')):
-        items.append(('command', path.stem, path))
+        user_started = re.search(r'(?m)^disable-model-invocation:\s*true\s*$', path.read_text(errors='replace'))
+        items.append(('command' if user_started else 'skill', path.parent.name, path))  # a user-started skill is a command
     return items
 
 
@@ -107,7 +106,7 @@ def lint(root, items, check_setup=None):
         if not description:
             errors.append(rel + ': missing description')
             continue
-        if kind == 'skill' and fields.get('name') != name:
+        if fields.get('name') != name:
             errors.append('%s: name %r does not match the folder %r' % (rel, fields.get('name'), name))
         flat = re.sub(r'\s+', ' ', description)
         if len(flat) < MIN_LEN:

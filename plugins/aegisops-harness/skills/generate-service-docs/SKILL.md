@@ -1,5 +1,6 @@
 ---
-description: Build living reference docs for a service or system that has none — production-grade, AI-readable docs/ from the source code; it reads the whole service, so it runs only when the user starts it.
+name: generate-service-docs
+description: Build living reference docs for a service or system that has none, from its source code; it reads the whole service, so it runs only when the user starts it.
 argument-hint: "[service-name]"
 disable-model-invocation: true
 ---

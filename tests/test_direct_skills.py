@@ -8,6 +8,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 PLUGIN = ROOT / 'plugins' / 'aegisops-harness'
 STAGES = ('spec', 'plan', 'build', 'verify', 'review', 'ship')
 SKILLS = sorted((PLUGIN / 'skills').glob('*/SKILL.md'))
+DOCS_COMMANDS = ('generate-service-docs', 'upgrade-service-docs')
 
 
 def head(path):
@@ -23,11 +24,13 @@ class DirectSkillsTest(unittest.TestCase):
     def test_no_skill_disables_model_invocation(self):
         self.assertTrue(SKILLS)
         for path in SKILLS:
-            self.assertNotIn('disable-model-invocation', head(path), path.parent.name)
+            if path.parent.name not in DOCS_COMMANDS:
+                self.assertNotIn('disable-model-invocation', head(path), path.parent.name)
 
     def test_the_docs_commands_stay_user_started(self):
-        for name in ('generate-service-docs', 'upgrade-service-docs'):
-            self.assertIn('disable-model-invocation: true', head(PLUGIN / 'commands' / f'{name}.md'), name)
+        for name in DOCS_COMMANDS:
+            self.assertIn('disable-model-invocation: true', head(PLUGIN / 'skills' / name / 'SKILL.md'), name)
+        self.assertFalse((PLUGIN / 'commands').exists(), 'commands/ is the legacy format: user-started commands are skills')
 
     def test_aidlc_invokes_each_stage_with_the_skill_tool(self):
         text = (PLUGIN / 'skills' / 'aidlc' / 'SKILL.md').read_text()
@@ -50,7 +53,9 @@ class DirectSkillsTest(unittest.TestCase):
     def test_the_session_bootstrap_is_gone(self):
         self.assertFalse((PLUGIN / 'skills' / 'session-bootstrap').exists())
         self.assertFalse((PLUGIN / 'hooks' / 'session-start').exists())
-        self.assertNotIn('SessionStart', json.loads((PLUGIN / 'hooks' / 'hooks.json').read_text())['hooks'])
+        # 8.8.0: the one SessionStart hook loads rules/ (a plugin has no rules component); it injects no snapshot or table
+        session = json.loads((PLUGIN / 'hooks' / 'hooks.json').read_text())['hooks'].get('SessionStart', [])
+        self.assertEqual([h['command'].split('/')[-1].rstrip('"') for e in session for h in e['hooks']], ['rules-loader.py'])
         for path in ROOT.rglob('*'):
             if (not path.is_file() or '.git' in path.parts or '__pycache__' in path.parts
                     or path.name in ('CHANGELOG.md', 'test_direct_skills.py')):
