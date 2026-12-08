@@ -23,7 +23,7 @@ class StackPresetTest(Base):
             code, payload = self.init('--stack', stack)
             self.assertEqual(code, 0, (stack, payload))
             verify = payload['config']['verify']
-            self.assertTrue(verify['cmd'] and verify['junit'] and verify['unit'], stack)
+            self.assertTrue(verify['cmd'] and verify['junit'], stack)
             self.assertEqual(sorted(verify['guardrails']), ['lint', 'mutation', 'secrets'], stack)
             _, findings = aidlc.parse_config((self.repo / '.aidlc.json').read_text(), '.aidlc.json')
             self.assertEqual([m for lv, m in findings if lv in ('FAIL', 'WARN')], [], stack)

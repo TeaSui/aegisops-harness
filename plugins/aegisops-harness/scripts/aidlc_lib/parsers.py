@@ -265,11 +265,10 @@ def parse_config(text, label):
       {"schema": 1,
        "verify": {"cmd": "<the full test suite>",
                   "junit": "<glob of the reports it writes>" | "none — <reason>",
-                  "unit": "<the fast unit-test command>",         optional: the task loop (red, green) runs this
                   "guardrails": {"lint": T, "secrets": T, "mutation": T}},   T: a tool in cmd | "none — <reason>"
        "ci": "required" | "none — <reason>"}                      optional, default required
 
-    config: cmd, unit (or None), junit (glob or None), junit_waiver, ci_waiver. Waivers hold the reason."""
+    config: cmd, junit (glob or None), junit_waiver, ci_waiver. Waivers hold the reason."""
     try:
         data = json.loads(text)
     except ValueError as err:
@@ -307,11 +306,10 @@ def parse_config(text, label):
     if 'api' in data:
         findings.append(warn(f'{label}: the "api" block was removed in 9.0.0 with api-sync and is ignored: delete it'))
     guardrails = _guardrails(verify.get('guardrails'), cmd, label, findings)
-    unit = verify.get('unit')
-    if unit is not None and (not isinstance(unit, str) or not unit.strip()):
-        findings.append(fail(f'{label}: "verify.unit" must be the command that runs the fast unit tests (omit it if none)'))
-        unit = None
-    return {'cmd': cmd.strip(), 'unit': unit.strip() if unit else None, 'junit': glob, 'junit_waiver': junit_waiver,
+    if 'unit' in verify:
+        findings.append(warn(f'{label}: "verify.unit" was removed in 9.1.0 and is ignored: delete it '
+                             '(one pinned command runs the full suite, once, at verify)'))
+    return {'cmd': cmd.strip(), 'junit': glob, 'junit_waiver': junit_waiver,
             'guardrails': guardrails, 'ci_waiver': _switch(data.get('ci'), '"ci"', label, findings)}, findings
 
 

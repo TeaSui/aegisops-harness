@@ -55,8 +55,8 @@ def gate_planned(spec):
     full = config['cmd'] if config and not failed(config['findings']) else None
     for task in tasks if full else []:
         if task['test'] and same_command(task['test'], full):
-            findings.append(warn(f'{spec.label("tasks.md")}: {task["id"]} Test: runs the full suite; use the unit '
-                                 'command (red and green run the unit tests only)'))
+            findings.append(warn(f'{spec.label("tasks.md")}: {task["id"]} Test: runs the full suite; narrow it to '
+                                 'the task\'s tests (the full suite runs once, at verify)'))
     return unique(findings)
 
 

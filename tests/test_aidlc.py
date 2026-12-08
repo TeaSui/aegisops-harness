@@ -469,7 +469,7 @@ class PlannedGateTest(Base):
         findings = self.plan(text)
         self.assertPasses(findings)
         warns = [m for level, m in findings if level == 'WARN']
-        self.assertTrue(any('T1' in m and 'runs the full suite' in m and 'unit command' in m for m in warns), warns)
+        self.assertTrue(any('T1' in m and 'runs the full suite' in m and 'narrow it' in m for m in warns), warns)
         self.assertFalse(any('T2' in m and 'full suite' in m for m in warns), warns)
 
     def test_oversized_tasks_warn_but_do_not_fail(self):

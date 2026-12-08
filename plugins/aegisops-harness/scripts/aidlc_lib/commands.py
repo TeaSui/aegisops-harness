@@ -455,27 +455,27 @@ CONFIG_SKELETON = {'schema': SCHEMA, 'verify': {'cmd': '', 'junit': ''}}
 # JUnit report, a secrets scan and mutation testing, names those tools as guardrails, and lists what to install. An
 # explicit flag beats the preset. Edit the result: scope mutation testing to what the team can afford to run.
 STACKS = {
-    'java': {'cmd': './gradlew spotlessCheck test pitest && gitleaks dir .', 'unit': './gradlew test',
+    'java': {'cmd': './gradlew spotlessCheck test pitest && gitleaks dir .',
              'junit': 'build/test-results/**/*.xml', 'lint': 'spotlessCheck', 'secrets': 'gitleaks', 'mutation': 'pitest',
              'needs': 'Gradle plugins spotless and info.solidsoft.pitest; gitleaks'},
     'node': {'cmd': 'npx eslint . && npx vitest run --reporter=junit --outputFile=reports/junit.xml && gitleaks dir . '
-                    '&& npx stryker run', 'unit': 'npx vitest run', 'junit': 'reports/junit.xml', 'lint': 'eslint',
+                    '&& npx stryker run', 'junit': 'reports/junit.xml', 'lint': 'eslint',
              'secrets': 'gitleaks', 'mutation': 'stryker',
              'needs': 'eslint, vitest (with jest: jest-junit), @stryker-mutator/core; gitleaks (Next.js and plain Node)'},
     'go': {'cmd': 'golangci-lint run && gotestsum --junitfile reports/junit.xml ./... && gitleaks dir . '
-                  '&& go-mutesting ./...', 'unit': 'go test ./...', 'junit': 'reports/junit.xml', 'lint': 'golangci-lint',
+                  '&& go-mutesting ./...', 'junit': 'reports/junit.xml', 'lint': 'golangci-lint',
            'secrets': 'gitleaks', 'mutation': 'go-mutesting',
            'needs': 'golangci-lint, gotestsum, go-mutesting; gitleaks'},
     'rust': {'cmd': 'cargo clippy --all-targets -- -D warnings && cargo nextest run --profile ci && gitleaks dir . '
-                    '&& cargo mutants', 'unit': 'cargo nextest run', 'junit': 'target/nextest/ci/junit.xml',
+                    '&& cargo mutants', 'junit': 'target/nextest/ci/junit.xml',
              'lint': 'clippy', 'secrets': 'gitleaks', 'mutation': 'cargo mutants',
              'needs': 'cargo-nextest with a `ci` profile that writes junit.xml (.config/nextest.toml), cargo-mutants; gitleaks'},
     'php': {'cmd': 'vendor/bin/phpstan analyse && vendor/bin/phpunit --log-junit reports/junit.xml && gitleaks dir . '
-                   '&& vendor/bin/infection', 'unit': 'vendor/bin/phpunit', 'junit': 'reports/junit.xml',
+                   '&& vendor/bin/infection', 'junit': 'reports/junit.xml',
             'lint': 'phpstan', 'secrets': 'gitleaks', 'mutation': 'infection',
             'needs': 'phpstan, phpunit, infection/infection (composer require --dev); gitleaks'},
     'python': {'cmd': 'ruff check . && pytest --junitxml=reports/junit.xml && gitleaks dir . && mutmut run',
-               'unit': 'pytest', 'junit': 'reports/junit.xml', 'lint': 'ruff', 'secrets': 'gitleaks',
+               'junit': 'reports/junit.xml', 'lint': 'ruff', 'secrets': 'gitleaks',
                'mutation': 'mutmut', 'needs': 'ruff, pytest, mutmut; gitleaks'},
 }
 
@@ -484,7 +484,7 @@ def cmd_config(args):
     """init: write the repository config (never overwrites)."""
     root = repo_arg(args)
     preset = STACKS[args.stack] if args.stack else {}
-    for name in ('cmd', 'junit', 'unit', *GUARDRAILS):
+    for name in ('cmd', 'junit', *GUARDRAILS):
         if getattr(args, name) is None and name in preset:
             setattr(args, name, preset[name])
     folder = (root / args.dir).resolve() if args.dir else root
@@ -496,8 +496,6 @@ def cmd_config(args):
                          '(or --junit "none — <reason>")')
     data = json.loads(json.dumps(CONFIG_SKELETON))
     data['verify'].update(cmd=args.cmd, junit=args.junit)
-    if args.unit:
-        data['verify']['unit'] = args.unit
     guardrails = {name: getattr(args, name) for name in GUARDRAILS if getattr(args, name) is not None}
     if guardrails:
         data['verify']['guardrails'] = guardrails
@@ -576,7 +574,7 @@ TASKS_SKELETON = """# Tasks — {slug}
 Blocked by: none
 Covers: {key}-1..{key}-3
 - [ ] <done check: an objective result>
-Test: <a test or command>      (the unit command for red and green)
+Test: <a test or command>      (narrowed to the task's tests; red and green run it)
 Files: <glob>, <glob>          (optional: what the task touches; the gate warns past 3 files across layers)
 -->
 """

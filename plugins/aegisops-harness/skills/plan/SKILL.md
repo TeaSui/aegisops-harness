@@ -45,4 +45,4 @@ Test: npm test -- refunds
 Files: src/refunds/**
 ```
 
-Tick each check once a test shows it (these are the task's checks; the spec's acceptance criteria are ticked by the engine at `verified`, never by hand before then). `Test:` is a unit-test command narrowed to the task's tests, run for red and green (the gate warns when it is the full suite `verify.cmd`). `Covers:` takes IDs and ranges (`RFD-3..RFD-6`). The gate warns (split the task) when `Files:` spans more than 3 files across layers or the title or a check says "and" more than once. `risks.md`, `rollback.md`, `adr.md` are optional beside the plan.
+Tick each check once a test shows it (these are the task's checks; the spec's acceptance criteria are ticked by the engine at `verified`, never by hand before then). `Test:` is a command narrowed to the task's tests, run for red and green (the gate warns when it is the full suite `verify.cmd`). `Covers:` takes IDs and ranges (`RFD-3..RFD-6`). The gate warns (split the task) when `Files:` spans more than 3 files across layers or the title or a check says "and" more than once. `risks.md`, `rollback.md`, `adr.md` are optional beside the plan.

@@ -432,20 +432,17 @@ class ThreeRunsTest(ConfigCase):
         self.assertEqual(code, 2)
         self.assertIn('unrecognized arguments', err)
 
-    def test_config_init_takes_the_unit_command(self):
-        code, out, err = self.cli('config', 'init', '--cmd', './gradlew test', '--unit', './gradlew unitTest',
-                                  '--junit', 'build/test-results/**/*.xml')
-        self.assertEqual(code, 0, out + err)
-        data = json.loads((self.repo / '.aidlc.json').read_text())
-        self.assertEqual(data['verify'], {'cmd': './gradlew test', 'junit': 'build/test-results/**/*.xml',
-                                          'unit': './gradlew unitTest'})
+    def test_config_init_has_no_unit_command(self):
+        code, _, err = self.cli('config', 'init', '--cmd', 'true', '--junit', 'none — x', '--unit', 'true')
+        self.assertEqual(code, 2)
+        self.assertIn('unrecognized arguments', err)
 
-    def test_a_blank_unit_command_is_a_config_failure(self):
-        self.bare_config(unit='  ')
+    def test_a_unit_command_in_an_old_config_is_ignored_with_a_warning(self):
+        self.bare_config(unit='./gradlew unitTest')
         self.ready()
         code, out, _ = self.cli('verify', 'refunds')
-        self.assertEqual(code, 1, out)
-        self.assertIn('verify.unit', out)
+        self.assertEqual(code, 0, out)
+        self.assertIn('"verify.unit" was removed in 9.1.0', out)
 
     def test_config_show_status_fast_verify_cmd_and_task_done_are_unknown(self):
         self.ready()

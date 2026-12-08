@@ -7,6 +7,10 @@
 - **`CLAUDE.md` imports it.** Claude Code loads `CLAUDE.md` at startup, not `AGENTS.md`, so the skills create a `CLAUDE.md` holding only `@AGENTS.md`, or add that one line to an existing one and say so; nothing else in it changes. The index stays readable by the other agents that read `AGENTS.md`.
 - `learn` step 5 names the refresh as the next session's first read.
 
+### Removed
+- **`verify.unit` and `config init --unit`.** One pinned command, `verify.cmd`, runs the full suite (every kind of test the repository has) once at verify. Red and green run the task's `Test:`, narrowed to its own tests. `verify.unit` in an old `.aidlc.json` is ignored with a warning; the stack presets no longer write it.
+- `aidlc verify` prints each `Verify: test` criterion with its passing tests and the run's totals.
+
 ### Changed (breaking)
 - **A task has no status.** The book's `tasks.md` is a checklist of "Done when" boxes, and that is the whole status: a task is done when it has a done check and every one is ticked. The `Status: ready-for-agent | done` line (from the plugin's own `tickets.md`, not from the book) is gone, and with it `aidlc task-done`, which only wrote that line. A `Status:` line in an old `tasks.md` is ignored with a warning. `aidlc next` lists the tasks whose dependencies have every check ticked; `advance verified` fails a task with an unticked check, or with none.
 - **`Status: ready-for-agent` no longer hands the decisions over.** It had a second meaning, "the spec is handed over, do not ask", which the `integrate` gate hook read to allow `aidlc approve --delegated`. Only words in the request do now ("do not ask", "end to end", "without asking").
