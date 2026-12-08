@@ -249,6 +249,14 @@ class JunitPerStoryTest(ConfigCase):
                                          test_text='# RFD-1: refund a captured payment\n')
         self.assertEqual(code, 0, out + err)
 
+    def test_verify_shows_each_criterion_with_its_passing_tests(self):
+        report = junit(('RFD-1 refunds', 'pass'), ('RFD-1 refunds twice', 'pass'), ('RFD-1 rejects zero', 'skip'),
+                       ('unrelated checkout test', 'pass'))
+        code, out, err = self.run_report(report, test_text='# RFD-1\n')
+        self.assertEqual(code, 0, out + err)
+        self.assertIn('RFD-1: 2 passing tests', out)
+        self.assertIn('3 tests ran, 0 failed', out)               # skipped is not a test that ran
+
     def test_a_skipped_story_test_does_not_trace_it(self):
         code, out, _ = self.run_report(junit(('RFD-1 refunds', 'skip')), test_text='# RFD-1\n')
         self.assertEqual(code, 1, out)

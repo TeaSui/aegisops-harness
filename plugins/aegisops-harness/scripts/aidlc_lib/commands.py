@@ -51,7 +51,8 @@ def _kill_tree(proc):
 def parse_junit(paths, req_ids, repo):
     """(summary, findings): summary {passed, failed, req_pass, req_fail, unreadable}."""
     patterns = {rid: id_pattern(rid) for rid in req_ids}
-    summary = {'passed': 0, 'failed': 0, 'cases': 0, 'req_pass': set(), 'req_fail': set(), 'unreadable': False}
+    summary = {'passed': 0, 'failed': 0, 'cases': 0, 'req_pass': set(), 'req_fail': set(), 'req_tests': {},
+               'unreadable': False}
     findings = []
     for path in paths:
         try:
@@ -73,6 +74,8 @@ def parse_junit(paths, req_ids, repo):
             for rid, pattern in patterns.items():
                 if pattern.search(name) and not (skipped and not bad):
                     summary['req_fail' if bad else 'req_pass'].add(rid)
+                    if not bad:
+                        summary['req_tests'][rid] = summary['req_tests'].get(rid, 0) + 1
     summary['req_pass'] = sorted(summary['req_pass'] - summary['req_fail'])
     summary['req_fail'] = sorted(summary['req_fail'])
     return summary, findings
@@ -242,7 +245,16 @@ def cmd_verify(args):
         return refused
     findings, payload = run_verification(spec, config, args.timeout)
     ok = [('OK', f'verify: the pinned command exited {payload["command_exit"]}')] if not failed(findings) else []
-    return finding_result(findings + ok, payload)
+    return finding_result(findings + ok + _criteria_table(spec, payload['junit']), payload)
+
+
+def _criteria_table(spec, junit):
+    """One line per `Verify: test` criterion with the tests that passed for it, then the run's totals: the reader
+    needs no JUnit XML to see what the suite proved."""
+    if not isinstance(junit, dict) or junit.get('unreadable'):
+        return []
+    lines = [('OK', f'{rid}: {junit["req_tests"].get(rid, 0)} passing tests') for rid in _tested(spec)]
+    return lines + [('OK', f'{junit["passed"] + junit["failed"]} tests ran, {junit["failed"]} failed')]
 
 
 def cmd_status(args):
