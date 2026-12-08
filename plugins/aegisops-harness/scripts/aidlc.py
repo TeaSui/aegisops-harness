@@ -12,10 +12,11 @@ CLI: python3 scripts/aidlc.py <command> [--json] [--repo DIR]   exit 0 pass, 1 g
   approve SPEC [--plan] [--by NAME] [--delegated]
                                            record approved_by (spec) or plan_approved_by (plan) in the README; a person's
                                            act (hooks/ship-gate.py refuses it to the model unless the user typed it)
-  config init --cmd C --junit G [--unit U] [--lint T] [--secrets T] [--mutation T] [--dir D]
+  config init [--stack java|node|go|rust|php|python] --cmd C --junit G [--unit U] [--lint T] [--secrets T] [--mutation T] [--dir D]
                                            write .aidlc.json (never overwrites)
   ci [--base REF] [--branch B] [--require reviewed|verified|none]  recompute the proof on the checked-out head
   init SPEC --key KEY                      create the spec folder with skeletons
+  rules init                               write the project rules skeleton in .claude/rules/ (never overwrites)
 SPEC is a folder path (contains '/') or a slug found under any docs/specs/ folder (init: <repo>/docs/specs/<slug>).
 --repo may be any folder of the repository (normalized to the git top level). advance, verify and ci accept
 --timeout SECONDS (default 1800). JSON: `exit` is always the CLI exit code; `command_exit` is the run command's.
@@ -77,6 +78,7 @@ def build_parser():
     ci.add_argument('--summary', help='append a Markdown summary to this file (default: $GITHUB_STEP_SUMMARY)')
     config = add('config', cmd_config)
     config.add_argument('action', choices=['init'])
+    config.add_argument('--stack', choices=sorted(STACKS), help='start from a preset for this stack; every other flag beats it')
     config.add_argument('--cmd')
     config.add_argument('--junit')
     for name, what in (('lint', 'the linter or type check'), ('secrets', 'the secrets scan'),
@@ -89,6 +91,7 @@ def build_parser():
     approve.add_argument('--plan', action='store_true', help='approve the plan (plan.md) instead of the spec')
     approve.add_argument('--delegated', action='store_true', help='the request handed the decisions over: nobody read it')
     add('init', cmd_init, 'spec').add_argument('--key', required=True)
+    add('rules', cmd_rules).add_argument('action', choices=['init'])
     return parser
 
 

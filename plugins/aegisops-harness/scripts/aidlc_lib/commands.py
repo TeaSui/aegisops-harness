@@ -475,9 +475,42 @@ def cmd_ci(args):
 CONFIG_SKELETON = {'schema': SCHEMA, 'verify': {'cmd': '', 'junit': ''}}
 
 
+# `config init --stack`: a starting point per stack, never a verdict. Each pins one command that runs lint, tests with a
+# JUnit report, a secrets scan and mutation testing, names those tools as guardrails, and lists what to install. An
+# explicit flag beats the preset. Edit the result: scope mutation testing to what the team can afford to run.
+STACKS = {
+    'java': {'cmd': './gradlew spotlessCheck test pitest && gitleaks dir .', 'unit': './gradlew test',
+             'junit': 'build/test-results/**/*.xml', 'lint': 'spotlessCheck', 'secrets': 'gitleaks', 'mutation': 'pitest',
+             'needs': 'Gradle plugins spotless and info.solidsoft.pitest; gitleaks'},
+    'node': {'cmd': 'npx eslint . && npx vitest run --reporter=junit --outputFile=reports/junit.xml && gitleaks dir . '
+                    '&& npx stryker run', 'unit': 'npx vitest run', 'junit': 'reports/junit.xml', 'lint': 'eslint',
+             'secrets': 'gitleaks', 'mutation': 'stryker',
+             'needs': 'eslint, vitest (with jest: jest-junit), @stryker-mutator/core; gitleaks (Next.js and plain Node)'},
+    'go': {'cmd': 'golangci-lint run && gotestsum --junitfile reports/junit.xml ./... && gitleaks dir . '
+                  '&& go-mutesting ./...', 'unit': 'go test ./...', 'junit': 'reports/junit.xml', 'lint': 'golangci-lint',
+           'secrets': 'gitleaks', 'mutation': 'go-mutesting',
+           'needs': 'golangci-lint, gotestsum, go-mutesting; gitleaks'},
+    'rust': {'cmd': 'cargo clippy --all-targets -- -D warnings && cargo nextest run --profile ci && gitleaks dir . '
+                    '&& cargo mutants', 'unit': 'cargo nextest run', 'junit': 'target/nextest/ci/junit.xml',
+             'lint': 'clippy', 'secrets': 'gitleaks', 'mutation': 'cargo mutants',
+             'needs': 'cargo-nextest with a `ci` profile that writes junit.xml (.config/nextest.toml), cargo-mutants; gitleaks'},
+    'php': {'cmd': 'vendor/bin/phpstan analyse && vendor/bin/phpunit --log-junit reports/junit.xml && gitleaks dir . '
+                   '&& vendor/bin/infection', 'unit': 'vendor/bin/phpunit', 'junit': 'reports/junit.xml',
+            'lint': 'phpstan', 'secrets': 'gitleaks', 'mutation': 'infection',
+            'needs': 'phpstan, phpunit, infection/infection (composer require --dev); gitleaks'},
+    'python': {'cmd': 'ruff check . && pytest --junitxml=reports/junit.xml && gitleaks dir . && mutmut run',
+               'unit': 'pytest', 'junit': 'reports/junit.xml', 'lint': 'ruff', 'secrets': 'gitleaks',
+               'mutation': 'mutmut', 'needs': 'ruff, pytest, mutmut; gitleaks'},
+}
+
+
 def cmd_config(args):
     """init: write the repository config (never overwrites)."""
     root = repo_arg(args)
+    preset = STACKS[args.stack] if args.stack else {}
+    for name in ('cmd', 'junit', 'unit', *GUARDRAILS):
+        if getattr(args, name) is None and name in preset:
+            setattr(args, name, preset[name])
     folder = (root / args.dir).resolve() if args.dir else root
     path = folder / CONFIG_NAME
     if path.exists():
@@ -502,6 +535,9 @@ def cmd_config(args):
     absent = [name for name in GUARDRAILS if name not in guardrails]
     notes = [f'WARN guardrails not declared: {", ".join(absent)} (--lint, --secrets, --mutation: a tool the command '
              'runs, or "none — <reason>")'] if absent else []
+    if preset:
+        notes.insert(0, f'NOTE stack {args.stack} is a starting point: install {preset["needs"]}; edit the command '
+                        '(scope mutation testing to what you can afford) before merging it.')
     return 0, {'path': rel, 'config': data}, [
         f'OK wrote {rel}', *notes, 'Keep the JUnit reports and build output git-ignored, protect this file '
         '(CODEOWNERS), and merge it to the default branch: until then the gates run in onboarding mode.']
@@ -524,7 +560,7 @@ Spec: `spec.md`. Plan: `plan.md`, tasks: `tasks.md`. Handoff for a fresh session
 SPEC_SKELETON = """# SPEC: {slug}
 
 <!-- Template: skills/spec/SKILL.md. Criterion n is requirement {key}-n; tests reference it as {key}-n.
-     One to three pages. No technology choices, file paths or code except what a contract fixes. -->
+     One to three pages. No technology choices, file paths or code except what an interface fixes. -->
 
 ## Goal
 <!-- 1-2 sentences: what we build and why. -->
@@ -534,9 +570,6 @@ SPEC_SKELETON = """# SPEC: {slug}
 
 ## Constraints
 <!-- What must not break. A trust boundary adds `### Security`: assets, threats, numbered controls. -->
-
-## Contracts
-<!-- Only for `contract: external`: each interface once, with its source page or path; the API's result rules in one place. -->
 
 ## Acceptance Criteria
 <!-- - [ ] {key}-1: <independently testable; name the test or check that proves it> (Verify: check — <command>)
@@ -610,7 +643,52 @@ def cmd_init(args):
             (target / name).write_text(skeleton.format(**values), encoding='utf-8')
             written.append(name)
     rel = repo.rel(target)
-    return 0, {'path': rel, 'files': written}, [f'OK created {rel}: {", ".join(written)}']
+    lines = [f'OK created {rel}: {", ".join(written)}']
+    if not any((repo.root / RULES_DIR).glob('*.md')):
+        lines.append(f'WARN no project rules in {RULES_DIR}/: run `aidlc rules init`, then write the conventions '
+                     'the reviewer must hold the code to')
+    return 0, {'path': rel, 'files': written}, lines
+
+
+RULES_DIR = '.claude/rules'  # Claude Code loads every *.md here into each session; the stage skills and the reviewer read it too
+RULE_SKELETONS = {
+    'conventions.md': '''# Conventions
+
+<!-- One rule = one small lesson, not a ban: what to do, why, and what to do instead. A flat "do not X" is often
+     ignored; the reason and the alternative are what the model can apply to a case you did not list.
+     Example:
+     - Money is `BigDecimal` with an explicit scale. Why: a `double` rounded a refund by one cent in 2024.
+       Instead of `double`, use `Money.of(amount, currency)`.
+     Add `paths:` frontmatter (a list of globs) to load a rule only for those files. -->
+''',
+    'incidents.md': '''# Past incidents
+
+<!-- One line each: what broke, and what the reviewer should flag so it does not break again.
+     Example: Refund retried after a timeout paid twice -> flag any money call without an idempotency key. -->
+''',
+    'do-not-review.md': '''# Do not review
+
+<!-- Paths the reviewer skips: generated code, vendored code, snapshots. One glob per line.
+     Example: build/**, src/generated/**, **/*.snap -->
+''',
+}
+
+
+def cmd_rules(args):
+    """`rules init`: write the skeleton of the project rules in .claude/rules/ (Claude Code's own folder); never
+    overwrites a file the team wrote, so it can run again."""
+    root = repo_arg(args)
+    folder = root / RULES_DIR
+    folder.mkdir(parents=True, exist_ok=True)
+    written = []
+    for name, text in RULE_SKELETONS.items():
+        if not (folder / name).exists():
+            (folder / name).write_text(text, encoding='utf-8')
+            written.append(name)
+    return 0, {'path': RULES_DIR, 'files': written}, [
+        f'OK wrote {RULES_DIR}/: {", ".join(written)}' if written else f'OK {RULES_DIR}/ already has them: nothing written',
+        'Write the rules, commit the folder. Claude Code loads them into every session; `spec`, `plan`, `build` and the '
+        'reviewer hold the work to them.']
 
 
 __all__ = [name for name in dir() if not name.startswith('__')]  # private names too: the layers above use them

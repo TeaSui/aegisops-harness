@@ -96,12 +96,17 @@ class Repo:
     def test_texts(self):
         texts = {}
         for rel in self.files:
-            if rel.endswith(CODE_EXT) and (TEST_PATH.search(rel) or rel.endswith('.feature')) \
-                    and not re.search(r'(^|/)docs/specs/', rel):
-                try:
-                    texts[rel] = (self.root / rel).read_text(encoding='utf-8', errors='replace')
-                except OSError:
-                    pass
+            if not rel.endswith(CODE_EXT) or re.search(r'(^|/)docs/specs/', rel):
+                continue
+            by_path = bool(TEST_PATH.search(rel) or rel.endswith('.feature'))
+            if not by_path and not rel.endswith('.rs'):
+                continue
+            try:
+                text = (self.root / rel).read_text(encoding='utf-8', errors='replace')
+            except OSError:
+                continue
+            if by_path or RUST_TEST.search(text):  # Rust unit tests live in the file they test
+                texts[rel] = text
         return texts
 
     def tests_referencing(self, req_id):

@@ -61,7 +61,7 @@ The integrating (main) session writes every file. `aidlc advance` edits README `
 | File | Content | When |
 |---|---|---|
 | `README.md` | frontmatter, one-line index, `## Traceability` (written by the promote step) | every spec |
-| `spec.md` | Goal, Context, Constraints (incl. `### Security`), Contracts, Acceptance Criteria (criterion n = `<KEY>-n`), Non-Goals | every spec; a pasted one is saved verbatim |
+| `spec.md` | Goal, Context, Constraints (incl. `### Security`), Acceptance Criteria (criterion n = `<KEY>-n`), Non-Goals | every spec; a pasted one is saved verbatim |
 | `contracts/` | OpenAPI with its generated Postman collection, AsyncAPI or JSON Schema with examples | external contract change |
 | `plan.md` / `tasks.md` | approach, trade-offs, files, sequencing / atomic tasks with a done check each (skill `plan`) | every spec |
 | `PROGRESS.md` | Decided / Surprises / Done / Next: the handoff between sessions | every spec |

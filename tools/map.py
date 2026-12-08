@@ -60,7 +60,7 @@ GLOSSARY = (
     ('Trust boundary', 'PII or money, auth/session/permissions, a new public endpoint, a new vendor, secrets or '
                        'security config. Unsure counts as yes.'),
     ('Path gate', 'migrations, auth, payments, infra, CI files and destructive SQL: a human reads the diff first.'),
-    ('spec.md', 'Goal, Context, Constraints (incl. Security), Contracts, Acceptance Criteria (testable), Non-Goals.'),
+    ('spec.md', 'Goal, Context, Constraints (incl. Security), Acceptance Criteria (testable), Non-Goals.'),
     ('Criterion ID', 'acceptance criterion n of a spec with `key: RFD` is `RFD-n`; a test carries it in its name, and the pinned '
                  'run must show that test passing.'),
     ('Pinned command', 'the full-suite command in `.aidlc.json`, read from the default branch: the session that is '
@@ -131,7 +131,7 @@ def render():
            'way. They read files the session can write, so they are a guard rail, not a control |',
            '| CI on a protected branch | `aidlc ci` as a required status check, plus a required review by a person | a '
            'session that writes its own evidence: it cannot write CI\'s result or the base branch\'s config |', '',
-           'Setup for the last row, once per repository: `aidlc config init` (pins the verify command in `.aidlc.json`), '
+           'Setup for the last row, once per repository: `aidlc config init` (pins the verify command in `.aidlc.json`), `aidlc rules init` (the rules skeleton in `.claude/rules/`), '
            'the `aidlc-gate` action in CI, branch protection that requires it (README, Enforce it in CI).',
            '',
            '## Situation → command → what it loads', '',

@@ -392,11 +392,6 @@ class AcceptedGateTest(Base):
         self.assertFails(findings, 'no "## Goal" section')
         self.assertFails(findings, 'old Problem Statement / User Stories template is no longer read')
 
-    def test_an_external_contract_without_a_contracts_section_warns(self):
-        self.accepted_ready(contract='external')
-        warns = [m for level, m in aidlc.check(self.spec, 'accepted') if level == 'WARN']
-        self.assertTrue(any('## Contracts' in m for m in warns), warns)
-
     def test_security_decisions_or_a_reasoned_waiver(self):
         no_security = SPEC.replace('### Security\n', '### Notes\n')
         self.accepted_ready()

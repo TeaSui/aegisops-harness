@@ -1,0 +1,147 @@
+"""8.7.0: more than Java. Presets per stack, Rust inline tests and PHPUnit files count as tests, and criterion IDs
+are found in Go, Rust and PHP test names. Run: python3 -m unittest tests.test_stacks -v
+"""
+import json
+import os
+import pathlib
+import subprocess
+import sys
+import tempfile
+import unittest
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+from test_aidlc import Base, aidlc  # noqa: E402
+
+PLUGIN = pathlib.Path(__file__).resolve().parent.parent / 'plugins' / 'aegisops-harness'
+STACKS = ('java', 'node', 'go', 'rust', 'php', 'python')
+
+
+class StackPresetTest(Base):
+    def init(self, *argv):
+        return self.cli_json('config', 'init', *argv)
+
+    def test_every_preset_writes_a_config_that_declares_all_three_guardrails(self):
+        for stack in STACKS:
+            (self.repo / '.aidlc.json').unlink(missing_ok=True)
+            code, payload = self.init('--stack', stack)
+            self.assertEqual(code, 0, (stack, payload))
+            verify = payload['config']['verify']
+            self.assertTrue(verify['cmd'] and verify['junit'] and verify['unit'], stack)
+            self.assertEqual(sorted(verify['guardrails']), ['lint', 'mutation', 'secrets'], stack)
+            _, findings = aidlc.parse_config((self.repo / '.aidlc.json').read_text(), '.aidlc.json')
+            self.assertEqual([m for lv, m in findings if lv in ('FAIL', 'WARN')], [], stack)
+
+    def test_a_preset_names_the_tools_to_install(self):
+        code, out, err = self.cli('config', 'init', '--stack', 'rust')
+        self.assertEqual(code, 0, err)
+        self.assertIn('nextest', out)
+        self.assertIn('install', out.lower())
+
+    def test_an_explicit_flag_beats_the_preset(self):
+        code, payload = self.init('--stack', 'go', '--mutation', 'none — no mutation tool chosen yet')
+        self.assertEqual(code, 0, payload)
+        self.assertTrue(payload['config']['verify']['guardrails']['mutation'].startswith('none'))
+        self.assertIn('golangci-lint', payload['config']['verify']['cmd'])
+
+    def test_an_empty_flag_is_not_replaced_by_the_preset(self):
+        code, payload = self.init('--stack', 'go', '--lint', '')
+        self.assertEqual(code, 2, payload)
+
+    def test_an_unknown_stack_is_a_usage_error(self):
+        self.assertEqual(self.cli('config', 'init', '--stack', 'cobol')[0], 2)
+
+    def test_without_a_stack_cmd_and_junit_are_still_required(self):
+        self.assertEqual(self.cli('config', 'init')[0], 2)
+
+    def test_the_usage_and_readme_name_the_flag(self):
+        self.assertIn('--stack', (PLUGIN / 'scripts' / 'aidlc.py').read_text())
+        self.assertIn('--stack', (PLUGIN.parent.parent / 'README.md').read_text())
+
+
+class TestFilesPerLanguageTest(Base):
+    def test_phpunit_files_are_tests_wherever_they_live(self):
+        for path in ('tests/FooTest.php', 'src/Service/FooTest.php'):
+            self.assertTrue(aidlc.TEST_PATH.search(path), path)
+        self.assertFalse(aidlc.TEST_PATH.search('src/Service/Foo.php'))
+
+    def test_rust_inline_tests_trace_a_criterion(self):
+        self.write('src/lib.rs', 'pub fn f() {}\n#[cfg(test)]\nmod t {\n    #[test]\n    fn test_rfd_1_rejects() {}\n}\n')
+        self.write('src/plain.rs', 'pub fn g() { /* RFD-1 mentioned in prose */ }\n')
+        self.commit()
+        repo = aidlc.Repo(self.repo)
+        self.assertEqual(repo.tests_referencing('RFD-1'), ['src/lib.rs'])
+
+    def test_go_and_php_names_trace_a_criterion(self):
+        self.write('pay/refund_test.go', 'func TestRFD_1_rejects(t *testing.T) {}\nfunc TestRFD_10_other(t *testing.T) {}\n')
+        self.write('tests/RefundTest.php', 'public function test_rfd_2_pays() {}\n')
+        self.commit()
+        repo = aidlc.Repo(self.repo)
+        self.assertEqual(repo.tests_referencing('RFD-1'), ['pay/refund_test.go'])
+        self.assertEqual(repo.tests_referencing('RFD-2'), ['tests/RefundTest.php'])
+
+    def test_a_longer_prefix_is_not_the_criterion(self):
+        pattern = aidlc.id_pattern('RFD-1')
+        for name in ('TestRFD_1_x', 'Test_RFD_1_x', 'TestRefund_RFD_1', 'test_rfd_1_x', 'RFD-1 rejects'):
+            self.assertTrue(pattern.search(name), name)
+        for name in ('TestXRFD_1', 'TestRFD_10', 'XRFD-1', 'rfd_1_without_test'):
+            self.assertFalse(pattern.search(name), name)
+
+
+class TddGateRustTest(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.home, self.repo = pathlib.Path(tmp.name) / 'home', pathlib.Path(tmp.name) / 'repo'
+        self.home.mkdir()
+        self.repo.mkdir()
+        (self.repo / 'Cargo.toml').write_text('')
+
+    def run_hook(self, mode, payload):
+        payload = {'session_id': 's1', 'cwd': str(self.repo), **payload}
+        return subprocess.run([sys.executable, str(PLUGIN / 'hooks' / 'tdd-gate.py'), mode], input=json.dumps(payload),
+                              env={**os.environ, 'HOME': str(self.home)}, capture_output=True, text=True)
+
+    def test_a_rust_test_written_inline_is_not_production_code(self):
+        code = '#[cfg(test)]\nmod t {\n    #[test]\n    fn test_rfd_1() { assert!(false); }\n}\n'
+        write = self.run_hook('check', {'tool_name': 'Write', 'tool_input': {'file_path': '/r/src/lib.rs', 'content': code}})
+        self.assertEqual(write.returncode, 0, write.stderr)
+        edit = self.run_hook('check', {'tool_name': 'Edit', 'tool_input': {
+            'file_path': '/r/src/other.rs', 'new_string': '#[test]\nfn test_x() {}\n'}})
+        self.assertEqual(edit.returncode, 0, edit.stderr)
+
+    def test_a_marker_in_a_comment_or_string_is_not_a_test(self):
+        for n, text in enumerate(('// see #[test] in tests.rs\npub fn f() {}', 'let s = "#[cfg(test)]";')):
+            edit = self.run_hook('check', {'session_id': f'm{n}', 'tool_name': 'Edit',  # the reminder shows once per session
+                                           'tool_input': {'file_path': '/r/src/lib.rs', 'new_string': text}})
+            self.assertEqual(edit.returncode, 2, text)
+
+    def test_multiedit_with_a_test_passes_and_a_malformed_edits_list_does_not_crash(self):
+        ok = self.run_hook('check', {'tool_name': 'MultiEdit', 'tool_input': {'file_path': '/r/src/lib.rs', 'edits': [
+            {'old_string': 'a', 'new_string': '    #[test]\n    fn test_x() {}'}]}})
+        self.assertEqual(ok.returncode, 0, ok.stderr)
+        bad = self.run_hook('check', {'tool_name': 'MultiEdit', 'tool_input': {'file_path': '/r/src/lib.rs', 'edits': ['x']}})
+        self.assertEqual(bad.returncode, 2, bad.stderr)  # a production edit with no test: the reminder, not a crash
+
+    def test_rust_production_code_still_gets_the_reminder(self):
+        edit = self.run_hook('check', {'tool_name': 'Edit', 'tool_input': {'file_path': '/r/src/lib.rs', 'new_string': 'pub fn f() {}'}})
+        self.assertEqual(edit.returncode, 2)
+
+
+class SkillsTeachPerLanguageNamingTest(unittest.TestCase):
+    def test_build_names_the_criterion_in_each_language(self):
+        text = (PLUGIN / 'skills' / 'build' / 'SKILL.md').read_text()
+        for needle in ('t.Run("RFD-1', 'fn test_rfd_1_', 'test_rfd_1_', '@DisplayName("RFD-1', "it('RFD-1"):
+            self.assertIn(needle, text, needle)
+
+    def test_verify_says_which_stacks_make_the_junit_report(self):
+        text = (PLUGIN / 'skills' / 'verify' / 'SKILL.md').read_text()
+        for needle in ('gotestsum', 'nextest', '--log-junit', 'jest-junit', '--stack'):
+            self.assertIn(needle, text, needle)
+
+    def test_api_sync_says_it_needs_an_openapi_document(self):
+        self.assertIn('OpenAPI', (PLUGIN / 'skills' / 'verify' / 'SKILL.md').read_text())
+        self.assertIn('--base-url', (PLUGIN / 'skills' / 'verify' / 'SKILL.md').read_text())
+
+
+if __name__ == '__main__':
+    unittest.main()
