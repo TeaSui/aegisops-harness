@@ -24,7 +24,7 @@ def gate_accepted(spec):
             if other != spec.dir and Spec(other, spec.repo).meta.get('key') == key:
                 findings.append(fail(f'{readme}: key {key} is also used by {spec.repo.rel(other)}'))
     findings += spec.requirements[1]
-    findings += _security(spec) + _contracts_hint(spec)
+    findings += _security(spec)
     approval = _signed(spec, 'approved_by', f'aidlc approve {spec.slug}')
     try:
         for level, message in _contract.run(spec.dir, repo_arg=spec.repo.root):
@@ -46,16 +46,6 @@ def _security(spec):
     return [fail(f'{spec.label("spec.md")}: Constraints has no security controls (a "### Security" subsection or '
                  'a "**Security**" bullet: assets, threats, numbered controls), or set README '
                  'security: not-applicable — <reason>')]
-
-
-def _contracts_hint(spec):
-    if spec.meta.get('contract', '').strip().lower() != 'external':
-        return []
-    text, _ = read_text(spec.dir / 'spec.md', spec.label('spec.md'))
-    if text is None or 'contracts' in section_ranges(strip_noise(text)):
-        return []
-    return [warn(f'{spec.label("spec.md")}: contract: external but no "## Contracts" section (each interface once, '
-                 'with its source)')]
 
 
 def gate_planned(spec):

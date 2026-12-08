@@ -1,5 +1,17 @@
 # Changelog
 
+## 8.7.0 — 2026-12-08
+
+### Added
+- Project rules in `.claude/rules/`, Claude Code's own folder. `aidlc rules init` writes `conventions.md`, `incidents.md` and `do-not-review.md` (never overwrites a file the team wrote); `aidlc init` warns when the repository has no rule file. Claude Code loads the folder into every session; `spec`, `plan`, `build` and the reviewer hold the work to it, and the skeleton asks for each rule as a lesson (what, why, what instead), as the book's ch. 7 advises. Before this, the reviewer read a `REVIEW.md` that nothing created.
+
+### Changed
+- `spec.md` has no `## Contracts` section: the book's spec is Goal, Context, Constraints, Acceptance Criteria, Non-Goals. An interface is one line under Context pointing at its contract. The `contracts/` folder, `contract: external`, the contract gate and `api-sync` are unchanged (the contract gate is the book's ch. 8 guardrail, not part of the spec). The README had called Contracts part of the book's shape; it was not.
+- The reviewer reads `.claude/rules/`; a repository that still has `REVIEW.md` with its three lists is read as before. `CLAUDE.md` is Claude Code's own `/init`; `GLOSSARY.md` stays with `generate-service-docs`.
+
+### Known limit
+- Nothing checks that the rules are good or that the model follows them: the gate does not read them. A repository with no rule file only gets the warning at `aidlc init`.
+
 ## 8.6.0 — 2026-12-06
 
 Book ch. 7 (BMAD) compared with the skills; three gaps closed. No personas: one reviewer stays.

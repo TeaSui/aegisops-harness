@@ -524,7 +524,7 @@ Spec: `spec.md`. Plan: `plan.md`, tasks: `tasks.md`. Handoff for a fresh session
 SPEC_SKELETON = """# SPEC: {slug}
 
 <!-- Template: skills/spec/SKILL.md. Criterion n is requirement {key}-n; tests reference it as {key}-n.
-     One to three pages. No technology choices, file paths or code except what a contract fixes. -->
+     One to three pages. No technology choices, file paths or code except what an interface fixes. -->
 
 ## Goal
 <!-- 1-2 sentences: what we build and why. -->
@@ -534,9 +534,6 @@ SPEC_SKELETON = """# SPEC: {slug}
 
 ## Constraints
 <!-- What must not break. A trust boundary adds `### Security`: assets, threats, numbered controls. -->
-
-## Contracts
-<!-- Only for `contract: external`: each interface once, with its source page or path; the API's result rules in one place. -->
 
 ## Acceptance Criteria
 <!-- - [ ] {key}-1: <independently testable; name the test or check that proves it> (Verify: check — <command>)
@@ -610,7 +607,52 @@ def cmd_init(args):
             (target / name).write_text(skeleton.format(**values), encoding='utf-8')
             written.append(name)
     rel = repo.rel(target)
-    return 0, {'path': rel, 'files': written}, [f'OK created {rel}: {", ".join(written)}']
+    lines = [f'OK created {rel}: {", ".join(written)}']
+    if not any((repo.root / RULES_DIR).glob('*.md')):
+        lines.append(f'WARN no project rules in {RULES_DIR}/: run `aidlc rules init`, then write the conventions '
+                     'the reviewer must hold the code to')
+    return 0, {'path': rel, 'files': written}, lines
+
+
+RULES_DIR = '.claude/rules'  # Claude Code loads every *.md here into each session; the stage skills and the reviewer read it too
+RULE_SKELETONS = {
+    'conventions.md': '''# Conventions
+
+<!-- One rule = one small lesson, not a ban: what to do, why, and what to do instead. A flat "do not X" is often
+     ignored; the reason and the alternative are what the model can apply to a case you did not list.
+     Example:
+     - Money is `BigDecimal` with an explicit scale. Why: a `double` rounded a refund by one cent in 2024.
+       Instead of `double`, use `Money.of(amount, currency)`.
+     Add `paths:` frontmatter (a list of globs) to load a rule only for those files. -->
+''',
+    'incidents.md': '''# Past incidents
+
+<!-- One line each: what broke, and what the reviewer should flag so it does not break again.
+     Example: Refund retried after a timeout paid twice -> flag any money call without an idempotency key. -->
+''',
+    'do-not-review.md': '''# Do not review
+
+<!-- Paths the reviewer skips: generated code, vendored code, snapshots. One glob per line.
+     Example: build/**, src/generated/**, **/*.snap -->
+''',
+}
+
+
+def cmd_rules(args):
+    """`rules init`: write the skeleton of the project rules in .claude/rules/ (Claude Code's own folder); never
+    overwrites a file the team wrote, so it can run again."""
+    root = repo_arg(args)
+    folder = root / RULES_DIR
+    folder.mkdir(parents=True, exist_ok=True)
+    written = []
+    for name, text in RULE_SKELETONS.items():
+        if not (folder / name).exists():
+            (folder / name).write_text(text, encoding='utf-8')
+            written.append(name)
+    return 0, {'path': RULES_DIR, 'files': written}, [
+        f'OK wrote {RULES_DIR}/: {", ".join(written)}' if written else f'OK {RULES_DIR}/ already has them: nothing written',
+        'Write the rules, commit the folder. Claude Code loads them into every session; `spec`, `plan`, `build` and the '
+        'reviewer hold the work to them.']
 
 
 __all__ = [name for name in dir() if not name.startswith('__')]  # private names too: the layers above use them
