@@ -75,7 +75,7 @@ def package_files(root):
 def package_findings(root):
     """Errors for what the package costs an install: the budget, and a rule, reference or skill file that nothing
     names (those folders are never auto-loaded, so an unnamed file is dead weight in every install; `rules/` is
-    loaded whole by hooks/rules-loader.py when that hook exists)."""
+    copied whole into a project by `aidlc rules init`, which reads the folder)."""
     files = package_files(root)
     errors, kb = [], sum(p.stat().st_size for p in files) / 1024
     if len(files) > BUDGET['files'] or kb > BUDGET['kb']:
@@ -86,7 +86,8 @@ def package_findings(root):
     for path in files:
         if path.suffix in TEXT_SUFFIXES:
             corpus[path] = path.read_text(errors='replace')
-    loads_rules = (root / 'hooks' / 'rules-loader.py').is_file()  # a plugin has no rules/ component: this hook loads the folder
+    commands = root / 'scripts' / 'aidlc_lib' / 'commands.py'  # a plugin has no rules/ component: `aidlc rules init` copies the folder
+    loads_rules = commands.is_file() and 'PLUGIN_RULES' in commands.read_text(errors='replace')
     for path in files:
         rel = path.relative_to(root).as_posix()
         top = rel.split('/')[0]

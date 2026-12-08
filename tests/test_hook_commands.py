@@ -315,8 +315,8 @@ class MatcherTest(GateCase):
                     names += [h['command'].split('/hooks/')[1].split('.py')[0] for h in entry['hooks']]
             return names
 
-        self.assertIn('ship-gate', gates_for('mcp__github__merge_pull_request'))
-        self.assertIn('ship-gate', gates_for('mcp__github__enable_pr_auto_merge'))
+        self.assertIn('integrate-gate', gates_for('mcp__github__merge_pull_request'))
+        self.assertIn('integrate-gate', gates_for('mcp__github__enable_pr_auto_merge'))
         self.assertEqual(gates_for('mcp__github__list_pull_requests'), [])
         self.assertIn('security-gate', gates_for('Bash'))
 

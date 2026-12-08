@@ -1,4 +1,4 @@
-"""Parsers for spec.md, plan.md, tasks.md, review.md, ship.md, .aidlc.json."""
+"""Parsers for spec.md, plan.md, tasks.md, review.md, integrate.md, learn.md, .aidlc.json."""
 import os
 import shlex
 import urllib.parse
@@ -68,7 +68,7 @@ def parse_spec(text, label, key):
 
 
 def spec_findings(text, label, criteria):
-    """The accepted gate on spec.md: every section of the template present and filled, at least one criterion."""
+    """The specified gate on spec.md: every section of the template present and filled, at least one criterion."""
     lines, findings = strip_noise(text), []
     ranges = section_ranges(lines)
     for name in SPEC_SECTIONS:
@@ -301,14 +301,15 @@ def parse_config(text, label):
     if 'revert_check' in verify:
         findings.append(warn(f'{label}: "verify.revert_check" was removed in 8.3.0 and is ignored: delete it '
                              '(for tests that prove nothing, run a mutation-testing tool in the pinned command)'))
+    if 'api' in data:
+        findings.append(warn(f'{label}: the "api" block was removed in 9.0.0 with api-sync and is ignored: delete it'))
     guardrails = _guardrails(verify.get('guardrails'), cmd, label, findings)
     unit = verify.get('unit')
     if unit is not None and (not isinstance(unit, str) or not unit.strip()):
         findings.append(fail(f'{label}: "verify.unit" must be the command that runs the fast unit tests (omit it if none)'))
         unit = None
     return {'cmd': cmd.strip(), 'unit': unit.strip() if unit else None, 'junit': glob, 'junit_waiver': junit_waiver,
-            'guardrails': guardrails, 'ci_waiver': _switch(data.get('ci'), '"ci"', label, findings),
-            'api': _api_block(data.get('api'), label, findings)}, findings
+            'guardrails': guardrails, 'ci_waiver': _switch(data.get('ci'), '"ci"', label, findings)}, findings
 
 
 GUARDRAILS = ('lint', 'secrets', 'mutation')
@@ -369,48 +370,6 @@ def _guardrails(block, cmd, label, findings):
                              'verify.cmd runs for each (lint, secrets scan, mutation testing on the touched files) '
                              'or "none — <reason>"; the reviewer carries what the command does not'))
     return declared
-
-
-def _api_block(api, label, findings):
-    """The optional "api" block (scripts/api-sync.py): the local service whose OpenAPI document is the contract.
-    "ready" and "openapi" are a path ("/v3/api-docs", the host is the one the service runs on) or a URL on the
-    loopback interface; "port" fixes the port; nothing in it ever calls another host."""
-    if api is None:
-        return None
-    if not isinstance(api, dict) or not isinstance(api.get('openapi'), str):
-        findings.append(fail(f'{label}: "api" must be an object with the "openapi" path or URL of the local service'))
-        return None
-    block = {'start': None, 'ready': None, 'openapi': api['openapi'].strip(), 'base': None, 'port': None, 'token_env': None}
-    for key in ('start', 'ready', 'base'):
-        if api.get(key) is not None and (not isinstance(api[key], str) or not api[key].strip()):
-            findings.append(fail(f'{label}: "api.{key}" must be a non-empty string'))
-        elif api.get(key):
-            block[key] = api[key].strip()
-    token_env = api.get('token_env')
-    if token_env is not None:
-        if isinstance(token_env, str) and re.fullmatch(r'[A-Za-z_][A-Za-z0-9_]*', token_env):
-            block['token_env'] = token_env
-        else:
-            findings.append(fail(f'{label}: "api.token_env" is the NAME of the environment variable that holds the '
-                                 'bearer token, never the token itself'))
-    port = api.get('port')
-    if port is not None:
-        if isinstance(port, int) and not isinstance(port, bool) and 0 < port < 65536:
-            block['port'] = port
-        else:
-            findings.append(fail(f'{label}: "api.port" must be a port number'))
-    for key in ('ready', 'openapi', 'base'):
-        value = block[key]
-        if not value or (key != 'base' and value.startswith('/')):
-            continue
-        parts = urllib.parse.urlsplit(value)
-        if parts.scheme not in ('http', 'https') or parts.hostname not in ('localhost', '127.0.0.1', '::1'):
-            findings.append(fail(f'{label}: "api.{key}" must be a path such as "/v3/api-docs" or an http(s) URL on '
-                                 'localhost, 127.0.0.1 or ::1 (the loopback interface): the calls never leave this machine'))
-    if not block['base'] and not block['openapi'].startswith('/'):
-        parts = urllib.parse.urlsplit(block['openapi'])
-        block['base'] = f'{parts.scheme}://{parts.netloc}'
-    return block
 
 
 def parse_review(text, label):
@@ -489,31 +448,58 @@ def review_findings(review, label):
     return findings
 
 
-def parse_ship(text, label):
+def parse_integrate(text, label):
     meta, start = parse_frontmatter(text)
     raw, lines = strip_noise(text, fences=False), strip_noise(text)
-    ship = {'decision': (meta or {}).get('decision', ''),
-            'frontmatter': meta is not None, 'sections': {}, 'ci': None, 'ci_line': None}
+    found = {'decision': (meta or {}).get('decision', ''),
+             'frontmatter': meta is not None, 'sections': {}, 'ci': None, 'ci_line': None}
     for name, (head, end) in section_ranges(lines, start).items():
-        ship['sections'][name] = any(x.strip() for x in raw[head + 1:end])
+        found['sections'][name] = any(x.strip() for x in raw[head + 1:end])
         if name == 'checks':
             for i in range(head + 1, end):
                 match = re.match(r'^\s*(?:[-*+]\s+)?[*_]*CI[*_]*\s*:\s*(.*)$', raw[i])
-                if match and ship['ci'] is None:
-                    ship['ci'], ship['ci_line'] = match.group(1).strip(), i + 1
-    return ship, []
+                if match and found['ci'] is None:
+                    found['ci'], found['ci_line'] = match.group(1).strip(), i + 1
+    return found, []
 
 
-def ship_findings(ship, label):
-    """Structure checks of ship.md (CI is checked by the gate)."""
+def integrate_findings(found, label):
+    """Structure checks of integrate.md (CI is checked by the gate)."""
     findings = []
-    if not ship['frontmatter']:
+    if not found['frontmatter']:
         findings.append(fail(f'{label}:1: no frontmatter (decision: GO)'))
-    if ship['decision'] != 'GO':
-        findings.append(fail(f'{label}: decision is {ship["decision"] or "missing"!s}, not GO'))
-    for title in ('Rollback', 'Post-release verification', 'Learn'):
-        if not ship['sections'].get(title.lower()):
+    if found['decision'] != 'GO':
+        findings.append(fail(f'{label}: decision is {found["decision"] or "missing"!s}, not GO'))
+    for title in ('Rollback', 'Post-release verification'):
+        if not found['sections'].get(title.lower()):
             findings.append(fail(f'{label}: "## {title}" is missing or empty'))
+    return findings
+
+
+LEARN_ITEMS = ('spec', 'plan', 'checks', 'rules', 'next')  # the five answers of learn.md (skills/learn)
+LEARN_LINE = re.compile(r'^\s*(?:[-*+]\s+)?[*_]*(spec|plan|checks|rules|next)[*_]*\s*:\s*[*_]*(.*?)\s*$', re.I)
+
+
+def parse_learn(text, label):
+    """({item: answer}, findings): learn.md answers five questions, each one line `Spec: ...`, `Plan: ...`, `Checks: ...`,
+    `Rules: ...`, `Next: ...` (the book's Learn phase: what changed in the spec, what a rule should hold, what is next)."""
+    answers = {}
+    for line in strip_noise(text):
+        match = LEARN_LINE.match(line)
+        if match:
+            answers.setdefault(match.group(1).lower(), match.group(2).strip())
+    return answers, []
+
+
+def learn_findings(answers, label):
+    findings = []
+    for item in LEARN_ITEMS:
+        if item not in answers:
+            findings.append(fail(f'{label}: the "{item.title()}:" answer is missing (`- {item.title()}: <answer>`)'))
+        elif not re.search(r'\w', answers[item]) or re.fullmatch(r'<[^>]*>\W*', answers[item].strip()) \
+                or re.fullmatch(r'(?:n/?a|none|nothing|no|yes|tbd|todo)\W*', answers[item].strip(), re.I):
+            findings.append(fail(f'{label}: the "{item.title()}:" answer is empty or a placeholder (a shrug is not an answer: '
+                                 'say "none" and why)'))
     return findings
 
 

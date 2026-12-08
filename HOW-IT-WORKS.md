@@ -8,13 +8,13 @@ A workflow starts when you run a slash command. The skills are model-invocable, 
 
 ```text
 /aegisops-harness:aidlc <request or pasted spec>     (or each stage on its own)
-  spec     spec.md: goal, criteria, constraints, Security     gate: your approval (/aegisops-harness:approve)
-  plan     plan.md + tasks.md, readiness-checked              gate: your approval of the plan (approve --plan)
-  build    TDD task by task, one agent                        reminder: failing test before code
-  verify   the pinned suite, run now                          gate: red without the change, green with it,
-                                                                    a passing test per criterion (JUnit)
-  review   one reviewer, a checklist, at most two rounds      gate: no open blocker, Verdict: APPROVE
-  ship     PR, CI green, ship.md with Learn                   gate: a result from CI; then the merge
+  specify    spec.md: goal, criteria, constraints, Security   gate: your approval (/aegisops-harness:approve)
+  plan       plan.md + tasks.md, readiness-checked            gate: your approval of the plan (approve --plan)
+  execute    TDD task by task, one agent                      gate: task-done needs every check ticked
+  verify     the pinned suite, run now; then one reviewer     gate: a passing test per criterion (JUnit),
+                                                                     no open blocker, Verdict: APPROVE
+  integrate  PR, CI green, integrate.md                       gate: a result from CI; then the merge
+  learn      learn.md, the spec amended, docs promoted        gate: five answers (after the merge)
 stop and ask: 3 failed attempts · data deletion or migration · code contradicting the spec · the path gate
 ```
 
@@ -32,15 +32,15 @@ Setup for the last row, once per repository: `aidlc config init` (pins the verif
 
 | Situation | Command | Loads, in order |
 |---|---|---|
-| New backend feature or behaviour change (a request or a pasted spec) | `/aegisops-harness:aidlc` | `spec` → `plan` → `build` → `verify` → `review` → `ship` |
-| Stage 1: spec.md, security, the spec approval | `/aegisops-harness:spec` | — |
+| New backend feature or behaviour change (a request or a pasted spec) | `/aegisops-harness:aidlc` | `specify` → `plan` → `execute` → `verify` → `integrate` → `learn` |
+| Stage 1: spec.md, security, the spec approval | `/aegisops-harness:specify` | — |
 | Approve a spec, or with --plan its plan (your words, not the model's) | `/aegisops-harness:approve` | — |
 | Stage 2: plan.md, tasks.md, the plan approval | `/aegisops-harness:plan` | — |
-| Stage 3: build the tasks test-first | `/aegisops-harness:build` | `test-driven-development` |
-| Stage 4: the pinned full suite → verified | `/aegisops-harness:verify` | — |
-| Stage 5: one reviewer with a checklist → reviewed | `/aegisops-harness:review` | — |
-| Stage 6: PR, CI, ship.md with Learn → shipped (merge on request) | `/aegisops-harness:ship` | — |
-| Bug fix or small change with no new decision | `/aegisops-harness:fix` | `test-driven-development` → `verify` → `review` → `ship` |
+| Stage 3: execute the tasks test-first | `/aegisops-harness:execute` | `test-driven-development` |
+| Stage 4: the pinned full suite, then one reviewer → verified | `/aegisops-harness:verify` | — |
+| Stage 5: PR, CI, integrate.md → integrated (merge on request) | `/aegisops-harness:integrate` | — |
+| Stage 6: after the merge, learn.md, the spec amended, the docs promoted → learned | `/aegisops-harness:learn` | — |
+| Bug fix or small change with no new decision | `/aegisops-harness:fix` | `test-driven-development` → `verify` → `integrate` |
 | After the merge: promote the spec into the living docs, write its traceability | `/aegisops-harness:upgrade-service-docs` | — |
 | A service has no living docs yet | `/aegisops-harness:generate-service-docs` | — |
 
@@ -48,7 +48,7 @@ Setup for the last row, once per repository: `aidlc config init` (pins the verif
 
 | Skill | Invoked when |
 |---|---|
-| `test-driven-development` | build, fix: before any production code |
+| `test-driven-development` | execute, fix: before any production code |
 
 ## Agents
 
@@ -60,22 +60,19 @@ Setup for the last row, once per repository: `aidlc config init` (pins the verif
 
 | Hook | Fires on | Effect |
 |---|---|---|
-| `hooks/rules-loader.py` | session start, resume, clear, compact | loads `rules/*.md` into the session (a plugin has no rules component) |
-| `hooks/spec-guard.py` | Edit / Write | an approved spec.md or plan.md is not edited in place: ask the user, `advance --back`, then approve again (ticking a box and the ship Learn amendment pass) |
-| `hooks/tdd-gate.py` | Edit / Write | first production edit needs a failing test run first (asks once) |
-| `hooks/contract-gate.py` | Edit / Write / Bash | external API contract must pass check-contract.py (advisory) |
+| `hooks/spec-guard.py` | Edit / Write | an approved spec.md or plan.md is not edited in place: ask the user, `advance --back`, then approve again (ticking a box and the Learn amendment pass) |
 | `hooks/security-gate.py` | git commit / push (any spelling) | blocked while gitleaks finds a secret |
-| `hooks/ship-gate.py` | merging a PR (gh, API call or GitHub MCP) | blocked until the branch's spec passes the `shipped` gate |
-| `hooks/ship-gate.py` | aidlc approve | the model cannot record a person's approval: it needs the user's own /aegisops-harness:approve (or a request that delegated the decisions) |
+| `hooks/integrate-gate.py` | merging a PR (gh, API call or GitHub MCP) | blocked until the branch's spec passes the `integrated` gate |
+| `hooks/integrate-gate.py` | aidlc approve | the model cannot record a person's approval: it needs the user's own /aegisops-harness:approve (or a request that delegated the decisions) |
 
 ## Files one feature leaves behind
 
 | File | Read it? | What |
 |---|---|---|
-| `docs/specs/<feature>/spec.md` | yes | what and why: goal, constraints, security, criteria, contracts |
+| `docs/specs/<feature>/spec.md` | yes | what and why: goal, constraints, security, criteria |
 | `docs/specs/<feature>/plan.md`, `tasks.md` | when planning | approach, trade-offs; the tasks and their order |
 | the pull request | yes | the change, the threats checked, the review |
-| `README.md`, `review.md`, `ship.md` in the spec folder | no | state and what the gates check |
+| `README.md`, `review.md`, `integrate.md`, `learn.md` in the spec folder | no | state and what the gates check |
 | `docs/specs/<feature>/PROGRESS.md` | when resuming | decided / surprises / done / next |
 | `.aidlc.json` at the repository root | once, by a person | the verify command every gate trusts; read from the default branch |
 
@@ -84,7 +81,7 @@ Setup for the last row, once per repository: `aidlc config init` (pins the verif
 | Term | Meaning |
 |---|---|
 | Command | how a person starts a workflow: `/aegisops-harness:<name>`. Skills are model-invocable; the stage skills and `approve` say they run only on the user's request. |
-| AIDLC | proposed → accepted → planned → building → verified → reviewed → shipped; `scripts/aidlc.py advance` moves a stage only when its gate passes. |
+| AIDLC | proposed → specified → planned → executing → verified → integrated → learned (the book's six phases); `scripts/aidlc.py advance` moves a stage only when its gate passes. |
 | Two approvals | `approved_by` (the spec) and `plan_approved_by` (the plan), each recorded by `aidlc approve`; merge and deploy need the user's words. |
 | Trust boundary | PII or money, auth/session/permissions, a new public endpoint, a new vendor, secrets or security config. Unsure counts as yes. |
 | Path gate | migrations, auth, payments, infra, CI files and destructive SQL: a human reads the diff first. |
@@ -93,7 +90,7 @@ Setup for the last row, once per repository: `aidlc config init` (pins the verif
 | Pinned command | the full-suite command in `.aidlc.json`, read from the default branch: the session that is verified does not choose what verifies it. |
 | Stateless proof | nothing is stored about a past run; `advance verified` and `aidlc ci` run the suite now. |
 | Task | one agent session in tasks.md, with Blocked by, Covers and done checks; plan.md holds approach and trade-offs. |
-| Learn | five questions answered in ship.md; an escaped defect becomes a regression test. |
+| Learn | five answers in learn.md after the merge, the spec amended, the lesson written to a rule; an escaped defect becomes a regression test. |
 | PROGRESS.md | decided / surprises / done / next: where a fresh session resumes. |
 
 Exact rules: each stage skill carries its own format; `aidlc check <spec>` names what a gate lacks; the hooks say why they block.

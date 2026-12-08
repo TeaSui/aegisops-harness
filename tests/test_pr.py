@@ -15,7 +15,7 @@ import urllib.parse
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 PLUGIN = ROOT / 'plugins' / 'aegisops-harness'
 PR = PLUGIN / 'scripts' / 'pr.py'
-SHIP_GATE = PLUGIN / 'hooks' / 'ship-gate.py'
+SHIP_GATE = PLUGIN / 'hooks' / 'integrate-gate.py'
 _spec = importlib.util.spec_from_file_location('aegisops_harness_pr', PR)
 pr = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(pr)
@@ -238,7 +238,7 @@ class BitbucketShipGateTest(Base):
     def test_merge_by_bitbucket_pr_number_is_gated_on_the_spec(self):
         folder = self.repo / 'docs' / 'specs' / 'refunds'
         folder.mkdir(parents=True)
-        (folder / 'README.md').write_text('---\nstatus: reviewed\nkey: RFD\nbranch: feat/x\n---\n# Refunds\n')
+        (folder / 'README.md').write_text('---\nstatus: verified\nkey: RFD\nbranch: feat/x\n---\n# Refunds\n')
         self.git('add', '-f', '-A')  # a global gitignore may hide docs/
         self.git('commit', '-qm', 'spec')
         FakeBitbucket.state['sha'] = self.git('rev-parse', 'HEAD')

@@ -1,4 +1,4 @@
-"""hooks/ship-gate.py: `gh pr merge` is blocked while the branch's active spec has not passed the `shipped` gate."""
+"""hooks/integrate-gate.py: `gh pr merge` is blocked while the branch's active spec has not passed the `integrated` gate."""
 import json
 import os
 import pathlib
@@ -9,7 +9,7 @@ import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 PLUGIN = ROOT / 'plugins' / 'aegisops-harness'
-HOOK = PLUGIN / 'hooks' / 'ship-gate.py'
+HOOK = PLUGIN / 'hooks' / 'integrate-gate.py'
 GIT_ENV = {'GIT_CONFIG_GLOBAL': os.devnull, 'GIT_CONFIG_NOSYSTEM': '1', 'GIT_AUTHOR_NAME': 't',
            'GIT_AUTHOR_EMAIL': 't@e', 'GIT_COMMITTER_NAME': 't', 'GIT_COMMITTER_EMAIL': 't@e'}
 
@@ -58,47 +58,47 @@ class ShipGateTest(unittest.TestCase):
                               timeout=60, env={**clean, **GIT_ENV, 'HOME': str(self.home), 'AIDLC_GH': str(self.gh)})
 
     def test_eta_8_proof_e_the_api_form_is_gated_like_gh_pr_merge(self):
-        self.spec('reviewed')
+        self.spec('verified')
         for command in ('gh api -X PUT repos/o/r/pulls/42/merge',
                         'gh api --method PUT /repos/o/r/pulls/42/merge -f merge_method=squash',
                         'curl -X PUT https://api.github.com/repos/o/r/pulls/42/merge'):
             result = self.run_hook(command)
             self.assertEqual(result.returncode, 2, command)
-            self.assertIn('shipped', result.stderr)
+            self.assertIn('integrated', result.stderr)
         self.assertEqual(self.run_hook('gh api repos/o/r/pulls/42/merge').returncode, 0)       # a read: "is it merged?"
         self.assertEqual(self.run_hook('gh api -X PUT repos/o/r/pulls/7/merge').returncode, 0)  # a branch with no spec
 
     def test_eta_8_a_mention_of_a_merge_is_not_a_merge(self):
-        self.spec('reviewed')
+        self.spec('verified')
         for command in ('echo "then gh pr merge --squash"', "grep -rn 'run gh pr merge' docs",
-                        'git commit -m "docs: gh pr merge waits for the shipped gate"',
+                        'git commit -m "docs: gh pr merge waits for the integrated gate"',
                         'cat > howto.md <<EOF\ngh pr merge 42 --squash\nEOF'):
             self.assertEqual(self.run_hook(command).returncode, 0, command)
         for command in ('if true; then gh pr merge 42 --squash; fi', 'chronic gh pr merge 42 --squash'):
             result = self.run_hook(command)
             self.assertEqual(result.returncode, 2, command)
-            self.assertIn('shipped', result.stderr)
+            self.assertIn('integrated', result.stderr)
 
     def test_eta_8_two_merges_in_one_command_are_refused_not_half_checked(self):
-        self.spec('reviewed')
+        self.spec('verified')
         result = self.run_hook('gh pr merge 7 && gh pr merge 42')
         self.assertEqual(result.returncode, 2)
         self.assertIn('one merge per command', result.stderr)
 
     def test_eta_8_an_mcp_merge_is_gated(self):
-        self.spec('reviewed')
+        self.spec('verified')
         args = {'owner': 'o', 'repo': 'r', 'pullNumber': 42}
         for tool in ('mcp__github__merge_pull_request', 'mcp__plugin_engineering_github__merge_pull_request',
                      'mcp__github__enable_pr_auto_merge'):
             result = self.run_tool(tool, args)
             self.assertEqual(result.returncode, 2, tool)
-            self.assertIn('shipped', result.stderr)
+            self.assertIn('integrated', result.stderr)
         self.assertEqual(self.run_tool('mcp__github__merge_pull_request', dict(args, pullNumber=7)).returncode, 0)
         self.assertEqual(self.run_tool('mcp__github__pull_request_read', args).returncode, 0)
 
     def test_eta_8_a_pr_that_cannot_be_resolved_is_judged_by_the_checked_out_branch(self):
         # No gh (a cloud session): the number cannot be turned into a branch. The session sits on the branch it merges.
-        self.spec('reviewed')
+        self.spec('verified')
         result = self.run_tool('mcp__github__merge_pull_request', {'owner': 'o', 'repo': 'r', 'pullNumber': 99})
         self.assertEqual(result.returncode, 2, result.stderr)
         self.assertIn('could not be resolved', result.stderr)
@@ -106,36 +106,36 @@ class ShipGateTest(unittest.TestCase):
         self.git('checkout', '-q', 'main')                             # a checkout with no spec bound to it
         self.assertEqual(self.run_tool('mcp__github__merge_pull_request', {'pullNumber': 99}).returncode, 0)
 
-    def test_merge_of_a_branch_whose_spec_is_not_shipped_is_blocked(self):
-        self.spec('reviewed')
+    def test_merge_of_a_branch_whose_spec_is_not_integrated_is_blocked(self):
+        self.spec('verified')
         result = self.run_hook('gh pr merge --squash')
         self.assertEqual(result.returncode, 2, result.stderr)
         self.assertIn('docs/specs/refunds', result.stderr)
-        self.assertIn('shipped', result.stderr)
-        self.assertIn('ship.md', result.stderr)
+        self.assertIn('integrated', result.stderr)
+        self.assertIn('integrate.md', result.stderr)
 
-    def test_shipped_status_alone_is_not_enough(self):
-        # The gate re-checks the evidence; a README that only claims `shipped` does not merge.
-        self.spec('shipped')
+    def test_integrated_status_alone_is_not_enough(self):
+        # The gate re-checks the evidence; a README that only claims `integrated` does not merge.
+        self.spec('integrated')
         self.assertEqual(self.run_hook('gh pr merge --squash').returncode, 2)
 
     def test_pr_number_resolves_to_its_head_branch(self):
-        self.spec('building')
+        self.spec('executing')
         self.assertEqual(self.run_hook('gh pr merge 42 --merge').returncode, 2)
         self.assertEqual(self.run_hook('gh pr merge 7 --merge').returncode, 0)
 
     def test_branch_without_a_spec_is_not_gated(self):
-        self.spec('building', branch='feat/elsewhere')
+        self.spec('executing', branch='feat/elsewhere')
         self.assertEqual(self.run_hook('gh pr merge').returncode, 0)
 
     def test_other_commands_and_finished_specs_pass(self):
-        self.spec('building', slug='other')
+        self.spec('executing', slug='other')
         self.assertEqual(self.run_hook('gh pr view 42').returncode, 0)
         self.assertEqual(self.run_hook('git status').returncode, 0)
 
     def test_off_switch(self):
-        self.spec('reviewed')
-        self.assertEqual(self.run_hook('gh pr merge', {'AEGISOPS_HARNESS_SHIP_GATE': 'off'}).returncode, 0)
+        self.spec('verified')
+        self.assertEqual(self.run_hook('gh pr merge', {'AEGISOPS_HARNESS_INTEGRATE_GATE': 'off'}).returncode, 0)
 
     def test_bad_input_fails_open(self):
         result = subprocess.run([sys.executable, str(HOOK)], input='nope', capture_output=True, text=True,
@@ -155,23 +155,23 @@ class ShipGateLifecycleTest(LifecycleBase):
         return subprocess.run([sys.executable, str(HOOK)], input=json.dumps(payload), capture_output=True, text=True,
                               timeout=120, env={**os.environ, **(env or {})})
 
-    def shipped(self):
-        self.shipped_ready()
+    def integrated(self):
+        self.integrated_ready()
         self.git('add', '-A')
         self.git('commit', '-qm', 'refunds')
-        code, out, err = self.cli('advance', 'refunds', 'shipped')
+        code, out, err = self.cli('advance', 'refunds', 'integrated')
         self.assertEqual(code, 0, out + err)
         self.git('add', '-A')
         self.git('commit', '-qm', 'ship record')
 
-    def test_shipped_spec_merges(self):
-        self.shipped()
+    def test_integrated_spec_merges(self):
+        self.integrated()
         result = self.merge()
         self.assertEqual(result.returncode, 0, result.stderr)
 
-    def test_a_shipped_spec_is_re_checked_at_merge_time(self):
+    def test_an_integrated_spec_is_re_checked_at_merge_time(self):
         # A review reopened after shipping must not merge; code drift is `aidlc ci`'s job (it recomputes the proof).
-        self.shipped()
+        self.integrated()
         review = self.spec / 'review.md'
         review.write_text(review.read_text().replace('Verdict: APPROVE', 'Verdict: REQUEST_CHANGES'))
         self.git('commit', '-qam', 'review reopened')
@@ -180,7 +180,7 @@ class ShipGateLifecycleTest(LifecycleBase):
         self.assertIn('docs/specs/refunds', result.stderr)
 
     def test_a_spec_left_in_a_removed_side_state_blocks_the_merge_of_its_branch(self):
-        self.shipped_ready()
+        self.integrated_ready()
         readme = self.repo / 'docs' / 'specs' / 'refunds' / 'README.md'
         import re
         readme.write_text(re.sub(r'status: \w+', 'status: abandoned', readme.read_text(), count=1))  # a side state of 8.2.1
@@ -191,7 +191,7 @@ class ShipGateLifecycleTest(LifecycleBase):
 
     def test_merging_another_branch_checks_that_branch(self):
         # H3: from main, `gh pr merge feat/refunds` must evaluate the spec on feat/refunds, not main's tree.
-        self.verified_ready()
+        self.tasks_done()
         self.git('add', '-A')
         self.git('commit', '-qm', 'refunds wip')
         self.git('checkout', '-q', 'main')
@@ -201,7 +201,7 @@ class ShipGateLifecycleTest(LifecycleBase):
         self.assertEqual(self.git('worktree', 'list').count('\n'), 0)  # the temporary worktree is gone
 
     def test_non_literal_target_is_blocked(self):
-        self.shipped()
+        self.integrated()
         result = self.merge('PR=42; gh pr merge "$PR" --squash')
         self.assertEqual(result.returncode, 2)
         self.assertIn('literal', result.stderr)
@@ -250,7 +250,7 @@ class ApproveGuardTest(ShipGateTest):
             result = skill(name)
             self.assertEqual(result.returncode, 2, name)
             self.assertIn('/aegisops-harness:approve', result.stderr)
-        for name in ('aegisops-harness:spec', 'aegisops-harness:build', 'code-review'):
+        for name in ('aegisops-harness:specify', 'aegisops-harness:execute', 'code-review'):
             self.assertEqual(skill(name).returncode, 0, name)
 
     def test_a_bare_approve_or_an_unknown_option_before_it_is_still_a_refused_approval(self):

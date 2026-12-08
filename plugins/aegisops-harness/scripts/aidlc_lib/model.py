@@ -65,7 +65,7 @@ class Repo:
             return sorted(set(listing))
         found = []
         for folder, dirs, names in os.walk(self.root):
-            dirs[:] = sorted(d for d in dirs if not d.startswith('.') and not _tdd.SKIP_DIRS.search(d + '/'))
+            dirs[:] = sorted(d for d in dirs if not d.startswith('.') and not SKIP_DIRS.search(d + '/'))
             found += [self.rel(os.path.join(folder, name)) for name in names]
         return sorted(found)
 
@@ -212,7 +212,7 @@ class Spec:
         findings = []
         status = meta.get('status') or 'proposed'
         if status not in STAGES:
-            findings.append(fail(f'{label}: status: {status} is not an AIDLC stage'))
+            findings.append(fail(f'{label}: {stage_problem(status)}'))
         return meta, text, findings
 
     @property
@@ -253,8 +253,12 @@ class Spec:
         return self._parse('review.md', parse_review)
 
     @cached_property
-    def ship(self):
-        return self._parse('ship.md', parse_ship)
+    def integrate(self):
+        return self._parse('integrate.md', parse_integrate)
+
+    @cached_property
+    def learn(self):
+        return self._parse('learn.md', parse_learn)
 
     @property
     def service(self):

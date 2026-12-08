@@ -1,35 +1,8 @@
-"""The task graph: dependencies, conflict-free batches and `files:` globs."""
+"""The task graph: dependencies and the ready tasks."""
 from aidlc_lib.core import *  # noqa: F401,F403
 from aidlc_lib.parsers import *  # noqa: F401,F403
 
-# --------------------------------------------------------------------------------------------- plan graph and globs
-
-def _glob_regex(pattern):
-    out, i = '', 0
-    while i < len(pattern):
-        if pattern.startswith('**/', i):
-            out, i = out + '(?:.*/)?', i + 3
-        elif pattern.startswith('**', i):
-            out, i = out + '.*', i + 2
-        else:
-            out += {'*': '[^/]*', '?': '[^/]'}.get(pattern[i], re.escape(pattern[i]))
-            i += 1
-    return re.compile(out + r'\Z')
-
-
-def overlaps(a, b):
-    """Whether two plan `files` entries can name the same file (two globs: conservative, by literal prefix)."""
-    if a == b or b.startswith(a.rstrip('/') + '/') or a.startswith(b.rstrip('/') + '/'):
-        return True
-    glob_a, glob_b = ('*' in a or '?' in a), ('*' in b or '?' in b)
-    if glob_a and glob_b:
-        pa, pb = re.split(r'[*?]', a, maxsplit=1)[0], re.split(r'[*?]', b, maxsplit=1)[0]
-        return pa.startswith(pb) or pb.startswith(pa)
-    if glob_a or glob_b:
-        pattern, path = (a, b) if glob_a else (b, a)
-        return bool(_glob_regex(pattern).match(path))
-    return False
-
+# ------------------------------------------------------------------------------------------------------- plan graph
 
 def _graph(tasks):
     ids = {t['id'] for t in tasks}
@@ -61,19 +34,6 @@ def _cycles(graph):
     return found
 
 
-def _ancestors(graph):
-    result = {}
-    for node in graph:
-        seen, todo = set(), list(graph[node])
-        while todo:
-            dep = todo.pop()
-            if dep not in seen:
-                seen.add(dep)
-                todo.extend(graph.get(dep, []))
-        result[node] = seen
-    return result
-
-
 def plan_findings(tasks, req_ids, label):
     """The planned gate on parsed tasks; req_ids None skips the coverage checks."""
     findings, seen = [], {}
@@ -103,7 +63,6 @@ def plan_findings(tasks, req_ids, label):
     graph = _graph(tasks)
     for cycle in _cycles(graph):
         findings.append(fail(f'{label}: dependency cycle {" → ".join(cycle)}'))
-    findings += _conflicts(tasks, graph, label)
     return findings + _split_warnings(tasks, label)
 
 
@@ -124,42 +83,10 @@ def _split_warnings(tasks, label):
     return found
 
 
-def _conflicts(tasks, graph, label):
-    findings, ancestors = [], _ancestors(graph)
-    unique, seen = [], set()
-    for task in tasks:  # a duplicate ID is reported elsewhere; compare its first definition only
-        if task['id'] not in seen:
-            seen.add(task['id'])
-            unique.append(task)
-    for i, first in enumerate(unique):
-        for second in unique[i + 1:]:
-            if first['id'] in ancestors[second['id']] or second['id'] in ancestors[first['id']]:
-                continue
-            shared = sorted({f'{a}' if a == b else f'{a} ~ {b}'
-                             for a in first['files'] for b in second['files'] if overlaps(a, b)})
-            if shared:
-                findings.append(fail(f'{label}:{second["line"]}: {first["id"]} and {second["id"]} may run at the same '
-                                     f'time but share {", ".join(shared)} (add a dependency or split the files)'))
-    return findings
-
-
-def batches(tasks):
-    """Open tasks whose dependencies are done, greedily grouped so that a batch shares no file."""
+def ready_tasks(tasks):
+    """Open tasks whose dependencies are all done, in the order of tasks.md."""
     done = {t['id'] for t in tasks if t['done']}
-    ready = [t for t in tasks if not t['done'] and all(d in done for d in t['depends'])]
-    groups = []
-    for task in ready:
-        if not task['files']:  # no declared files: nothing proves it conflict-free, so it runs alone
-            groups.append([task])
-            continue
-        for group in groups:
-            if all(other['files'] for other in group) and not any(
-                    overlaps(a, b) for other in group for a in other['files'] for b in task['files']):
-                group.append(task)
-                break
-        else:
-            groups.append([task])
-    return groups
+    return [t for t in tasks if not t['done'] and all(d in done for d in t['depends'])]
 
 
 __all__ = [name for name in dir() if not name.startswith('__')]  # private names too: the layers above use them

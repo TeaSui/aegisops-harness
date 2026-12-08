@@ -1,12 +1,12 @@
 # AegisOps-Harness
 
-> The backend engineering lifecycle for Claude Code: **spec → plan → build → verify → review → ship**, started only by slash commands and held by gates.
+> The backend engineering lifecycle for Claude Code: **specify → plan → execute → verify → integrate → learn**, started only by slash commands and held by gates.
 
 [How it works (one page)](HOW-IT-WORKS.md) · [Changelog](CHANGELOG.md) (the version is in `plugins/aegisops-harness/.claude-plugin/plugin.json`) · MIT
 
-A workflow starts when you run one of its commands. The skills are model-invocable (their one-line descriptions are in every session): `aidlc` invokes each stage with the Skill tool, the stage skills say they run only when you asked for that stage or `aidlc` runs it, and the two docs commands stay user-started. Every stage ends at an `aidlc` gate. The hooks are on in every session: the rules loader, the secret scan, the TDD reminder, the contract gate, the spec guard and the ship gate with the approve guard.
+A workflow starts when you run one of its commands. The skills are model-invocable (their one-line descriptions are in every session): `aidlc` invokes each stage with the Skill tool, the stage skills say they run only when you asked for that stage or `aidlc` runs it, and the two docs commands stay user-started. Every stage ends at an `aidlc` gate. The hooks are on in every session: the secret scan, the spec guard and the integrate gate with the approve guard.
 
-**What enforces what.** Prompts advise. Hooks and local gates are a guard rail for the default path: they read files the session itself can write. Enforcement is `aidlc ci` as a required status check on a protected branch: it re-runs the pinned suite on the pull request head, proves the suite goes red without the change, and trusts no stored log. See [Enforce it in CI](#-enforce-it-in-ci).
+**What enforces what.** Prompts advise. Hooks and local gates are a guard rail for the default path: they read files the session itself can write. Enforcement is `aidlc ci` as a required status check on a protected branch: it re-runs the pinned suite on the pull request head and trusts no stored log. See [Enforce it in CI](#-enforce-it-in-ci).
 
 ---
 
@@ -40,10 +40,10 @@ Releases are driven by `version` in `plugins/aegisops-harness/.claude-plugin/plu
 |---|---|
 | `python3` | All hooks and `scripts/` |
 | [`gitleaks`](https://github.com/gitleaks/gitleaks) | Secret gate on `git commit` / `git push` (fails closed when missing) |
-| `gh` (GitHub) or Bitbucket Cloud credentials | Opening, checking and merging PRs (`scripts/pr.py`), the ship gate |
-| `.claude/rules/` in the target repository | The project's rules, in Claude Code's own folder (`aidlc rules init` writes `conventions.md`, `incidents.md`, `do-not-review.md`; never overwrites). Claude Code loads them into every session; `spec`, `plan`, `build` and the reviewer hold the work to them. Write each rule as a lesson (what, why, what instead). `CLAUDE.md` is Claude Code's own `/init`. |
+| `gh` (GitHub) or Bitbucket Cloud credentials | Opening, checking and merging PRs (`scripts/pr.py`), the integrate gate |
+| `.claude/rules/` in the target repository | The project's rules, in Claude Code's own folder (`aidlc rules init` writes `conventions.md`, `incidents.md`, `do-not-review.md` and a copy of each plugin rule as `aegisops-<name>.md`; never overwrites; `aidlc rules sync` refreshes the copies). Claude Code loads them into every session; `spec`, `plan`, `build` and the reviewer hold the work to them. Write each rule as a lesson (what, why, what instead). `CLAUDE.md` is Claude Code's own `/init`. |
 | `.aidlc.json` in the target repository | Pins the verify command the gates trust (`aidlc config init`, `--stack java|node|go|rust|php|python` for a starting point, with `--lint`, `--secrets` and `--mutation` naming the guardrails the command runs); without it `aidlc verify` stops |
-| `ruby` (optional) | Full YAML parsing in `tools/check-setup.py` and `scripts/check-contract.py` (when PyYAML is absent) |
+| `ruby` (optional) | Full YAML parsing in `tools/check-setup.py` (when PyYAML is absent) |
 
 ### Bitbucket Cloud
 
@@ -64,7 +64,7 @@ Check with `python3 <plugin>/scripts/pr.py auth` in the repository: exit 0 means
 |---|---|
 | New backend feature or behaviour change (request or pasted spec) | `/aegisops-harness:aidlc <request or spec>` |
 | Approve a spec, or its plan (the two human gates) | `/aegisops-harness:approve <slug>` · `/aegisops-harness:approve <slug> --plan` |
-| One stage at a time | `/aegisops-harness:spec` · `plan` · `build` · `verify` · `review` · `ship` |
+| One stage at a time | `/aegisops-harness:specify` · `plan` · `execute` · `verify` · `integrate` · `learn` |
 | Where is every spec, and what next | `/aegisops-harness:aidlc` (no argument) |
 | Resume after `/clear` or a new session | `/aegisops-harness:aidlc <slug>` (reads `PROGRESS.md`) |
 | After the merge: living docs and traceability | `/aegisops-harness:upgrade-service-docs <service> <feature>` |
@@ -75,7 +75,20 @@ What each command loads, which gate stops it and which files it leaves: [HOW-IT-
 
 ## The lifecycle in one screen
 
-The spec is the book's one-to-three-page shape (Goal, Context, Constraints, Acceptance Criteria, Non-Goals); the plan is `plan.md` (approach, trade-offs, files affected, sequencing) plus `tasks.md` (one task per agent session). Two approvals (`approved_by` for the spec, `plan_approved_by` for the plan), each delegable by a request that hands the decisions over; merge and deploy always need your words. `advance ... verified` runs the pinned full suite itself (nothing stored about a past run is trusted) and then ticks the spec's `Verify: test` criteria it proved. One reviewer (`aegisops-harness:code-reviewer`) walks a pass/fail/n.a. checklist in a fresh context, at most two rounds; you filter its findings before fixing. It runs on `sonnet`: when you write the code with Sonnet too, change `model:` in `plugins/aegisops-harness/agents/code-reviewer.md` (the book's rule of thumb: review on a different model than the one that wrote the code). `pr.py create` warns over 2000 changed lines unless the PR body has a `Size:` line. The ship stage ends with five Learn questions in `ship.md`; every escaped defect becomes a regression test. State is plain files in `docs/specs/<feature>/` (README, spec.md, plan.md, tasks.md, PROGRESS.md, review.md, ship.md), so a fresh session resumes from them. Stop-and-ask: three failed attempts at one cause, data deletion or a migration, code that contradicts the spec, and migrations, auth, payments, infra, CI files or destructive SQL.
+The six stages are the book's loop (ch. 6), one skill each, and a spec's status is where a phase leaves it:
+
+| Book phase | Skill | Status after | Artifact | Gate |
+|---|---|---|---|---|
+| Specify | `/aegisops-harness:specify` | `specified` | `spec.md` | your approval |
+| Plan | `plan` | `planned` | `plan.md`, `tasks.md` | your approval of the plan |
+| Execute | `execute` | `executing` (tasks done) | code, one test-first task at a time | `task-done` per task |
+| Verify | `verify` | `verified` | `review.md` | Layer 1 (the pinned suite, a passing test per criterion) and Layer 2 (one fresh reviewer, two rounds at most) |
+| Integrate | `integrate` | `integrated` | the PR, `integrate.md` | CI green, GO; then a person reads the PR and merges |
+| Learn | `learn` | `learned` | `learn.md`, the spec amended, a rule | five answers, after the merge |
+
+Verify is the book's two layers (ch. 8), kept in one stage because both must pass before integration begins; a failure goes back to Execute. The book's human review belongs to Integrate: a person reads the diff with the spec, and what they reject goes back to Specify or Plan.
+
+The spec is the book's one-to-three-page shape (Goal, Context, Constraints, Acceptance Criteria, Non-Goals); the plan is `plan.md` (approach, trade-offs, files affected, sequencing) plus `tasks.md` (one task per agent session). Two approvals (`approved_by` for the spec, `plan_approved_by` for the plan), each delegable by a request that hands the decisions over; merge and deploy always need your words. Verify is the book's two layers (ch. 8): the pinned full suite, then one reviewer (`aegisops-harness:code-reviewer`) walking a pass/fail/n.a. checklist in a fresh context, at most two rounds; you filter its findings before fixing. `advance ... verified` re-runs the suite itself (nothing stored about a past run is trusted), checks `review.md` and ticks the spec's `Verify: test` criteria it proved. It runs on `sonnet`: when you write the code with Sonnet too, change `model:` in `plugins/aegisops-harness/agents/code-reviewer.md` (the book's rule of thumb: review on a different model than the one that wrote the code). `pr.py create` warns over 2000 changed lines unless the PR body has a `Size:` line. Integrate ends with the PR green and a GO in `integrate.md`; after the merge, Learn answers five questions in `learn.md`, amends the spec and writes the lesson to a rule; every escaped defect becomes a regression test. State is plain files in `docs/specs/<feature>/` (README, spec.md, plan.md, tasks.md, PROGRESS.md, review.md, integrate.md, learn.md), so a fresh session resumes from them. Stop-and-ask: three failed attempts at one cause, data deletion or a migration, code that contradicts the spec, and migrations, auth, payments, infra, CI files or destructive SQL.
 
 ## 🔒 Enforce it in CI
 
@@ -101,22 +114,22 @@ Once per repository, by a person:
 
 ### What `aidlc ci` does, and what it trusts
 
-`aidlc ci` reads the base branch's `.aidlc.json`, runs the suite on the head, and evaluates every spec bound to the branch (at least `--require`, default `reviewed`). The job summary lists what it cannot check (who is said to have approved and reviewed, every waiver). Make it a required status check, pinned to a tag.
+`aidlc ci` reads the base branch's `.aidlc.json`, runs the suite on the head, and evaluates every spec bound to the branch (at least `--require`, default `verified`). The job summary lists what it cannot check (who is said to have approved and reviewed, every waiver). Make it a required status check, pinned to a tag.
 
 Trust model: prompts advise, and hooks guard the default path (a session that forgets, not one that forges). Only `aidlc ci` as a required check on a protected branch, with CODEOWNERS on `.aidlc.json`, `docs/specs/` and the scripts, enforces; the approve guard stops the model recording a human approval, but not a hand edit of the README.
 
 ## 📏 Rules, skills, hooks, agents: what goes where
 
-Claude Code has no `rules/` component for a plugin (only a project's own `.claude/rules/`), so the plugin's rules are files in `plugins/aegisops-harness/rules/` that a SessionStart hook (`hooks/rules-loader.py`) loads at startup, resume, clear and compact. Each piece of the plugin lives where its job is:
+Claude Code has no `rules/` component for a plugin (only a project's own `.claude/rules/`, which it loads into every session by itself). So the plugin's rules are files in `plugins/aegisops-harness/rules/`, and `aidlc rules init` copies them into the project's `.claude/rules/` as `aegisops-<name>.md`; `aidlc rules sync` refreshes the copies after a plugin update, and `aidlc init` warns when they are missing or stale. Each piece of the plugin lives where its job is:
 
 | Kind | Holds | Here |
 |---|---|---|
 | `rules/` | What is always true, in any stage; short, each rule with its why and what to do instead (4 KB budget) | authority, evidence, execution, spec-integrity, stop-and-ask |
 | `skills/` | A procedure with steps, one stage or task; user-started ones (`disable-model-invocation`) are the former commands | the six stages, `aidlc`, `approve`, `fix`, `test-driven-development`, `generate-service-docs`, `upgrade-service-docs` |
-| `hooks/` | What a script can refuse deterministically | TDD, secrets, contract, spec guard, ship and approve guard |
+| `hooks/` | What a script can refuse deterministically | secrets, spec guard, integrate and approve guard |
 | `agents/` | A role that needs its own context | `aegisops-harness:code-reviewer` (review and readiness) |
 | `references/` | Data read on demand | documentation layout, security checklist |
-| `scripts/` | Code the skills run | `aidlc`, `pr.py`, `api-sync.py`, ... |
+| `scripts/` | Code the skills run | `aidlc`, `pr.py`, ... |
 
 A rule a hook can enforce is a hook (the spec guard); a rule only judgement can hold is a rule.
 

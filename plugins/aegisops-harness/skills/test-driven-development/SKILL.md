@@ -8,7 +8,7 @@ user-invocable: false
 
 **Hard rule:** RED-GREEN-REFACTOR, and before any production edit the new test has been run in this session and shown failing for the expected reason (it fails, not errors; the behavior is missing, not a typo). Show that output. A written but unrun test is not evidence. If tests cannot run in this repository, say so and name the check that stands in.
 
-The `tdd-gate` hook blocks the first production edit of a session without a recorded failing run, once; retrying the same edit passes, for changes that need no new test (docs, config, refactor under existing coverage).
+No hook enforces this: a hook cannot tell a change that needs a test from one that does not (docs, config, a refactor under existing coverage). What enforces it is `verify`: the pinned suite must have a passing test per criterion, and the guardrail `mutation` catches tests that stay green without the change.
 
 ## What evidence each change needs
 

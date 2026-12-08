@@ -6,29 +6,30 @@ CLI: python3 scripts/aidlc.py <command> [--json] [--repo DIR]   exit 0 pass, 1 g
   check SPEC [--to STAGE]                  run a gate (default: the next stage's), also for a stage already reached
   advance SPEC STAGE [--back] [--reason T] move forward one stage when its gate passes (`verified` runs the pinned
                                            suite itself); --back --reason moves back
-  next SPEC                                ready tasks in conflict-free parallel batches
+  next SPEC                                the tasks that are ready (every dependency done), in order
   task-done SPEC T<n>                      mark the task done once its checks are ticked (runs no test)
   verify SPEC                              run the command pinned in .aidlc.json now (the full suite, once), JUnit per criterion
   approve SPEC [--plan] [--by NAME] [--delegated]
                                            record approved_by (spec) or plan_approved_by (plan) in the README; a person's
-                                           act (hooks/ship-gate.py refuses it to the model unless the user typed it)
+                                           act (hooks/integrate-gate.py refuses it to the model unless the user typed it)
   config init [--stack java|node|go|rust|php|python] --cmd C --junit G [--unit U] [--lint T] [--secrets T] [--mutation T] [--dir D]
                                            write .aidlc.json (never overwrites)
-  ci [--base REF] [--branch B] [--require reviewed|verified|none]  recompute the proof on the checked-out head
+  ci [--base REF] [--branch B] [--require verified|none]  recompute the proof on the checked-out head
   init SPEC --key KEY                      create the spec folder with skeletons
-  rules init                               write the project rules skeleton in .claude/rules/ (never overwrites)
+  rules init|sync                          .claude/rules/: init writes the skeleton and a copy of the plugin's rules (never
+                                           overwrites); sync refreshes the copies after a plugin update
 SPEC is a folder path (contains '/') or a slug found under any docs/specs/ folder (init: <repo>/docs/specs/<slug>).
 --repo may be any folder of the repository (normalized to the git top level). advance, verify and ci accept
 --timeout SECONDS (default 1800). JSON: `exit` is always the CLI exit code; `command_exit` is the run command's.
 State is plain files: README frontmatter (status, approved_by, plan_approved_by, branch), spec.md, plan.md, tasks.md,
-review.md, ship.md, PROGRESS.md. Nothing is stored about a past run.
+review.md, integrate.md, learn.md, PROGRESS.md. Nothing is stored about a past run.
 
 Python API for the hooks (load with importlib.util.spec_from_file_location):
   stage(path) -> str                           README status: (default proposed)
   check(path, target=None) -> [(level, msg)]   level FAIL | WARN | OK; target defaults to the next stage
   specs_for_branch(repo, branch) -> [Path]     specs whose README branch: is `branch`
   status(repo) -> [dict]                       path, slug, stage, next, passes (None = not evaluated), blockers [str]
-Environment: AIDLC_GH = the gh executable for the shipped gate's CI check (tests point it at a fake).
+Environment: AIDLC_GH = the gh executable for the integrated gate's CI check (tests point it at a fake).
 """
 import pathlib
 import sys
@@ -72,8 +73,8 @@ def build_parser():
                                    'origin/$GITHUB_BASE_REF, origin/$BITBUCKET_PR_DESTINATION_BRANCH, else the default branch)')
     ci.add_argument('--branch', help='the branch the specs are bound to (default: $GITHUB_HEAD_REF, $BITBUCKET_BRANCH, '
                                      'else the checked-out branch)')
-    ci.add_argument('--require', choices=['reviewed', 'verified', 'none'], default='reviewed',
-                    help='the stage a bound spec must have reached (default: reviewed)')
+    ci.add_argument('--require', choices=['verified', 'none'], default='verified',
+                    help='the stage a bound spec must have reached (default: verified)')
     ci.add_argument('--timeout', type=float, default=DEFAULT_TIMEOUT)
     ci.add_argument('--summary', help='append a Markdown summary to this file (default: $GITHUB_STEP_SUMMARY)')
     config = add('config', cmd_config)
@@ -91,7 +92,7 @@ def build_parser():
     approve.add_argument('--plan', action='store_true', help='approve the plan (plan.md) instead of the spec')
     approve.add_argument('--delegated', action='store_true', help='the request handed the decisions over: nobody read it')
     add('init', cmd_init, 'spec').add_argument('--key', required=True)
-    add('rules', cmd_rules).add_argument('action', choices=['init'])
+    add('rules', cmd_rules).add_argument('action', choices=['init', 'sync'])
     return parser
 
 

@@ -8,6 +8,6 @@ argument-hint: "<spec slug> [--plan]"
 
 The user typed this command: that is their approval of what `$ARGUMENTS` names, as it is now. Nothing else approves except the user's own answer `Approve ...` to the approval question of the spec or plan stop (`Approve spec|plan <slug> as written?`): not an "ok" in chat, not your reading of the conversation. The hook refuses `aidlc approve` to the model otherwise; `--delegated` only when the request handed the decisions over.
 
-1. No slug, or one `aidlc status` does not know → list the specs at `proposed` (spec) or `accepted` (`--plan`) and stop.
-2. `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/aidlc.py" approve <slug> [--plan]` now, before other commands: `hooks/ship-gate.py` lets it through because the user's command is the latest in the session.
-3. Report who and when. Then `advance <slug> accepted` (spec) or `planned` (`--plan`); fix what the gate lists (a fix that changes what was approved needs a new approval). If a `/aegisops-harness:aidlc` run was waiting, continue it; else name the next command.
+1. No slug, or one `aidlc status` does not know → list the specs at `proposed` (spec) or `specified` (`--plan`), or `integrated` (an amendment in `learn`), and stop.
+2. `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/aidlc.py" approve <slug> [--plan]` now, before other commands: `hooks/integrate-gate.py` lets it through because the user's command is the latest in the session.
+3. Report who and when. Then `advance <slug> specified` (spec) or `planned` (`--plan`); at `integrated` (the amendment of `learn` step 3) record the approval and advance nothing; fix what the gate lists (a fix that changes what was approved needs a new approval). If a `/aegisops-harness:aidlc` run was waiting, continue it; else name the next command.

@@ -84,13 +84,12 @@ def cmd_next(args):
     if not tasks or failed(findings):
         findings = findings or (spec.missing('tasks.md') if tasks is None
                                 else plan_findings([], None, spec.label('tasks.md')))
-        return finding_result(findings, {'spec': spec.repo.rel(spec.dir), 'batches': []})
-    groups = batches(tasks)
-    lines = [f'batch {i}: ' + ', '.join(f'{t["id"]} ({", ".join(t["files"]) or "files not declared, runs alone"})' for t in g)
-             for i, g in enumerate(groups, 1)]
-    if not groups:
+        return finding_result(findings, {'spec': spec.repo.rel(spec.dir), 'ready': []})
+    ready = ready_tasks(tasks)
+    lines = [f'{t["id"]}: {t["title"]}' for t in ready]
+    if not ready:
         lines = ['all tasks are done'] if all(t['done'] for t in tasks) else ['no task is ready (open dependencies)']
-    return 0, {'spec': spec.repo.rel(spec.dir), 'batches': groups}, lines
+    return 0, {'spec': spec.repo.rel(spec.dir), 'ready': [t['id'] for t in ready]}, lines
 
 
 def _clear_reports(config):
@@ -273,6 +272,8 @@ def cmd_advance(args):
 def _advance(spec, target, args):
     current = spec.stage
     payload = {'spec': spec.repo.rel(spec.dir), 'from': current, 'to': target, 'advanced': False}
+    if current not in STAGES:
+        raise UsageError(f'{spec.label("README.md")}: {stage_problem(current)}')
     if args.back:
         return _move_back(spec, current, target, args.reason, payload)
     expected = STAGES[STAGES.index(target) - 1] if target in STAGES[1:] else None
@@ -281,7 +282,7 @@ def _advance(spec, target, args):
                          'use --back --reason to move backwards)')
     findings = [] if spec.key else [fail(f'{spec.label("README.md")}: no valid key: — add "key: <2-6 capitals>" '
                                          '(unique per repository) before advancing')]
-    findings += _check(spec, target)
+    findings += _check(spec, target, ticking=target == 'verified')
     if target == 'verified' and not failed(findings):  # stateless: the suite runs now, nothing stored is trusted
         config, refused = pinned_config(spec, args)
         if refused:
@@ -293,7 +294,7 @@ def _advance(spec, target, args):
     if failed(findings):
         return finding_result(findings, payload)
     updates = {'status': target, 'updated': today()}
-    if target == 'building':
+    if target == 'executing':
         updates['branch'] = spec.repo.branch()
     set_frontmatter(spec.dir / 'README.md', updates)
     if target == 'verified':
@@ -331,12 +332,12 @@ def _move_back(spec, current, target, reason, payload):
     if current not in STAGES or target not in STAGES or STAGES.index(target) >= STAGES.index(current):
         raise UsageError(f'--back moves to an earlier stage than {current}')
     updates = {'status': target, 'updated': today()}
-    if STAGES.index(target) <= STAGES.index('accepted'):
+    if STAGES.index(target) <= STAGES.index('specified'):
         updates['plan_approved_by'] = ''  # the plan is reworked: it needs its own approval again
     if target == 'proposed':
         updates['approved_by'] = ''  # a spec sent back to proposed needs a fresh approval
     set_frontmatter(spec.dir / 'README.md', updates)
-    if STAGES.index(target) <= STAGES.index('building'):
+    if STAGES.index(target) <= STAGES.index('executing'):
         _set_boxes(spec, False)
     payload.update(advanced=True, reason=reason)
     return 0, payload, [f'OK {payload["spec"]}: {current} → {target} (back: {reason})']
@@ -383,7 +384,7 @@ def _tick(plan, task_id):
 
 
 def cmd_approve(args):
-    """Record who approved the spec (or, with --plan, the plan) in the README. A person's act: hooks/ship-gate.py
+    """Record who approved the spec (or, with --plan, the plan) in the README. A person's act: hooks/integrate-gate.py
     refuses it to the model unless the user typed it or the request delegated the decisions."""
     spec = spec_arg(args)
     name = 'plan.md' if args.plan else 'spec.md'
@@ -413,8 +414,8 @@ def _claims(spec, config):
     return lines + _waivers(config)
 
 
-CI_GATE = {'accepted': 'accepted', 'planned': 'planned', 'building': 'planned', 'verified': 'verified',
-           'reviewed': 'reviewed', 'shipped': 'reviewed'}  # `shipped` itself waits for this check's result
+CI_GATE = {'specified': 'specified', 'planned': 'planned', 'executing': 'planned', 'verified': 'verified',
+           'integrated': 'verified', 'learned': 'verified'}  # `integrated` itself waits for this check's result
 
 
 def cmd_ci(args):
@@ -432,7 +433,7 @@ def cmd_ci(args):
     head = repo.git('rev-parse', 'HEAD')
     head = head.stdout.strip()[:12] if head is not None and head.returncode == 0 else '?'
     specs = [spec for spec in (Spec(folder, repo) for folder in repo.spec_dirs())
-             if branch and spec.meta.get('branch') == branch and spec.stage in STAGES]
+             if branch and spec.meta.get('branch') == branch]
     findings, rows = [], []
     if repo.code_dirty:
         findings.append(fail('the checkout has uncommitted code: this check judges a commit'))
@@ -442,6 +443,9 @@ def cmd_ci(args):
         config = spec.config if bound else load_config(repo, [root])
         row = {'name': name, 'stage': spec.stage if bound else '-', 'config': None, 'claims': []}
         rows.append(row)
+        if bound and spec.stage not in STAGES:
+            findings.append(fail(f'{name}: {stage_problem(spec.stage)}'))
+            continue
         if config is None:
             findings.append(fail(NO_CONFIG.format(name=CONFIG_NAME)))
             continue
@@ -548,7 +552,6 @@ status: proposed
 key: {key}
 branch:
 security: required
-contract: none
 approved_by:
 plan_approved_by:
 updated: {today}
@@ -559,7 +562,7 @@ Spec: `spec.md`. Plan: `plan.md`, tasks: `tasks.md`. Handoff for a fresh session
 """
 SPEC_SKELETON = """# SPEC: {slug}
 
-<!-- Template: skills/spec/SKILL.md. Criterion n is requirement {key}-n; tests reference it as {key}-n.
+<!-- Template: skills/specify/SKILL.md. Criterion n is requirement {key}-n; tests reference it as {key}-n.
      One to three pages. No technology choices, file paths or code except what an interface fixes. -->
 
 ## Goal
@@ -603,7 +606,7 @@ Covers: {key}-1..{key}-3
 Status: ready-for-agent        (aidlc task-done sets: done)
 - [ ] <done check: an objective result>
 Test: <a test or command>      (the unit command for red and green)
-Files: <glob>, <glob>          (optional: needed to run tasks in parallel; at most 3 files across layers)
+Files: <glob>, <glob>          (optional: what the task touches; the gate warns past 3 files across layers)
 -->
 """
 PROGRESS_SKELETON = """# Progress — {slug}
@@ -647,6 +650,11 @@ def cmd_init(args):
     if not any((repo.root / RULES_DIR).glob('*.md')):
         lines.append(f'WARN no project rules in {RULES_DIR}/: run `aidlc rules init`, then write the conventions '
                      'the reviewer must hold the code to')
+    else:
+        stale = stale_plugin_rules(repo.root)
+        if stale:
+            lines.append(f'WARN the plugin\'s rules in {RULES_DIR}/ are missing or out of date ({", ".join(stale)}): run '
+                         '`aidlc rules sync`')
     return 0, {'path': rel, 'files': written}, lines
 
 
@@ -674,21 +682,77 @@ RULE_SKELETONS = {
 }
 
 
+PLUGIN_RULES = HERE.parent / 'rules'  # the plugin's own rules; a plugin has no rules component, so a project gets copies
+RULE_PREFIX = 'aegisops-'  # the copies carry it, so `rules sync` never touches a file the team wrote
+
+
+def _plugin_version():
+    try:
+        return json.loads((HERE.parent / '.claude-plugin' / 'plugin.json').read_text(encoding='utf-8')).get('version', '?')
+    except (OSError, ValueError):
+        return '?'
+
+
+def _plugin_rule_copies():
+    """{file name in .claude/rules/: text}: each rule of the plugin, with a line saying where it comes from."""
+    copies = {}
+    for path in sorted(PLUGIN_RULES.glob('*.md')):
+        title, _, body = path.read_text(encoding='utf-8').partition('\n')
+        note = (f'<!-- AegisOps-Harness {_plugin_version()}: a copy of the plugin\'s rule, refreshed by `aidlc rules sync`; '
+                'write your own rules in other files. -->')
+        copies[RULE_PREFIX + path.name] = f'{title}\n{note}\n{body}'
+    return copies
+
+
+def stale_plugin_rules(root):
+    """Names of the plugin's rule copies that a project lacks or that differ from the plugin's current text."""
+    folder = root / RULES_DIR
+    stale = []
+    for name, text in _plugin_rule_copies().items():
+        try:
+            if (folder / name).read_text(encoding='utf-8') != text:
+                stale.append(name)
+        except (OSError, ValueError):  # missing, unreadable or not UTF-8: it is not the plugin's text
+            stale.append(name)
+    return stale
+
+
 def cmd_rules(args):
-    """`rules init`: write the skeleton of the project rules in .claude/rules/ (Claude Code's own folder); never
-    overwrites a file the team wrote, so it can run again."""
+    """`rules init`: the skeleton of the project's own rules plus a copy of each plugin rule, in .claude/rules/ (Claude Code's
+    own folder, loaded into every session); never overwrites a file that exists. `rules sync`: refresh the plugin's copies
+    (the `aegisops-` files) to the plugin's current text; the team's own files are not touched."""
     root = repo_arg(args)
     folder = root / RULES_DIR
     folder.mkdir(parents=True, exist_ok=True)
-    written = []
-    for name, text in RULE_SKELETONS.items():
-        if not (folder / name).exists():
-            (folder / name).write_text(text, encoding='utf-8')
-            written.append(name)
-    return 0, {'path': RULES_DIR, 'files': written}, [
-        f'OK wrote {RULES_DIR}/: {", ".join(written)}' if written else f'OK {RULES_DIR}/ already has them: nothing written',
-        'Write the rules, commit the folder. Claude Code loads them into every session; `spec`, `plan`, `build` and the '
-        'reviewer hold the work to them.']
+    written, updated = [], []
+    if args.action == 'init':
+        for name, text in RULE_SKELETONS.items():
+            if not (folder / name).exists():
+                (folder / name).write_text(text, encoding='utf-8')
+                written.append(name)
+    for name, text in _plugin_rule_copies().items():
+        target = folder / name
+        if not target.exists():
+            target.write_text(text, encoding='utf-8')
+            (written if args.action == 'init' else updated).append(name)
+        elif args.action == 'sync':
+            try:
+                current = target.read_text(encoding='utf-8')
+            except (OSError, ValueError):
+                current = None
+            if current != text:
+                try:
+                    target.write_text(text, encoding='utf-8')
+                except OSError as err:
+                    raise UsageError(f'cannot write {RULES_DIR}/{name}: {err.strerror or err}') from err
+                updated.append(name)
+    lines = [f'OK wrote {RULES_DIR}/: {", ".join(written)}' if written else f'OK {RULES_DIR}/ has every file: nothing written']
+    if updated:
+        lines.append(f'OK refreshed from the plugin: {", ".join(updated)}')
+    lines.append('Commit the folder. Claude Code loads it into every session; `specify`, `plan`, `execute` and the reviewer '
+                 'hold the work to it. Your own rules go in `conventions.md` and `incidents.md`; `aidlc rules sync` refreshes '
+                 f'the `{RULE_PREFIX}` files after a plugin update.')
+    return 0, {'path': RULES_DIR, 'files': written, 'updated': updated}, lines
 
 
 __all__ = [name for name in dir() if not name.startswith('__')]  # private names too: the layers above use them

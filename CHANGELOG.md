@@ -1,5 +1,35 @@
 # Changelog
 
+## 9.0.0 — 2026-12-08
+
+The plugin loses what the book does not ask for and what no real service has proved. Everything removed is in the tag `v8.8.0`.
+
+### Breaking
+- **The contract machinery is gone:** `scripts/check-contract.py` (the contract gate on `contracts/`), `hooks/contract-gate.py`, `scripts/api-sync.py` (OpenAPI and Postman made from the running service), `scripts/gen-postman.py`, and the `api` block of `.aidlc.json`, with their three test files (about 1,050 lines of code, 970 of tests). Why: the book's spec has no contract section, the code leaned on Spring (`server.port`, springdoc), it had never run against a real service, and a contract gate is a CI guardrail the repository's own tool (oasdiff, Pact, a schema linter) does better; name it in `verify.guardrails` or the pinned command. A spec still states each interface once under Context, with where its contract lives.
+- README `contract:` and `contract_origin:` are no longer written or read; an old README that has them is untouched.
+- `aidlc next` lists the ready tasks in order (`ready: [ids]` in JSON) instead of conflict-free parallel batches, and two tasks that share `Files:` are no longer a plan error. `Files:` stays as information, and the split warning (more than 3 files across layers) stays. Why: the build runs one task at a time (`rules/execution.md`); the batching served a parallelism the plugin did not use.
+- `spec` has five steps: the contract-files step is gone, the approval stop is step 5 (`aidlc` says "steps 3 and 5").
+
+### The six stages of the book (ch. 6)
+The lifecycle is now the book's loop, Specify, Plan, Execute, Verify, Integrate, Learn; before, it had `review` and `ship` stages the book does not have.
+- **Skills:** `spec` → `specify`, `build` → `execute`, `ship` → `integrate`; `review` is folded into `verify` (the book's Verify holds both layers of ch. 8: the deterministic gates, then the fresh-context review); `learn` is new. `/aegisops-harness:aidlc`, `fix` and the docs skills keep their names.
+- **Statuses:** `proposed → specified → planned → executing → verified → integrated → learned`. `accepted` is `specified`, `building` is `executing`, `reviewed` is gone (`advance verified` now also needs `review.md`: four checklist items, no open blocker, `Verdict: APPROVE`), `shipped` is `integrated`, and `learned` is new. An old README with `accepted`, `building`, `reviewed` or `shipped` needs its `status:` set by hand.
+- **Files:** `ship.md` is `integrate.md` (GO, checks, rollback, post-release verification; no Learn section). `learn.md` holds the five answers (`Spec:`, `Plan:`, `Checks:`, `Rules:`, `Next:`); `advance learned` needs them after the merge and does not re-run the earlier gates (the PR's CI is gone), and it warns when `docs_promoted:` is not set.
+- **Learn is a stage** (the book: "the phase most teams skip"): after the merge it amends the spec through approval (the spec guard lets that edit through at `integrated`), writes the lesson to `.claude/rules/`, queues the next scope, and calls `upgrade-service-docs`.
+- **Integrate** now says the book's human review: a person reads the PR with the spec; what they reject goes back to Specify, Plan or Execute.
+- `hooks/ship-gate.py` is `hooks/integrate-gate.py` and `AEGISOPS_HARNESS_SHIP_GATE` is `AEGISOPS_HARNESS_INTEGRATE_GATE`; `aidlc ci --require` is `verified` or `none` (default `verified`, the old `reviewed`), and so is the `require` input of the `aidlc-gate` action.
+
+### Rules and hooks
+- **`tdd-gate` is gone.** It reminded once per session and then let everything through (a hook cannot tell a change that needs a test from one that does not), so it enforced nothing; the proof is `verify` (a passing test per criterion, the `mutation` guardrail). What the engine took from it (which files are code, which are tests, Rust inline tests) now lives in `aidlc_lib/core.py`.
+- **`rules-loader` is gone** (8.8.0's SessionStart hook, which put 4 KB into every session in every repository). The plugin's rules stay in `plugins/aegisops-harness/rules/`, and `aidlc rules init` copies them into the project's own `.claude/rules/` as `aegisops-<name>.md`, where Claude Code loads them natively, only in a project that opted in. `aidlc rules sync` refreshes the copies after a plugin update (the team's own files are never touched); `aidlc init` warns when they are missing or stale.
+- The hooks left: the secret scan, the spec guard, the integrate gate with the approve guard.
+
+### Compatibility
+- A `.aidlc.json` with an `api` block still reads; `aidlc` warns that the block was removed and is ignored.
+
+### Kept on purpose
+- `generate-service-docs` and `upgrade-service-docs` (living docs) and `pr.py` with both GitHub and Bitbucket.
+
 ## 8.8.0 — 2026-12-08
 
 The plugin audited against Claude Code's own components: each piece of content moved to where its job is.

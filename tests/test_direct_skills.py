@@ -6,7 +6,7 @@ import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 PLUGIN = ROOT / 'plugins' / 'aegisops-harness'
-STAGES = ('spec', 'plan', 'build', 'verify', 'review', 'ship')
+STAGES = ('specify', 'plan', 'execute', 'verify', 'integrate', 'learn')  # the book's loop (ch. 6)
 SKILLS = sorted((PLUGIN / 'skills').glob('*/SKILL.md'))
 DOCS_COMMANDS = ('generate-service-docs', 'upgrade-service-docs')
 
@@ -43,7 +43,7 @@ class DirectSkillsTest(unittest.TestCase):
     def test_no_skill_tells_the_model_to_read_another_skill_file(self):
         for path in SKILLS:
             self.assertNotRegex(path.read_text(), r'skills/[\w-]+/SKILL\.md', path.parent.name)
-        for name in ('build', 'fix'):
+        for name in ('execute', 'fix'):
             self.assertIn('`aegisops-harness:test-driven-development`', (PLUGIN / 'skills' / name / 'SKILL.md').read_text())
 
     def test_8_3_0_the_agent_and_skill_the_book_does_not_teach_are_gone(self):
@@ -53,9 +53,7 @@ class DirectSkillsTest(unittest.TestCase):
     def test_the_session_bootstrap_is_gone(self):
         self.assertFalse((PLUGIN / 'skills' / 'session-bootstrap').exists())
         self.assertFalse((PLUGIN / 'hooks' / 'session-start').exists())
-        # 8.8.0: the one SessionStart hook loads rules/ (a plugin has no rules component); it injects no snapshot or table
-        session = json.loads((PLUGIN / 'hooks' / 'hooks.json').read_text())['hooks'].get('SessionStart', [])
-        self.assertEqual([h['command'].split('/')[-1].rstrip('"') for e in session for h in e['hooks']], ['rules-loader.py'])
+        self.assertNotIn('SessionStart', json.loads((PLUGIN / 'hooks' / 'hooks.json').read_text())['hooks'])
         for path in ROOT.rglob('*'):
             if (not path.is_file() or '.git' in path.parts or '__pycache__' in path.parts
                     or path.name in ('CHANGELOG.md', 'test_direct_skills.py')):
@@ -65,7 +63,7 @@ class DirectSkillsTest(unittest.TestCase):
             self.assertNotIn('session-start', text, str(path))
 
     def test_the_evidence_rule_survives_in_review(self):
-        self.assertIn('file:line', (PLUGIN / 'skills' / 'review' / 'SKILL.md').read_text())
+        self.assertIn('file:line', (PLUGIN / 'skills' / 'verify' / 'SKILL.md').read_text())
 
     def test_descriptions_are_one_line_of_about_thirty_words(self):
         for path in SKILLS:
@@ -80,7 +78,7 @@ class DirectSkillsTest(unittest.TestCase):
             self.assertIn('/aegisops-harness:aidlc', text, stage)
 
     def test_8_4_2_the_spec_is_not_written_before_the_questions_are_answered(self):
-        text = (PLUGIN / 'skills' / 'spec' / 'SKILL.md').read_text()
+        text = (PLUGIN / 'skills' / 'specify' / 'SKILL.md').read_text()
         self.assertIn('draft no spec.md content until the rounds end', text)
         self.assertNotIn('draft with your recommended answer', text)
 
@@ -88,27 +86,27 @@ class DirectSkillsTest(unittest.TestCase):
         self.assertIn('how the existing code handles', (PLUGIN / 'skills' / 'plan' / 'SKILL.md').read_text())
 
     def test_8_4_2_build_keeps_spec_and_plan_and_records_surprises(self):
-        text = (PLUGIN / 'skills' / 'build' / 'SKILL.md').read_text()
+        text = (PLUGIN / 'skills' / 'execute' / 'SKILL.md').read_text()
         self.assertIn('Never edit spec.md or plan.md', text)
         self.assertIn('stop and report what you tried', text)
         self.assertIn('## Surprises', text)
 
 
     def test_8_4_2_the_skills_agree_on_where_the_spec_questions_are_asked(self):
-        spec = (PLUGIN / 'skills' / 'spec' / 'SKILL.md').read_text()
+        spec = (PLUGIN / 'skills' / 'specify' / 'SKILL.md').read_text()
         aidlc = (PLUGIN / 'skills' / 'aidlc' / 'SKILL.md').read_text()
-        step6 = spec[spec.index('6. **Approval stop'):spec.index('Write PROGRESS.md')]
+        step6 = spec[spec.index('5. **Approval stop'):spec.index('Write PROGRESS.md')]
         self.assertNotIn('AskUserQuestion', step6.split('Then `Approve spec')[0])
-        self.assertIn('`spec` steps 3 and 6', aidlc)
-        self.assertNotIn('`spec` step 6,', aidlc)
+        self.assertIn('`specify` steps 3 and 5', aidlc)
+        self.assertNotIn('`specify` step 5,', aidlc)
 
     def test_8_4_2_pasted_and_delegated_specs_have_a_defined_path(self):
-        step3 = (PLUGIN / 'skills' / 'spec' / 'SKILL.md').read_text().split('3. **Interview')[1].split('\n4. ')[0]
+        step3 = (PLUGIN / 'skills' / 'specify' / 'SKILL.md').read_text().split('3. **Interview')[1].split('\n4. ')[0]
         self.assertIn('rounds only for the gaps', step3)
         self.assertIn('skips the rounds: every item below that is a no is recorded as `Assumption:`', step3)
 
     def test_8_4_2_the_docs_that_list_the_progress_headings_name_surprises(self):
-        for doc in (PLUGIN / 'references' / 'documentation-layout.md', PLUGIN / 'skills' / 'spec' / 'SKILL.md',
+        for doc in (PLUGIN / 'references' / 'documentation-layout.md', PLUGIN / 'skills' / 'specify' / 'SKILL.md',
                     ROOT / 'HOW-IT-WORKS.md'):
             self.assertIn('urprises', doc.read_text(), doc.name)
 
@@ -125,12 +123,12 @@ class EvidenceAndCourseCorrectionTest(unittest.TestCase):
         self.assertRegex(text, r'file:line or the test')
 
     def test_review_skill_sends_an_evidence_free_clean_review_back(self):
-        text = self.text('skills', 'review', 'SKILL.md')
+        text = self.text('skills', 'verify', 'SKILL.md')
         self.assertIn('goes back to the reviewer once', text)
         self.assertIn('names its evidence', text)
 
     def test_build_amends_a_wrong_spec_through_approval(self):
-        text = self.text('skills', 'build', 'SKILL.md')
+        text = self.text('skills', 'execute', 'SKILL.md')
         self.assertIn('advance <f> proposed --back --reason', text)
         self.assertIn('Never edit spec.md or plan.md in place', text)
 

@@ -1,17 +1,6 @@
 {
-  "description": "AegisOps-Harness: the plugin's rules loaded at session start, and the gates: TDD (a failing test before production code), secret scan on commit and push, contract gate, spec guard (an approved spec or plan is not edited in place), ship gate (no merge before the shipped gate; the approve guard).",
+  "description": "AegisOps-Harness gates: secret scan on commit and push, spec guard (an approved spec or plan is not edited in place), integrate gate (no merge before the integrated gate; the approve guard).",
   "hooks": {
-    "SessionStart": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/rules-loader.py\"",
-            "timeout": 5
-          }
-        ]
-      }
-    ],
     "PreToolUse": [
       {
         "matcher": "Bash",
@@ -23,18 +12,8 @@
           },
           {
             "type": "command",
-            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/ship-gate.py\"",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/integrate-gate.py\"",
             "timeout": 60
-          },
-          {
-            "type": "command",
-            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/tdd-gate.py\" check",
-            "timeout": 10
-          },
-          {
-            "type": "command",
-            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/contract-gate.py\"",
-            "timeout": 20
           }
         ]
       },
@@ -45,16 +24,6 @@
             "type": "command",
             "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/spec-guard.py\"",
             "timeout": 5
-          },
-          {
-            "type": "command",
-            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/tdd-gate.py\" check",
-            "timeout": 10
-          },
-          {
-            "type": "command",
-            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/contract-gate.py\"",
-            "timeout": 20
           }
         ]
       },
@@ -63,7 +32,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/ship-gate.py\"",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/integrate-gate.py\"",
             "timeout": 60
           }
         ]
@@ -73,20 +42,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/ship-gate.py\"",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/integrate-gate.py\"",
             "timeout": 60
-          }
-        ]
-      }
-    ],
-    "PostToolUse": [
-      {
-        "matcher": "Bash",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/tdd-gate.py\" record",
-            "timeout": 10
           }
         ]
       }
