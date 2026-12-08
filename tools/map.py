@@ -116,7 +116,7 @@ def render():
            '/aegisops-harness:aidlc <request or pasted spec>     (or each stage on its own)',
            '  specify    spec.md: goal, criteria, constraints, Security   gate: your approval (/aegisops-harness:approve)',
            '  plan       plan.md + tasks.md, readiness-checked            gate: your approval of the plan (approve --plan)',
-           '  execute    TDD task by task, one agent                      gate: task-done needs every check ticked',
+           '  execute    TDD task by task, one agent                      gate: every done check ticked',
            '  verify     the pinned suite, run now; then one reviewer     gate: a passing test per criterion (JUnit),',
            '                                                                     no open blocker, Verdict: APPROVE',
            '  integrate  PR, CI green, integrate.md                       gate: a result from CI; then the merge',

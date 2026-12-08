@@ -81,7 +81,7 @@ The six stages are the book's loop (ch. 6), one skill each, and a spec's status 
 |---|---|---|---|---|
 | Specify | `/aegisops-harness:specify` | `specified` | `spec.md` | your approval |
 | Plan | `plan` | `planned` | `plan.md`, `tasks.md` | your approval of the plan |
-| Execute | `execute` | `executing` (tasks done) | code, one test-first task at a time | `task-done` per task |
+| Execute | `execute` | `executing` (tasks done) | code, one test-first task at a time | every done check ticked |
 | Verify | `verify` | `verified` | `review.md` | Layer 1 (the pinned suite, a passing test per criterion) and Layer 2 (one fresh reviewer, two rounds at most) |
 | Integrate | `integrate` | `integrated` | the PR, `integrate.md` | CI green, GO; then a person reads the PR and merges |
 | Learn | `learn` | `learned` | `learn.md`, the spec amended, a rule | five answers, after the merge |

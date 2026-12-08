@@ -86,7 +86,7 @@ Same owners as §2.
 
 `<feature>`: stable kebab-case slug for **one change** (`auth-login`, later `auth-login-mfa`); no numbers, dates or `-v2`. Reuse the folder only while active; afterwards a new slug links back. Create with `aidlc init`.
 
-The integrating (main) session writes every file. `aidlc advance` edits README `status`/`updated`/`branch`; `Status: done` in `tasks.md` only via `aidlc task-done`. Formats: the `specify`, `plan`, `verify`, `integrate` and `learn` skills.
+The integrating (main) session writes every file. `aidlc advance` edits README `status`/`updated`/`branch`; a task in `tasks.md` is done when every one of its done checks is ticked. Formats: the `specify`, `plan`, `verify`, `integrate` and `learn` skills.
 
 | File | Content | When |
 |---|---|---|

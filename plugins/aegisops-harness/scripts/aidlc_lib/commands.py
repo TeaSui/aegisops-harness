@@ -343,46 +343,6 @@ def _move_back(spec, current, target, reason, payload):
     return 0, payload, [f'OK {payload["spec"]}: {current} → {target} (back: {reason})']
 
 
-def cmd_task_done(args):
-    """Set `Status: done` once every check of the task is ticked. Runs no test: the agent saw red, then green, on the
-    unit command, and the full suite runs once at verify."""
-    spec = spec_arg(args)
-    tasks, problems = spec.tasks
-    task = next((t for t in tasks or [] if t['id'] == args.task), None)
-    if task is None:
-        raise UsageError(f'{args.task} is not a task in {spec.label("tasks.md")}')
-    open_criteria = [fail(f'{spec.label("tasks.md")}:{c["line"]}: {task["id"]} acceptance criterion not ticked: '
-                          f'{c["text"][:80]}') for c in task.get('criteria', []) if not c['done']]
-    if open_criteria:  # the implementer ticks each criterion once a test shows it; done means all of them
-        return finding_result(open_criteria, {'spec': spec.repo.rel(spec.dir), 'task': task['id'], 'ticked': False})
-    done = {t['id'] for t in tasks if t['done']}
-    findings = [warn(f'{task["id"]} depends on open {d}') for d in task['depends'] if d not in done]
-    payload = {'spec': spec.repo.rel(spec.dir), 'task': task['id'], 'ticked': False}
-    with spec_lock(spec.dir):
-        if not _tick(spec.dir / 'tasks.md', task['id']):
-            findings.append(fail(f'{task["id"]} is no longer in {spec.label("tasks.md")}; nothing ticked'))
-            return finding_result(findings, payload)
-    payload.update(ticked=True)
-    return finding_result(findings + [('OK', f'{task["id"]} done')], payload)
-
-
-def _tick(plan, task_id):
-    """Set the task's `Status:` to done."""
-    text, newline = read_for_edit(plan)
-    tasks, _ = parse_tasks(text, plan.name)
-    task = next((t for t in tasks if t['id'] == task_id), None)
-    if task is None:
-        return False
-    lines = text.split('\n')
-    if task['status_line']:
-        line = lines[task['status_line'] - 1]
-        lines[task['status_line'] - 1] = line[:len(line) - len(line.lstrip())] + 'Status: done'
-    else:
-        lines.insert(task['line'], 'Status: done')
-    write_atomic(plan, '\n'.join(lines), newline)
-    return True
-
-
 def cmd_approve(args):
     """Record who approved the spec (or, with --plan, the plan) in the README. A person's act: hooks/integrate-gate.py
     refuses it to the model unless the user typed it or the request delegated the decisions."""
@@ -603,7 +563,6 @@ TASKS_SKELETON = """# Tasks — {slug}
 ## T1: <one verb, one outcome>
 Blocked by: none
 Covers: {key}-1..{key}-3
-Status: ready-for-agent        (aidlc task-done sets: done)
 - [ ] <done check: an objective result>
 Test: <a test or command>      (the unit command for red and green)
 Files: <glob>, <glob>          (optional: what the task touches; the gate warns past 3 files across layers)

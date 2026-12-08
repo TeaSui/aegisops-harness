@@ -6,8 +6,8 @@ CLI: python3 scripts/aidlc.py <command> [--json] [--repo DIR]   exit 0 pass, 1 g
   check SPEC [--to STAGE]                  run a gate (default: the next stage's), also for a stage already reached
   advance SPEC STAGE [--back] [--reason T] move forward one stage when its gate passes (`verified` runs the pinned
                                            suite itself); --back --reason moves back
-  next SPEC                                the tasks that are ready (every dependency done), in order
-  task-done SPEC T<n>                      mark the task done once its checks are ticked (runs no test)
+  next SPEC                                the tasks that are ready (every dependency done, a task is done when every
+                                           done check is ticked), in order
   verify SPEC                              run the command pinned in .aidlc.json now (the full suite, once), JUnit per criterion
   approve SPEC [--plan] [--by NAME] [--delegated]
                                            record approved_by (spec) or plan_approved_by (plan) in the README; a person's
@@ -65,7 +65,6 @@ def build_parser():
     advance.add_argument('--reason')
     advance.add_argument('--timeout', type=float, default=DEFAULT_TIMEOUT)
     add('next', cmd_next, 'spec')
-    add('task-done', cmd_task_done, 'spec', 'task')
     verify = add('verify', cmd_verify, 'spec')
     verify.add_argument('--timeout', type=float, default=DEFAULT_TIMEOUT)
     ci = add('ci', cmd_ci)

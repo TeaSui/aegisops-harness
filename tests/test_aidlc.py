@@ -57,19 +57,18 @@ TASKS = """# Plan
 ## T1: Refund model
 Blocked by: none
 Covers: RFD-1
-Status: ready-for-agent
 Test: true
 Files: src/refunds/model.py (new)
-- [x] a full refund returns the captured amount
+- [ ] a full refund returns the captured amount
 
 ## T2: Load test
 Blocked by: T1
 Covers: RFD-2
-Status: ready-for-agent
 Test: true
 Files: load/refund-visibility.js (new)
-- [x] p95 visibility <= 60 s
+- [ ] p95 visibility <= 60 s
 """
+TASKS_TICKED = TASKS.replace("- [ ]", "- [x]")  # every done check ticked: the tasks are done
 PLAN = """# PLAN: Refunds
 
 ## Approach
@@ -248,9 +247,8 @@ class Base(unittest.TestCase):
         self.write('tests/test_refunds.py', '# RFD-1: refund a captured payment\n')
         self.write('load/refund-visibility.js', 'export default function () {}\n')
         self.pin()
+        self.spec_file('tasks.md', TASKS_TICKED)
         self.commit('code')
-        self.assertEqual(self.cli('task-done', 'refunds', 'T1')[0], 0)
-        self.assertEqual(self.cli('task-done', 'refunds', 'T2')[0], 0)
 
     def verified_ready(self):
         """Tasks done, the review closed (review.md), `advance verified` passed: the book's Verify phase is over."""
@@ -417,7 +415,7 @@ class PlannedGateTest(Base):
         self.spec_file('tasks.md', text)
         return aidlc.check(self.spec, 'planned')
 
-    def ticket(self, tid, covers='RFD-1, RFD-2', depends='none', files=None, status='ready-for-agent'):
+    def ticket(self, tid, covers='RFD-1, RFD-2', depends='none', files=None, status=None):
         lines = [f'## {tid}: task {tid}']
         for name, value in (('Blocked by', depends), ('Covers', covers), ('Status', status),
                             ('Files', files if files is not None else f'src/{tid.lower()}.py')):
@@ -509,7 +507,7 @@ class NextTest(Base):
         self.planned_ready()
         code, payload = self.cli_json('next', 'refunds')
         self.assertEqual(payload['ready'], ['T1'])
-        self.assertEqual(self.cli('task-done', 'refunds', 'T1')[0], 0)
+        self.spec_file('tasks.md', TASKS.replace('- [ ] a full', '- [x] a full'))  # ticking the checks is finishing the task
         _, payload = self.cli_json('next', 'refunds')
         self.assertEqual(payload['ready'], ['T2'])
         self.assertNotIn('batches', payload)
@@ -526,44 +524,48 @@ class BuildingGateTest(Base):
         self.assertFails(aidlc.check(self.spec, 'executing'), 'branch: feat/refunds but the current branch is other')
 
 
-class TaskDoneTest(Base):
+class TaskStatusTest(Base):
+    """The book's tasks.md is a checklist: a task is done when every "Done when" box is ticked. There is no status."""
 
-    def test_task_done_runs_no_test(self):
-        self.executing()
-        self.spec_file('tasks.md', TASKS.replace('Test: true\n', 'Test: touch ran.marker\n', 1))
-        code, out, err = self.cli('task-done', 'refunds', 'T1')
-        self.assertEqual(code, 0, out + err)
-        self.assertFalse((self.repo / 'ran.marker').exists())
-        self.assertEqual((self.spec / 'tasks.md').read_text().count('Status: done'), 1)
-        self.assertNotIn('exited', out)
+    def tasks(self, text):
+        return aidlc.parse_tasks(text, 'tasks.md')
 
+    def test_a_task_is_done_when_every_check_is_ticked_and_there_is_at_least_one(self):
+        tasks, findings = self.tasks(TASKS)
+        self.assertEqual([t['done'] for t in tasks], [False, False])
+        tasks, _ = self.tasks(TASKS_TICKED)
+        self.assertEqual([t['done'] for t in tasks], [True, True])
+        two = TASKS.replace('- [ ] a full refund returns the captured amount', '- [x] one\n- [ ] two')
+        self.assertEqual([t['done'] for t in self.tasks(two)[0]], [False, False])
+        none = TASKS.replace('- [ ] a full refund returns the captured amount\n', '')
+        self.assertFalse(self.tasks(none)[0][0]['done'])
 
+    def test_a_status_line_is_ignored_with_a_warning(self):
+        old = TASKS_TICKED.replace('Covers: RFD-1\n', 'Covers: RFD-1\nStatus: ready-for-agent\n').replace('- [x] a full', '- [ ] a full')
+        tasks, findings = self.tasks(old)
+        self.assertFalse(tasks[0]['done'])  # "ready-for-agent" or "done" decides nothing: the boxes do
+        self.assertTrue(any(level == 'WARN' and 'ignored since 9.1.0' in m for level, m in findings), findings)
+        done = TASKS_TICKED.replace('Covers: RFD-1\n', 'Covers: RFD-1\nStatus: done\n').replace('- [x] a full', '- [ ] a full')
+        self.assertFalse(self.tasks(done)[0][0]['done'])
 
-    def test_an_unticked_criterion_blocks_done(self):
-        self.executing()
-        self.spec_file('tasks.md', TASKS.replace('- [x] a full', '- [ ] a full'))
-        code, out, _ = self.cli('task-done', 'refunds', 'T1')
-        self.assertEqual(code, 1)
-        self.assertIn('acceptance criterion not ticked', out)
+    def test_the_command_is_gone_and_the_skeleton_has_no_status(self):
+        self.assertEqual(self.cli('task-done', 'refunds', 'T1')[0], 2)
+        self.cli('init', 'payouts', '--key', 'PAY')
+        self.assertNotIn('Status:', (self.repo / 'docs' / 'specs' / 'payouts' / 'tasks.md').read_text())
 
-    def test_unknown_task(self):
-        self.executing()
-        self.assertEqual(self.cli('task-done', 'refunds', 'T9')[0], 2)
-
-
-    def test_parallel_task_done_keeps_every_tick(self):
-        self.executing()
-        procs = [subprocess.Popen([sys.executable, str(PLUGIN / 'scripts' / 'aidlc.py'), 'task-done', 'refunds', t],
-                                  cwd=self.repo, stdout=subprocess.PIPE, stderr=subprocess.PIPE) for t in ('T1', 'T2')]
-        self.assertEqual([proc.wait(30) for proc in procs], [0, 0])
-        self.assertEqual((self.spec / 'tasks.md').read_text().count('Status: done'), 2)
+    def test_an_unticked_check_blocks_verified_and_a_task_with_no_check_fails(self):
+        self.tasks_done()
+        self.spec_file('review.md', REVIEW)
+        self.spec_file('tasks.md', TASKS_TICKED.replace('- [x] a full', '- [ ] a full'))
+        self.assertFails(aidlc.check(self.spec, 'verified'), 'T1 is not done')
+        self.spec_file('tasks.md', TASKS_TICKED.replace('- [x] a full refund returns the captured amount\n', ''))
+        self.assertFails(aidlc.check(self.spec, 'verified'), 'T1 has no done check')
 
     def test_crlf_files_keep_their_line_endings(self):
         self.executing()
         for name in ('tasks.md', 'README.md'):
             path = self.spec / name
             path.write_bytes(path.read_bytes().replace(b'\r\n', b'\n').replace(b'\n', b'\r\n'))
-        self.assertEqual(self.cli('task-done', 'refunds', 'T1')[0], 0)
         self.assertEqual(self.cli('advance', 'refunds', 'planned', '--back', '--reason', 'x')[0], 0)
         for name in ('tasks.md', 'README.md'):
             data = (self.spec / name).read_bytes()
@@ -578,8 +580,7 @@ class VerifiedGateTest(Base):
 
     def test_an_open_ticket_or_criterion_fails(self):
         self.tasks_done()
-        self.spec_file('tasks.md', TASKS.replace('Status: ready-for-agent', 'Status: done', 1)
-                       .replace('- [x] p95', '- [ ] p95'))
+        self.spec_file('tasks.md', TASKS_TICKED.replace('- [x] p95', '- [ ] p95'))
         failures = self.fails(aidlc.check(self.spec, 'verified'))
         self.assertTrue(any('T2 is not done' in m for m in failures), failures)
         self.assertTrue(any('T2 acceptance criterion not ticked' in m for m in failures), failures)
@@ -628,7 +629,7 @@ class StatelessVerifyTest(Base):
 
     def test_the_static_gate_is_checked_before_the_suite_runs(self):
         self.tasks_done()
-        self.spec_file('tasks.md', TASKS.replace('- [x] p95', '- [ ] p95'))
+        self.spec_file('tasks.md', TASKS_TICKED.replace('- [x] p95', '- [ ] p95'))
         self.pin(f'{sys.executable} -c "import os; os.makedirs(\'ignored\', exist_ok=True); '
                  f'open(\'ignored/ran.txt\', \'w\')"')
         self.assertEqual(self.cli('advance', 'refunds', 'verified')[0], 1)
@@ -1031,7 +1032,7 @@ class RobustnessTest(Base):
 
     def test_every_command_prints_json(self):
         self.tasks_done()
-        commands = [('status',), ('check', 'refunds'), ('next', 'refunds'), ('task-done', 'refunds', 'T1'),
+        commands = [('status',), ('check', 'refunds'), ('next', 'refunds'),
                     ('verify', 'refunds'), ('advance', 'refunds', 'verified'), ('init', 'payouts', '--key', 'PAY'),
                     ('approve', 'refunds', '--by', 'Tea'), ('check', 'nope')]
         for argv in commands:

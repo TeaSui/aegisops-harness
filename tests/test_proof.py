@@ -86,10 +86,9 @@ class ConfigCase(Base):
         self.assertEqual(self.cli('advance', 'refunds', 'executing')[0], 0)
         self.write('src/refunds/model.py', MODEL)
         self.write('tests/test_refunds.py', test_text)
+        self.spec_file('tasks.md', (tasks or TASKS).replace('- [ ]', '- [x]'))  # every done check ticked: the tasks are done
         if commit:
             self.commit('code')
-        for task in ('T1', 'T2'):
-            self.assertEqual(self.cli('task-done', 'refunds', task)[0], 0)
 
     def warns(self, findings):
         return [m for level, m in findings if level == 'WARN']
@@ -440,11 +439,10 @@ class ThreeRunsTest(ConfigCase):
         self.assertEqual(code, 1, out)
         self.assertIn('verify.unit', out)
 
-    def test_config_show_status_fast_verify_cmd_and_task_done_run_are_unknown(self):
+    def test_config_show_status_fast_verify_cmd_and_task_done_are_unknown(self):
         self.ready()
         for argv in (('config', 'show'), ('status', '--fast'), ('verify', 'refunds', '--cmd', 'true'),
-                     ('verify', 'refunds', '--junit', 'x'), ('task-done', 'refunds', 'T1', '--run'),
-                     ('task-done', 'refunds', 'T1', '--cmd', 'true')):
+                     ('verify', 'refunds', '--junit', 'x'), ('task-done', 'refunds', 'T1')):
             self.assertEqual(self.cli(*argv)[0], 2, argv)
 
 

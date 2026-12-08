@@ -45,9 +45,9 @@ COMMAND = re.compile(r'<command-name>/?aegisops-harness:([\w-]+)</command-name>'
 ARGS = re.compile(r'<command-args>(.*?)</command-args>', re.S)
 WORK = ('aidlc', 'specify', 'plan', 'execute', 'verify', 'integrate', 'learn', 'fix')
 DELEGATED = re.compile(r"\b(?:do not|don't|dont|never) ask\b|\bnot available for questions\b|\bwithout asking\b"
-                       r"|\bno questions\b|\bend[ -]to[ -]end\b|^\s*Status:\s*ready-for-agent\s*$", re.I | re.M)
+                       r"|\bno questions\b|\bend[ -]to[ -]end\b", re.I | re.M)
 VALUE_OPTIONS = ('--by', '--repo')
-SUBCOMMANDS = ('status', 'check', 'advance', 'next', 'task-done', 'verify', 'ci', 'config', 'approve', 'init')
+SUBCOMMANDS = ('status', 'check', 'advance', 'next', 'verify', 'ci', 'config', 'approve', 'init')
 
 
 def typed_commands(transcript):

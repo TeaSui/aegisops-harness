@@ -44,5 +44,17 @@ class RemovedStaysRemovedTest(unittest.TestCase):
         self.assertNotIn('parallel batch', (PLUGIN / 'skills' / 'plan' / 'SKILL.md').read_text().lower())
 
 
+class NoTaskStatusTest(unittest.TestCase):
+    def test_no_skill_rule_or_doc_names_a_task_status_or_task_done(self):
+        for path in list(PLUGIN.rglob('*')) + [ROOT / 'README.md', ROOT / 'HOW-IT-WORKS.md']:
+            if path.is_file() and '__pycache__' not in path.parts and path.suffix in ('.md', '.py', '.json'):
+                text = path.read_text(errors='ignore')
+                for word in ('ready-for-agent', 'task-done', 'Status: done'):
+                    self.assertNotIn(word, text, f'{path.relative_to(ROOT)} still names {word}')
+
+    def test_the_repository_ignores_claude_worktrees(self):
+        self.assertIn('/.claude/worktrees/', (ROOT / '.gitignore').read_text().splitlines())
+
+
 if __name__ == '__main__':
     unittest.main()
