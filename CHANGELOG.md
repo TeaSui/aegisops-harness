@@ -10,6 +10,8 @@
 ### Added (rule)
 - **`rules/execution.md`: never patch around wrong code, rewrite it.** Outdated or wrong code the task must touch is rewritten as well as possible, inside the spec's scope, with the behaviour that must stay pinned by a test first; no flag, special case, wrapper, shim or dead code beside it. The rules' budget is 4.5 KB (was 4 KB).
 
+- **Rule: never optimize around wrong code, and never narrate the past.** `rules/execution.md` now also forbids a branch that only preserves what the old code did and any comment about what used to be (git history holds the past); the `code-reviewer` standards check flags both as a blocker.
+
 ### Removed
 - **`verify.unit` and `config init --unit`.** One pinned command, `verify.cmd`, runs the full suite (every kind of test the repository has) once at verify. Red and green run the task's `Test:`, narrowed to its own tests. `verify.unit` in an old `.aidlc.json` is ignored with a warning; the stack presets no longer write it.
 - `aidlc verify` prints each `Verify: test` criterion with its passing tests and the run's totals.

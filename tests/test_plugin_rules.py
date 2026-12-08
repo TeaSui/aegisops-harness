@@ -32,6 +32,13 @@ class RulesFilesTest(unittest.TestCase):
         self.assertIn('rewrite', text)
         self.assertRegex(text, r'(?i)flag|shim|wrapper|special case')
 
+    def test_code_never_narrates_its_own_past(self):
+        text = (PLUGIN / 'rules' / 'execution.md').read_text()
+        self.assertRegex(text, r'(?i)git history')
+        self.assertRegex(text, r'(?i)comment')
+        reviewer = (PLUGIN / 'agents' / 'code-reviewer.md').read_text()
+        self.assertRegex(reviewer, r'(?i)comment[^\n]*(past|history|earlier)')
+
     def test_each_rule_says_why_or_what_instead(self):
         for path in RULES:
             text = path.read_text()
