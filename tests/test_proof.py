@@ -239,6 +239,11 @@ class JunitPerStoryTest(ConfigCase):
         self.ready(**kw)
         return self.cli('verify', 'refunds')
 
+    def run_json(self, report, **kw):
+        self.config_on_main(REPORT + report, junit='ignored/*.xml')
+        self.ready(**kw)
+        return self.cli_json('verify', 'refunds')
+
     def test_an_id_in_a_comment_is_not_traceability(self):
         code, out, _ = self.run_report(junit(('refund works', 'pass')), test_text='# RFD-1: refund a captured payment\n')
         self.assertEqual(code, 1, out)
@@ -256,6 +261,12 @@ class JunitPerStoryTest(ConfigCase):
         self.assertEqual(code, 0, out + err)
         self.assertIn('RFD-1: 2 passing tests', out)
         self.assertIn('3 tests ran, 0 failed', out)               # skipped is not a test that ran
+
+    def test_the_criteria_table_flags_a_criterion_with_no_passing_test_and_a_failing_run(self):
+        code, payload = self.run_json(junit(('RFD-1 refunds', 'fail'), ('other', 'pass')), test_text='# RFD-1\n')
+        levels = {f['message']: f['level'] for f in payload['findings']}
+        self.assertEqual(levels['RFD-1: 0 passing tests'], 'WARN')
+        self.assertEqual(levels['2 tests ran, 1 failed'], 'WARN')
 
     def test_a_skipped_story_test_does_not_trace_it(self):
         code, out, _ = self.run_report(junit(('RFD-1 refunds', 'skip')), test_text='# RFD-1\n')

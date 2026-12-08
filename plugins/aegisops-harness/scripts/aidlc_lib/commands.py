@@ -253,8 +253,9 @@ def _criteria_table(spec, junit):
     needs no JUnit XML to see what the suite proved."""
     if not isinstance(junit, dict) or junit.get('unreadable'):
         return []
-    lines = [('OK', f'{rid}: {junit["req_tests"].get(rid, 0)} passing tests') for rid in _tested(spec)]
-    return lines + [('OK', f'{junit["passed"] + junit["failed"]} tests ran, {junit["failed"]} failed')]
+    lines = [('OK' if junit['req_tests'].get(rid) else 'WARN', f'{rid}: {junit["req_tests"].get(rid, 0)} passing tests')
+             for rid in _tested(spec)]
+    return lines + [('WARN' if junit['failed'] else 'OK', f'{junit["passed"] + junit["failed"]} tests ran, {junit["failed"]} failed')]
 
 
 def cmd_status(args):

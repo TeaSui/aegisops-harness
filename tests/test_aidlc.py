@@ -426,6 +426,10 @@ class PlannedGateTest(Base):
     def test_passes(self):
         self.assertPasses(self.plan(TASKS))
 
+    def test_a_task_without_a_done_check_fails_the_planned_gate(self):
+        text = self.ticket('T1', covers='RFD-1, RFD-2').replace('- [ ] done check\n', '')
+        self.assertFails(self.plan(text), 'T1 has no done check')
+
     def test_plan_approval_is_required(self):
         """The planned gate needs plan_approved_by: a second human gate, after the spec's."""
         for value in (None, '', '<name> (<date>)'):
