@@ -43,9 +43,8 @@ Promote a merged change into the living docs and record it on its spec: step 5 o
    - List decisions you notice in the code that have no ADR as candidate ADRs.
 
 ## Constraints
-- Update in place. Before creating a missing living file, check `git check-ignore -q <path>` and `git worktree list`. If the file is ignored or exists in another checkout, stop and report instead of creating a divergent copy.
+- Update in place. Before creating a missing living file, check `git check-ignore -q <path>` and `git worktree list`: if the file is ignored or exists in another checkout, stop and report instead of creating a divergent copy.
 - No duplicates or parallel trees. Never move or delete `specs/`, `adr/`, `plans/` or the legacy role folders.
-- The living file set stays canonical. Write scannably, state assumptions, no filler.
 
 ## Output
 1. What changed in the code.

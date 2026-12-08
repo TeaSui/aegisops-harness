@@ -304,7 +304,7 @@ class DocContractTest(Base):
         self.assertNotIn('99%', aidlc)  # the rounds and the checklist live in the stage skills only
         for stage in ('specify', 'plan'):  # run alone, each stage asks in rounds until 99% sure, with its own checklist
             text = (root / 'skills' / stage / 'SKILL.md').read_text()
-            for needle in ('AskUserQuestion', '99% sure', 'Confidence', 'whether this stage runs alone'):
+            for needle in ('AskUserQuestion', '99% sure', 'Confidence', 'alone or inside'):
                 self.assertIn(needle, text, stage)
         self.assertNotIn('ask the user to type', (root / 'skills' / 'specify' / 'SKILL.md').read_text())
 

@@ -91,7 +91,7 @@ class SkillsTeachPerLanguageNamingTest(unittest.TestCase):
             self.assertIn(needle, text, needle)
 
     def test_verify_says_which_stacks_make_the_junit_report(self):
-        text = (PLUGIN / 'skills' / 'verify' / 'SKILL.md').read_text()
+        text = (PLUGIN / 'references' / 'verify-config.md').read_text()
         for needle in ('gotestsum', 'nextest', '--log-junit', 'jest-junit', '--stack'):
             self.assertIn(needle, text, needle)
 
