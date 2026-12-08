@@ -114,7 +114,7 @@ Claude Code has no `rules/` component for a plugin (only a project's own `.claud
 | `rules/` | What is always true, in any stage; short, each rule with its reason (4 KB budget) | authority, evidence, execution, spec-integrity, stop-and-ask |
 | `skills/` | A procedure with steps, one stage or task; user-started ones (`disable-model-invocation`) are the former commands | the six stages, `aidlc`, `approve`, `fix`, `test-driven-development`, `generate-service-docs`, `upgrade-service-docs` |
 | `hooks/` | What a script can refuse deterministically | TDD, secrets, contract, spec guard, ship and approve guard |
-| `agents/` | A role that needs its own context | `code-reviewer` (review and readiness) |
+| `agents/` | A role that needs its own context | `aegisops-harness:code-reviewer` (review and readiness) |
 | `references/` | Data read on demand | documentation layout, security checklist |
 | `scripts/` | Code the skills run | `aidlc`, `pr.py`, `api-sync.py`, ... |
 
