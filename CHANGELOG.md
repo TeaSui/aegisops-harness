@@ -1,5 +1,23 @@
 # Changelog
 
+## 8.8.0 — 2026-12-08
+
+The plugin audited against Claude Code's own components: each piece of content moved to where its job is.
+
+### Added
+- **`rules/`**: what is always true in any stage, short and with its reason (authority, evidence, execution, spec-integrity, stop-and-ask; 3 KB, budget 4 KB). Claude Code loads no `rules/` folder from a plugin, and 8.0.0 had removed nine such files because nothing loaded them; so `hooks/rules-loader.py` (SessionStart, no matcher: startup, resume, clear, compact) injects them as context and a rule survives compaction. Off with `AEGISOPS_HARNESS_RULES=off`. `check-setup.py` treats `rules/` as loaded whole when the loader exists.
+- **`hooks/spec-guard.py`** (PreToolUse Edit|Write|MultiEdit): `spec.md` is editable while `proposed`, `plan.md` while `proposed` or `accepted`; after that the edit is refused with the command that goes back (`advance --back`). Before, "do not edit spec.md while building" was only prose. Off with `AEGISOPS_HARNESS_SPEC_GUARD=off`; it does not see a shell redirect.
+
+### Changed
+- `commands/` is gone: Claude Code calls it the legacy format and prefers skills. `generate-service-docs` and `upgrade-service-docs` are skills with `disable-model-invocation: true`; their `/aegisops-harness:` names are unchanged. The description lint treats such a skill as a user-started command.
+- The stop-and-ask cases live once, in `rules/stop-and-ask.md`; `aidlc`, `build` and `fix` point to it instead of repeating them.
+- The 8.2.0 test that forbade any SessionStart hook now allows exactly the rules loader: no bootstrap, no snapshot, no table is injected.
+
+### Known limit
+- The rules are advice the model reads once per session; only the spec guard (and the existing gates) enforce. A long session can drift from a rule; compaction reloads them.
+- The loader injects in every session where the plugin is enabled, in any repository: 3 KB of context.
+- Plugin agents ignore `hooks` and `permissionMode` (Claude Code's security rule), so the reviewer relies on its prompt, not on a hook.
+
 ## 8.7.0 — 2026-12-08
 
 ### Added

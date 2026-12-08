@@ -321,10 +321,10 @@ class DocContractTest(Base):
     def test_the_docs_commands_are_restored_and_speak_the_lean_lifecycle(self):
         root = PLUGIN
         for name in ('generate-service-docs', 'upgrade-service-docs'):
-            text = (root / 'commands' / f'{name}.md').read_text()
-            self.assertTrue(text.startswith('---\ndescription:'), name)
+            text = (root / 'skills' / name / 'SKILL.md').read_text()
+            self.assertTrue(text.startswith(f'---\nname: {name}\ndescription:'), name)
             self.assertIn('disable-model-invocation: true', text)
-        upgrade = (root / 'commands' / 'upgrade-service-docs.md').read_text()
+        upgrade = (root / 'skills' / 'upgrade-service-docs' / 'SKILL.md').read_text()
         layout = (root / 'references' / 'documentation-layout.md').read_text()
         for gone in ('aidlc.py" trace', 'advance <spec> implemented', 'tickets.md', 'ledger.md', 'partially-implemented'):
             self.assertNotIn(gone, upgrade)

@@ -15,4 +15,4 @@ Input: `$ARGUMENTS`. Invoke each skill named below when you reach its step.
 5. **Review:** invoke the skill `aegisops-harness:review`, §2.
 6. **Deliver:** invoke the skill `aegisops-harness:ship`, §2.
 
-Stop and ask after 3 failed attempts at one cause, before deleting data or a migration, and for migrations, auth, payments, infra, CI files or destructive SQL. Report the root cause and the failing-then-passing test output.
+Stop and ask in the cases of the `stop-and-ask` rule. Report the root cause and the failing-then-passing test output.

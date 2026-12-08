@@ -1,5 +1,6 @@
 ---
-description: After the merge, promote a shipped spec into the living service and system docs — writes the traceability table and records the promotion on the spec. /aegisops-harness:ship runs it as its last step; by hand for a spec after its merge or docs gone stale.
+name: upgrade-service-docs
+description: After the merge, promote a shipped spec into the living docs and write its traceability table. `ship` runs it last; by hand after a merge or when docs went stale.
 argument-hint: "[service-name] [feature-slug or short description]"
 disable-model-invocation: true
 ---
