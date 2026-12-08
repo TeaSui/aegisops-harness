@@ -63,7 +63,6 @@ Setup for the last row, once per repository: `aidlc config init` (pins the verif
 | `hooks/rules-loader.py` | session start, resume, clear, compact | loads `rules/*.md` into the session (a plugin has no rules component) |
 | `hooks/spec-guard.py` | Edit / Write | an approved spec.md or plan.md is not edited in place: ask the user, `advance --back`, then approve again (ticking a box and the ship Learn amendment pass) |
 | `hooks/tdd-gate.py` | Edit / Write | first production edit needs a failing test run first (asks once) |
-| `hooks/contract-gate.py` | Edit / Write / Bash | external API contract must pass check-contract.py (advisory) |
 | `hooks/security-gate.py` | git commit / push (any spelling) | blocked while gitleaks finds a secret |
 | `hooks/ship-gate.py` | merging a PR (gh, API call or GitHub MCP) | blocked until the branch's spec passes the `shipped` gate |
 | `hooks/ship-gate.py` | aidlc approve | the model cannot record a person's approval: it needs the user's own /aegisops-harness:approve (or a request that delegated the decisions) |
@@ -72,7 +71,7 @@ Setup for the last row, once per repository: `aidlc config init` (pins the verif
 
 | File | Read it? | What |
 |---|---|---|
-| `docs/specs/<feature>/spec.md` | yes | what and why: goal, constraints, security, criteria, contracts |
+| `docs/specs/<feature>/spec.md` | yes | what and why: goal, constraints, security, criteria |
 | `docs/specs/<feature>/plan.md`, `tasks.md` | when planning | approach, trade-offs; the tasks and their order |
 | the pull request | yes | the change, the threats checked, the review |
 | `README.md`, `review.md`, `ship.md` in the spec folder | no | state and what the gates check |

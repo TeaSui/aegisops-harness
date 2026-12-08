@@ -26,7 +26,7 @@ Invoke the stage's skill with the Skill tool, follow it to its end, go straight 
 
 ## Stops (the only ones)
 
-1. **Two stops: the spec and the plan.** Each is the questions and approval stop of that stage's skill (`spec` steps 3 and 6, `plan` step 4); this skill adds nothing to it. After the plan approval carry straight on to `ship`: no other question and no stop between the two. Input that hands the decisions over ("do not ask", "end to end", `Status: ready-for-agent`) records `aidlc approve ... --delegated` instead (nobody read it: say so first in the report).
+1. **Two stops: the spec and the plan.** Each is the questions and approval stop of that stage's skill (`spec` steps 3 and 5, `plan` step 4); this skill adds nothing to it. After the plan approval carry straight on to `ship`: no other question and no stop between the two. Input that hands the decisions over ("do not ask", "end to end", `Status: ready-for-agent`) records `aidlc approve ... --delegated` instead (nobody read it: say so first in the report).
 2. **A missing contract:** `spec` step 1 asks in rounds until its source and fields are known; stop BLOCKED until supplied; never assume an endpoint or field.
 3. **Stop-and-ask:** the cases of the `stop-and-ask` rule (loaded at session start), with the diff.
 4. **Merge and deploy** need the user's words ("merge", "release", "deploy"); else stop with the PR open and `shipped`.

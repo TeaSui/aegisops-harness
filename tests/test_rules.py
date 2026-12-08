@@ -76,11 +76,6 @@ class NoContractsInSpecTest(Base):
         self.cli('init', 'refunds', '--key', 'RFD')
         self.assertNotIn('## Contracts', (self.spec / 'spec.md').read_text())
 
-    def test_an_external_contract_no_longer_asks_for_a_contracts_section(self):
-        self.accepted_ready(contract='external')
-        warns = [m for level, m in aidlc.check(self.spec, 'accepted') if level == 'WARN']
-        self.assertFalse(any('## Contracts' in m for m in warns), warns)
-
     def test_skills_and_docs_do_not_put_contracts_in_the_spec(self):
         root = PLUGIN.parent.parent
         for path in (PLUGIN / 'skills' / 'spec' / 'SKILL.md', root / 'README.md', root / 'HOW-IT-WORKS.md',

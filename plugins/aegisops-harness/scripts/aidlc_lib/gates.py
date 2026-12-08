@@ -26,12 +26,6 @@ def gate_accepted(spec):
     findings += spec.requirements[1]
     findings += _security(spec)
     approval = _signed(spec, 'approved_by', f'aidlc approve {spec.slug}')
-    try:
-        for level, message in _contract.run(spec.dir, repo_arg=spec.repo.root):
-            if level != 'OK':
-                findings.append((level, 'contract gate: ' + message.replace(str(spec.dir), spec.repo.rel(spec.dir))))
-    except Exception as err:
-        findings.append(fail(f'contract gate could not run ({err.__class__.__name__}: {err})'))
     return findings + approval
 
 

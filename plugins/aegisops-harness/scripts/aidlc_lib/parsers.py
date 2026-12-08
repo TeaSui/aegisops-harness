@@ -301,14 +301,15 @@ def parse_config(text, label):
     if 'revert_check' in verify:
         findings.append(warn(f'{label}: "verify.revert_check" was removed in 8.3.0 and is ignored: delete it '
                              '(for tests that prove nothing, run a mutation-testing tool in the pinned command)'))
+    if 'api' in data:
+        findings.append(warn(f'{label}: the "api" block was removed in 9.0.0 with api-sync and is ignored: delete it'))
     guardrails = _guardrails(verify.get('guardrails'), cmd, label, findings)
     unit = verify.get('unit')
     if unit is not None and (not isinstance(unit, str) or not unit.strip()):
         findings.append(fail(f'{label}: "verify.unit" must be the command that runs the fast unit tests (omit it if none)'))
         unit = None
     return {'cmd': cmd.strip(), 'unit': unit.strip() if unit else None, 'junit': glob, 'junit_waiver': junit_waiver,
-            'guardrails': guardrails, 'ci_waiver': _switch(data.get('ci'), '"ci"', label, findings),
-            'api': _api_block(data.get('api'), label, findings)}, findings
+            'guardrails': guardrails, 'ci_waiver': _switch(data.get('ci'), '"ci"', label, findings)}, findings
 
 
 GUARDRAILS = ('lint', 'secrets', 'mutation')
@@ -369,48 +370,6 @@ def _guardrails(block, cmd, label, findings):
                              'verify.cmd runs for each (lint, secrets scan, mutation testing on the touched files) '
                              'or "none — <reason>"; the reviewer carries what the command does not'))
     return declared
-
-
-def _api_block(api, label, findings):
-    """The optional "api" block (scripts/api-sync.py): the local service whose OpenAPI document is the contract.
-    "ready" and "openapi" are a path ("/v3/api-docs", the host is the one the service runs on) or a URL on the
-    loopback interface; "port" fixes the port; nothing in it ever calls another host."""
-    if api is None:
-        return None
-    if not isinstance(api, dict) or not isinstance(api.get('openapi'), str):
-        findings.append(fail(f'{label}: "api" must be an object with the "openapi" path or URL of the local service'))
-        return None
-    block = {'start': None, 'ready': None, 'openapi': api['openapi'].strip(), 'base': None, 'port': None, 'token_env': None}
-    for key in ('start', 'ready', 'base'):
-        if api.get(key) is not None and (not isinstance(api[key], str) or not api[key].strip()):
-            findings.append(fail(f'{label}: "api.{key}" must be a non-empty string'))
-        elif api.get(key):
-            block[key] = api[key].strip()
-    token_env = api.get('token_env')
-    if token_env is not None:
-        if isinstance(token_env, str) and re.fullmatch(r'[A-Za-z_][A-Za-z0-9_]*', token_env):
-            block['token_env'] = token_env
-        else:
-            findings.append(fail(f'{label}: "api.token_env" is the NAME of the environment variable that holds the '
-                                 'bearer token, never the token itself'))
-    port = api.get('port')
-    if port is not None:
-        if isinstance(port, int) and not isinstance(port, bool) and 0 < port < 65536:
-            block['port'] = port
-        else:
-            findings.append(fail(f'{label}: "api.port" must be a port number'))
-    for key in ('ready', 'openapi', 'base'):
-        value = block[key]
-        if not value or (key != 'base' and value.startswith('/')):
-            continue
-        parts = urllib.parse.urlsplit(value)
-        if parts.scheme not in ('http', 'https') or parts.hostname not in ('localhost', '127.0.0.1', '::1'):
-            findings.append(fail(f'{label}: "api.{key}" must be a path such as "/v3/api-docs" or an http(s) URL on '
-                                 'localhost, 127.0.0.1 or ::1 (the loopback interface): the calls never leave this machine'))
-    if not block['base'] and not block['openapi'].startswith('/'):
-        parts = urllib.parse.urlsplit(block['openapi'])
-        block['base'] = f'{parts.scheme}://{parts.netloc}'
-    return block
 
 
 def parse_review(text, label):

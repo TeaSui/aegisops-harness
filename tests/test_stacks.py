@@ -138,10 +138,6 @@ class SkillsTeachPerLanguageNamingTest(unittest.TestCase):
         for needle in ('gotestsum', 'nextest', '--log-junit', 'jest-junit', '--stack'):
             self.assertIn(needle, text, needle)
 
-    def test_api_sync_says_it_needs_an_openapi_document(self):
-        self.assertIn('OpenAPI', (PLUGIN / 'skills' / 'verify' / 'SKILL.md').read_text())
-        self.assertIn('--base-url', (PLUGIN / 'skills' / 'verify' / 'SKILL.md').read_text())
-
 
 if __name__ == '__main__':
     unittest.main()

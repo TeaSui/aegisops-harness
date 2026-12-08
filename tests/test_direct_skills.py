@@ -97,10 +97,10 @@ class DirectSkillsTest(unittest.TestCase):
     def test_8_4_2_the_skills_agree_on_where_the_spec_questions_are_asked(self):
         spec = (PLUGIN / 'skills' / 'spec' / 'SKILL.md').read_text()
         aidlc = (PLUGIN / 'skills' / 'aidlc' / 'SKILL.md').read_text()
-        step6 = spec[spec.index('6. **Approval stop'):spec.index('Write PROGRESS.md')]
+        step6 = spec[spec.index('5. **Approval stop'):spec.index('Write PROGRESS.md')]
         self.assertNotIn('AskUserQuestion', step6.split('Then `Approve spec')[0])
-        self.assertIn('`spec` steps 3 and 6', aidlc)
-        self.assertNotIn('`spec` step 6,', aidlc)
+        self.assertIn('`spec` steps 3 and 5', aidlc)
+        self.assertNotIn('`spec` step 5,', aidlc)
 
     def test_8_4_2_pasted_and_delegated_specs_have_a_defined_path(self):
         step3 = (PLUGIN / 'skills' / 'spec' / 'SKILL.md').read_text().split('3. **Interview')[1].split('\n4. ')[0]

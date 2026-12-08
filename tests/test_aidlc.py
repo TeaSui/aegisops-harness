@@ -180,7 +180,7 @@ class Base(unittest.TestCase):
         return path
 
     def readme(self, spec=None, body='# refunds\n', **meta):
-        fields = {'status': 'proposed', 'key': 'RFD', 'security': 'required', 'contract': 'none',
+        fields = {'status': 'proposed', 'key': 'RFD', 'security': 'required',
                   'approved_by': 'Tea (2026-11-19)', 'plan_approved_by': 'Tea (2026-11-19)', 'updated': '2026-11-19'}
         fields.update(meta)
         text = '---\n' + ''.join(f'{k}: {v}\n' for k, v in fields.items() if v is not None) + '---\n' + body
@@ -226,8 +226,6 @@ class Base(unittest.TestCase):
 
     # stage builders ------------------------------------------------------------------------------------------
     def accepted_ready(self, **meta):
-        if meta.get('contract') == 'external':
-            meta.setdefault('contract_origin', 'confluence 123')
         self.readme(**meta)
         self.spec_file('spec.md', SPEC)
 
@@ -409,21 +407,6 @@ class AcceptedGateTest(Base):
             self.accepted_ready(approved_by=value)
             self.assertFails(aidlc.check(self.spec, 'accepted'), 'approved_by')
 
-    def test_external_contract_must_pass_the_contract_gate(self):
-        self.accepted_ready(contract='external')
-        self.assertFails(aidlc.check(self.spec, 'accepted'), 'contract')
-        err = {'content': {'application/json': {'schema': {'type': 'object', 'properties': {'error': {
-            'type': 'object', 'properties': {'code': {'type': 'string'}, 'message': {'type': 'string'}}}}}}}}
-        good = {'paths': {'/r': {'post': {'operationId': 'refund',
-                                          'responses': {'201': {'description': 'ok'}, '400': {'description': 'x', **err}}}}}}
-        self.spec_file('contracts/api.json', json.dumps(good))
-        self.assertFails(aidlc.check(self.spec, 'accepted'), 'Postman')
-        coll = {'info': {'name': 'c', 'schema': 'https://schema.getpostman.com/json/collection/v2.1.0/collection.json'}, 'item': [
-            {'name': 'refund', 'request': {'method': 'POST', 'url': {'path': ['r']}},
-             'event': [{'listen': 'test', 'script': {'exec': ['pm.test("s", () => 1);']}}]}]}
-        self.spec_file('contracts/api.postman_collection.json', json.dumps(coll))
-        self.assertPasses(aidlc.check(self.spec, 'accepted'))
-
 
 class PlannedGateTest(Base):
     def plan(self, text, **meta):
@@ -510,22 +493,24 @@ class PlannedGateTest(Base):
             'RFD-2 is not covered': self.ticket('T1', covers='RFD-1'),
             'dependency cycle': self.ticket('T1', covers='RFD-1', depends='T2')
                                 + self.ticket('T2', covers='RFD-2', depends='T1'),
-            'may run at the same time': self.ticket('T1', covers='RFD-1', files='src/a.py')
-                                        + self.ticket('T2', covers='RFD-2', files='src/**'),
         }
         for needle, text in cases.items():
             self.assertFails(self.plan(text), needle)
 
+    def test_two_tasks_that_share_files_are_no_longer_a_plan_error(self):
+        text = self.ticket('T1', covers='RFD-1', files='src/a.py') + self.ticket('T2', covers='RFD-2', files='src/**')
+        self.assertPasses(self.plan(text))
+
 
 class NextTest(Base):
-    def test_batches_respect_dependencies_and_files(self):
+    def test_next_lists_the_ready_tasks_in_order(self):
         self.planned_ready()
         code, payload = self.cli_json('next', 'refunds')
-        self.assertEqual([[t['id'] for t in batch] for batch in payload['batches']], [['T1']])
+        self.assertEqual(payload['ready'], ['T1'])
         self.assertEqual(self.cli('task-done', 'refunds', 'T1')[0], 0)
         _, payload = self.cli_json('next', 'refunds')
-        self.assertEqual([[t['id'] for t in batch] for batch in payload['batches']], [['T2']])
-
+        self.assertEqual(payload['ready'], ['T2'])
+        self.assertNotIn('batches', payload)
 
 class BuildingGateTest(Base):
     def test_needs_a_feature_branch_and_binds_it(self):

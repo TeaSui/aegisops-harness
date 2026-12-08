@@ -62,7 +62,6 @@ The integrating (main) session writes every file. `aidlc advance` edits README `
 |---|---|---|
 | `README.md` | frontmatter, one-line index, `## Traceability` (written by the promote step) | every spec |
 | `spec.md` | Goal, Context, Constraints (incl. `### Security`), Acceptance Criteria (criterion n = `<KEY>-n`), Non-Goals | every spec; a pasted one is saved verbatim |
-| `contracts/` | OpenAPI with its generated Postman collection, AsyncAPI or JSON Schema with examples | external contract change |
 | `plan.md` / `tasks.md` | approach, trade-offs, files, sequencing / atomic tasks with a done check each (skill `plan`) | every spec |
 | `PROGRESS.md` | Decided / Surprises / Done / Next: the handoff between sessions | every spec |
 | `review.md` / `ship.md` | checklist and findings / GO-NO-GO, version, checks, rollback, post-release verification, Learn (skill `ship`) | before `reviewed` / `shipped` |
@@ -82,8 +81,6 @@ plan_approved_by: <name> (<date>)   # written by `aidlc approve --plan`
 source_revision: [<repo>@<sha>, ...] # set on promotion; one per affected repo
 docs_promoted: YYYY-MM-DD           # set by upgrade-service-docs once the living docs were updated
 superseded_by: <slug>                # set on the old spec when a new one replaces it; its status stays shipped
-contract: external                  # none only if no consumer outside the module; omitted = auto-detect from contracts/
-contract_source: <path>             # optional: OpenAPI file for the compatibility check
 breaking: approved                  # optional: breaking change explicitly approved
 updated: YYYY-MM-DD
 ---
@@ -95,7 +92,7 @@ Only `aidlc advance` changes `status:`; never edit it by hand.
 1. **Propose.** `aidlc init`; the main session writes the spec.
 2. **Accept.** Only explicit user/team approval of the spec text, recorded by `aidlc approve` (an edit afterwards needs a new one); the plan has its own (`--plan`). Implementers use `accepted`+ specs (`proposed` only if the dispatch says so).
 3. **Decide.** A decision that outlives the change → ADR, linked from the spec. A smaller build-time decision → `Decided` in `PROGRESS.md`.
-4. **Implement.** Implementers apply the accepted `contracts/` delta to the authoritative contract source (§6.4). They never rewrite spec files; contradictions found in code → `DONE_WITH_CONCERNS`.
+4. **Implement.** Implementers apply the accepted interface change to the authoritative contract source (§6.4). They never rewrite spec files; contradictions found in code → `DONE_WITH_CONCERNS`.
 5. **Promote.** After merge, `/aegisops-harness:upgrade-service-docs <service> <feature>` folds verified behaviour into living files, appends active security rules to the living register as `<feature>/SEC-1`, writes `## Traceability`, sets `source_revision` (must contain the change: `git merge-base --is-ancestor`) and `docs_promoted`. The spec stays `shipped` (there is no later stage) and `PROGRESS.md` Done records the promotion. Never rewrite intent to match what shipped. Not merged yet → keep status, report it.
 6. **Supersede.** New slug; old README gets `superseded_by`; its rules are retired in the register.
 
@@ -103,7 +100,7 @@ Only `aidlc advance` changes `status:`; never edit it by hand.
 
 1. **Owning scope.** Service root for single-service work; system root = nearest ancestor with `docs/00-overview/`, else with ≥ 2 service roots. Only authorized scopes. Unversioned system root over separate repos → say so (cross-service specs cannot ride a branch).
 2. **Reuse beats default.** Write to an existing equivalent location (`docs/security/`, `docs/decisions/`, `openapi/`, module READMEs, …) and return that path. Never migrate, rename or duplicate docs unless asked.
-3. **One writer per file** (§2–§4); everyone else reads and cites. External contract → `scripts/check-contract.py` passes on `contracts/` before implementation.
+3. **One writer per file** (§2–§4); everyone else reads and cites.
 4. **Authoritative contract source.** Contract-first: the schema folder the build consumes (`api/`, `openapi/`, `proto/`). Code-first (springdoc, NestJS, FastAPI): the code, with `api-contracts.md` linking the generated spec. Prose links, never re-types, schemas.
 5. **Glossary.** Top-scope `GLOSSARY.md` (system root, or repo root for single repos; an existing `glossary.md` or `CONTEXT.md` is it): domain terms only, written during grilling. ADRs in `docs/adr/NNNN-<slug>.md`, only for hard-to-reverse, surprising, real trade-offs. Per-service entities in `data-model.md`; cross-service in `03-cross-cutting/shared-concepts.md`.
 6. **`/aegisops-harness:fix`** creates no spec folder; if it changes documented behaviour, update the living file in the same change.

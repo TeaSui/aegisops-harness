@@ -45,7 +45,6 @@ GATES = (
     ('rules-loader.py', 'session start, resume, clear, compact', 'loads `rules/*.md` into the session (a plugin has no rules component)'),
     ('spec-guard.py', 'Edit / Write', 'an approved spec.md or plan.md is not edited in place: ask the user, `advance --back`, then approve again (ticking a box and the ship Learn amendment pass)'),
     ('tdd-gate.py', 'Edit / Write', 'first production edit needs a failing test run first (asks once)'),
-    ('contract-gate.py', 'Edit / Write / Bash', 'external API contract must pass check-contract.py (advisory)'),
     ('security-gate.py', 'git commit / push (any spelling)', 'blocked while gitleaks finds a secret'),
     ('ship-gate.py', 'merging a PR (gh, API call or GitHub MCP)', 'blocked until the branch\'s spec passes the '
      '`shipped` gate'),
@@ -150,7 +149,7 @@ def render():
     out += ['', '## Gates (on in every session)', '', '| Hook | Fires on | Effect |', '|---|---|---|']
     out += [f'| `hooks/{script}` | {event} | {effect} |' for script, event, effect in GATES]
     out += ['', '## Files one feature leaves behind', '', '| File | Read it? | What |', '|---|---|---|',
-            '| `docs/specs/<feature>/spec.md` | yes | what and why: goal, constraints, security, criteria, contracts |',
+            '| `docs/specs/<feature>/spec.md` | yes | what and why: goal, constraints, security, criteria |',
             '| `docs/specs/<feature>/plan.md`, `tasks.md` | when planning | approach, trade-offs; the tasks and their order |',
             '| the pull request | yes | the change, the threats checked, the review |',
             '| `README.md`, `review.md`, `ship.md` in the spec folder | no | state and what the gates check |',

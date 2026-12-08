@@ -33,7 +33,6 @@ def _load(name, path):
 
 
 _tdd = _load('aidlc_tdd_gate', HERE.parent / 'hooks' / 'tdd-gate.py')
-_contract = _load('aidlc_check_contract', HERE / 'check-contract.py')
 
 CODE_EXT = tuple(_tdd.CODE_EXT) + ('.feature', '.sql', '.proto', '.graphql')  # test files for traceability
 TEST_PATH = _tdd.TEST_PATH

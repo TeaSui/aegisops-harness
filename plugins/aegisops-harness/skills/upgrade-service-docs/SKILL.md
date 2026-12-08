@@ -10,7 +10,7 @@ Promote a merged change into the living docs and record it on its spec: the step
 ## Ownership
 - **Change:** `$ARGUMENTS`. If it is missing, infer it from the current branch or the specs at `shipped` in `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/aidlc.py" status`. Ask only if several remain.
 - **Layout:** read `${CLAUDE_PLUGIN_ROOT}/references/documentation-layout.md` first. It owns the trees (§2, §3), the spec folder (§4) and root resolution (§6.1).
-- **This command owns** the living files and the lifecycle fields of the spec's `README.md`. It never edits the spec's `spec.md`, `plan.md`, `tasks.md`, `contracts/`, `review.md`, `ship.md` or ADRs; it only adds a line to `PROGRESS.md` Done.
+- **This command owns** the living files and the lifecycle fields of the spec's `README.md`. It never edits the spec's `spec.md`, `plan.md`, `tasks.md`, `review.md`, `ship.md` or ADRs; it only adds a line to `PROGRESS.md` Done.
 
 ## Steps
 1. **Resolve** the service root, the system root and the spec folder. With no spec (`/aegisops-harness:fix`), skip steps 2, 3 and 7 and compare the code changes with the living docs directly.

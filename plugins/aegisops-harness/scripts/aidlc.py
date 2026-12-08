@@ -6,7 +6,7 @@ CLI: python3 scripts/aidlc.py <command> [--json] [--repo DIR]   exit 0 pass, 1 g
   check SPEC [--to STAGE]                  run a gate (default: the next stage's), also for a stage already reached
   advance SPEC STAGE [--back] [--reason T] move forward one stage when its gate passes (`verified` runs the pinned
                                            suite itself); --back --reason moves back
-  next SPEC                                ready tasks in conflict-free parallel batches
+  next SPEC                                the tasks that are ready (every dependency done), in order
   task-done SPEC T<n>                      mark the task done once its checks are ticked (runs no test)
   verify SPEC                              run the command pinned in .aidlc.json now (the full suite, once), JUnit per criterion
   approve SPEC [--plan] [--by NAME] [--delegated]

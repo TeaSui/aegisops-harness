@@ -4,7 +4,7 @@
 
 [How it works (one page)](HOW-IT-WORKS.md) · [Changelog](CHANGELOG.md) (the version is in `plugins/aegisops-harness/.claude-plugin/plugin.json`) · MIT
 
-A workflow starts when you run one of its commands. The skills are model-invocable (their one-line descriptions are in every session): `aidlc` invokes each stage with the Skill tool, the stage skills say they run only when you asked for that stage or `aidlc` runs it, and the two docs commands stay user-started. Every stage ends at an `aidlc` gate. The hooks are on in every session: the rules loader, the secret scan, the TDD reminder, the contract gate, the spec guard and the ship gate with the approve guard.
+A workflow starts when you run one of its commands. The skills are model-invocable (their one-line descriptions are in every session): `aidlc` invokes each stage with the Skill tool, the stage skills say they run only when you asked for that stage or `aidlc` runs it, and the two docs commands stay user-started. Every stage ends at an `aidlc` gate. The hooks are on in every session: the rules loader, the secret scan, the TDD reminder, the spec guard and the ship gate with the approve guard.
 
 **What enforces what.** Prompts advise. Hooks and local gates are a guard rail for the default path: they read files the session itself can write. Enforcement is `aidlc ci` as a required status check on a protected branch: it re-runs the pinned suite on the pull request head, proves the suite goes red without the change, and trusts no stored log. See [Enforce it in CI](#-enforce-it-in-ci).
 
@@ -43,7 +43,7 @@ Releases are driven by `version` in `plugins/aegisops-harness/.claude-plugin/plu
 | `gh` (GitHub) or Bitbucket Cloud credentials | Opening, checking and merging PRs (`scripts/pr.py`), the ship gate |
 | `.claude/rules/` in the target repository | The project's rules, in Claude Code's own folder (`aidlc rules init` writes `conventions.md`, `incidents.md`, `do-not-review.md`; never overwrites). Claude Code loads them into every session; `spec`, `plan`, `build` and the reviewer hold the work to them. Write each rule as a lesson (what, why, what instead). `CLAUDE.md` is Claude Code's own `/init`. |
 | `.aidlc.json` in the target repository | Pins the verify command the gates trust (`aidlc config init`, `--stack java|node|go|rust|php|python` for a starting point, with `--lint`, `--secrets` and `--mutation` naming the guardrails the command runs); without it `aidlc verify` stops |
-| `ruby` (optional) | Full YAML parsing in `tools/check-setup.py` and `scripts/check-contract.py` (when PyYAML is absent) |
+| `ruby` (optional) | Full YAML parsing in `tools/check-setup.py` (when PyYAML is absent) |
 
 ### Bitbucket Cloud
 
@@ -113,10 +113,10 @@ Claude Code has no `rules/` component for a plugin (only a project's own `.claud
 |---|---|---|
 | `rules/` | What is always true, in any stage; short, each rule with its why and what to do instead (4 KB budget) | authority, evidence, execution, spec-integrity, stop-and-ask |
 | `skills/` | A procedure with steps, one stage or task; user-started ones (`disable-model-invocation`) are the former commands | the six stages, `aidlc`, `approve`, `fix`, `test-driven-development`, `generate-service-docs`, `upgrade-service-docs` |
-| `hooks/` | What a script can refuse deterministically | TDD, secrets, contract, spec guard, ship and approve guard |
+| `hooks/` | What a script can refuse deterministically | TDD, secrets, spec guard, ship and approve guard |
 | `agents/` | A role that needs its own context | `aegisops-harness:code-reviewer` (review and readiness) |
 | `references/` | Data read on demand | documentation layout, security checklist |
-| `scripts/` | Code the skills run | `aidlc`, `pr.py`, `api-sync.py`, ... |
+| `scripts/` | Code the skills run | `aidlc`, `pr.py`, ... |
 
 A rule a hook can enforce is a hook (the spec guard); a rule only judgement can hold is a rule.
 

@@ -84,13 +84,12 @@ def cmd_next(args):
     if not tasks or failed(findings):
         findings = findings or (spec.missing('tasks.md') if tasks is None
                                 else plan_findings([], None, spec.label('tasks.md')))
-        return finding_result(findings, {'spec': spec.repo.rel(spec.dir), 'batches': []})
-    groups = batches(tasks)
-    lines = [f'batch {i}: ' + ', '.join(f'{t["id"]} ({", ".join(t["files"]) or "files not declared, runs alone"})' for t in g)
-             for i, g in enumerate(groups, 1)]
-    if not groups:
+        return finding_result(findings, {'spec': spec.repo.rel(spec.dir), 'ready': []})
+    ready = ready_tasks(tasks)
+    lines = [f'{t["id"]}: {t["title"]}' for t in ready]
+    if not ready:
         lines = ['all tasks are done'] if all(t['done'] for t in tasks) else ['no task is ready (open dependencies)']
-    return 0, {'spec': spec.repo.rel(spec.dir), 'batches': groups}, lines
+    return 0, {'spec': spec.repo.rel(spec.dir), 'ready': [t['id'] for t in ready]}, lines
 
 
 def _clear_reports(config):
@@ -548,7 +547,6 @@ status: proposed
 key: {key}
 branch:
 security: required
-contract: none
 approved_by:
 plan_approved_by:
 updated: {today}
@@ -603,7 +601,7 @@ Covers: {key}-1..{key}-3
 Status: ready-for-agent        (aidlc task-done sets: done)
 - [ ] <done check: an objective result>
 Test: <a test or command>      (the unit command for red and green)
-Files: <glob>, <glob>          (optional: needed to run tasks in parallel; at most 3 files across layers)
+Files: <glob>, <glob>          (optional: what the task touches; the gate warns past 3 files across layers)
 -->
 """
 PROGRESS_SKELETON = """# Progress — {slug}

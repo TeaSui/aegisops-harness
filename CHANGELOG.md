@@ -1,5 +1,21 @@
 # Changelog
 
+## 9.0.0 — 2026-12-08
+
+The plugin loses what the book does not ask for and what no real service has proved. Everything removed is in the tag `v8.8.0`.
+
+### Breaking
+- **The contract machinery is gone:** `scripts/check-contract.py` (the contract gate on `contracts/`), `hooks/contract-gate.py`, `scripts/api-sync.py` (OpenAPI and Postman made from the running service), `scripts/gen-postman.py`, and the `api` block of `.aidlc.json`, with their three test files (about 1,050 lines of code, 970 of tests). Why: the book's spec has no contract section, the code leaned on Spring (`server.port`, springdoc), it had never run against a real service, and a contract gate is a CI guardrail the repository's own tool (oasdiff, Pact, a schema linter) does better; name it in `verify.guardrails` or the pinned command. A spec still states each interface once under Context, with where its contract lives.
+- README `contract:` and `contract_origin:` are no longer written or read; an old README that has them is untouched.
+- `aidlc next` lists the ready tasks in order (`ready: [ids]` in JSON) instead of conflict-free parallel batches, and two tasks that share `Files:` are no longer a plan error. `Files:` stays as information, and the split warning (more than 3 files across layers) stays. Why: the build runs one task at a time (`rules/execution.md`); the batching served a parallelism the plugin did not use.
+- `spec` has five steps: the contract-files step is gone, the approval stop is step 5 (`aidlc` says "steps 3 and 5").
+
+### Compatibility
+- A `.aidlc.json` with an `api` block still reads; `aidlc` warns that the block was removed and is ignored.
+
+### Kept on purpose
+- `generate-service-docs` and `upgrade-service-docs` (living docs), `pr.py` with both GitHub and Bitbucket, and `tdd-gate` (a reminder, once per session: the proof is `verify`).
+
 ## 8.8.0 — 2026-12-08
 
 The plugin audited against Claude Code's own components: each piece of content moved to where its job is.
