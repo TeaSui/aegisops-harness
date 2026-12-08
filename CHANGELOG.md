@@ -14,6 +14,7 @@ The plugin audited against Claude Code's own components: each piece of content m
 - The 8.2.0 test that forbade any SessionStart hook now allows exactly the rules loader: no bootstrap, no snapshot, no table is injected.
 
 ### Known limit
+- The spec guard is a guard rail, not a seal: at `reviewed` it lets any spec.md or plan.md edit through (the ship Learn amendment needs it), the engine stores no hash of what was approved, so a silent edit there is not detected; a box tick is accepted on any checkbox line, not only a criterion.
 - The rules are advice the model reads once per session; only the spec guard (and the existing gates) enforce. A long session can drift from a rule; compaction reloads them.
 - The loader injects in every session where the plugin is enabled, in any repository: 3.9 KB of context, headed "for work under this plugin; ignore them elsewhere".
 - Plugin agents ignore `hooks` and `permissionMode` (Claude Code's security rule), so the reviewer relies on its prompt, not on a hook.

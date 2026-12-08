@@ -2,6 +2,7 @@
 is loaded by a SessionStart hook, and a spec-guard hook enforces the one rule a file can enforce.
 Run: python3 -m unittest tests.test_rules_loader -v
 """
+import importlib.util
 import json
 import os
 import pathlib
@@ -138,6 +139,14 @@ class SpecGuardTest(unittest.TestCase):
         self.assertEqual(self.edit(folder / 'spec.md', env={'AEGISOPS_HARNESS_SPEC_GUARD': 'off'}).returncode, 0)
         bad = subprocess.run([sys.executable, str(GUARD)], input='nope', capture_output=True, text=True)
         self.assertEqual(bad.returncode, 0)
+
+    def test_its_stages_are_the_engines(self):
+        sys.path.insert(0, str(PLUGIN / 'scripts'))
+        from aidlc_lib.core import STAGES as engine  # noqa: E402
+        spec = importlib.util.spec_from_file_location('spec_guard', GUARD)
+        guard = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(guard)
+        self.assertEqual(tuple(guard.STAGES), tuple(engine))
 
     def test_it_is_registered_on_the_file_edit_tools(self):
         hooks = json.loads((PLUGIN / 'hooks' / 'hooks.json').read_text())['hooks']['PreToolUse']
