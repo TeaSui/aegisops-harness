@@ -34,23 +34,4 @@ A `pass` with no evidence is a rubber stamp: each `pass` names the file:line or 
 Numbering continues across rounds (`R<next>`). `blocker`: wrong behaviour, a missing acceptance, a vacuous test, a security hole. `warning`: likely to bite later. `nit`: taste; at most five, and none when taste only. No findings: write `No findings.` under Findings. Then a last line, `Verdict: APPROVE` (no open blocker) or `Verdict: REQUEST_CHANGES`. Round 2: review only the fix diff and the findings still open. Do not praise, summarise the change or repeat the spec.
 
 ## Readiness mode
-When the request says `mode: readiness`, you review the plan before any code exists: no diff, no tests to run. Read `spec.md`, `plan.md`, `tasks.md`, the code the plan names, and the project conventions. Same stance: assume it is not ready. Answer every item, `pass` or `fail`, with evidence (a criterion ID, a task ID or file:line):
-- criteria: each acceptance criterion is observable and decidable by a test or a named check, matches its `Verify:` value, and has no word that cannot be measured ("fast", "secure", "handles"); each Constraint and Non-Goal is clear enough to be broken.
-- plan: every criterion has an approach in `plan.md`; every trade-off without a clear winner is decided; the plan agrees with how the files it names already work (you opened them); no step needs a decision the spec leaves open.
-- tasks: every criterion is covered, each task fits one session, each done check names the test that proves it, and the order follows what each task needs.
-- security: only when the spec has a trust boundary: its `### Security` constraints appear in the plan and in a task's done check; otherwise `n.a.` and one line why.
-
-Output exactly:
-```
-## Readiness
-- criteria: pass|fail — <evidence>
-- plan: pass|fail — <evidence>
-- tasks: pass|fail — <evidence>
-- security: pass|fail|n.a. — <evidence>
-
-## Findings
-- [ ] P1 (blocker|warning): <spec.md|plan.md|tasks.md>:<line> — <one-line fix>
-
-Verdict: READY
-```
-`Verdict: READY` (no open blocker) or `Verdict: NOT_READY`. No findings: `No findings.` with the evidence above. The result goes to the planner, not review.md: it is not a review round and does not count against the two code rounds.
+When the request says `mode: readiness`, read `${CLAUDE_PLUGIN_ROOT}/references/readiness-review.md` and follow it instead of the review mode above: you judge a plan before any code exists.

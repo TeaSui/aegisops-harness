@@ -130,7 +130,8 @@ class EvidenceAndCourseCorrectionTest(unittest.TestCase):
 
     def test_build_amends_a_wrong_spec_through_approval(self):
         text = self.text('skills', 'execute', 'SKILL.md')
-        self.assertIn('advance <f> proposed --back --reason', text)
+        self.assertIn('references/amend-spec.md', text)
+        self.assertIn('advance <f> proposed --back --reason', text + (PLUGIN / 'references' / 'amend-spec.md').read_text())
         self.assertIn('Never edit spec.md or plan.md in place', text)
 
     def test_plan_gets_a_readiness_review_before_the_approval_stop(self):
@@ -138,15 +139,15 @@ class EvidenceAndCourseCorrectionTest(unittest.TestCase):
         self.assertIn('Readiness review', plan)
         self.assertLess(plan.index('Readiness review'), plan.index('**Approval stop'))
         self.assertIn('mode: readiness', plan)
-        agent = self.text('agents', 'code-reviewer.md')
-        self.assertIn('## Readiness mode', agent)
+        self.assertIn('references/readiness-review.md', self.text('agents', 'code-reviewer.md'))
+        mode = (PLUGIN / 'references' / 'readiness-review.md').read_text()
         for item in ('criteria', 'plan', 'tasks'):
-            self.assertIn(f'- {item}:', agent.split('## Readiness mode')[1], item)
-        self.assertIn('Verdict: READY', agent)
-        self.assertIn('NOT_READY', agent)
+            self.assertIn(f'- {item}:', mode, item)
+        self.assertIn('Verdict: READY', mode)
+        self.assertIn('NOT_READY', mode)
 
     def test_readiness_mode_reads_no_diff_and_writes_no_review_md(self):
-        mode = self.text('agents', 'code-reviewer.md').split('## Readiness mode')[1]
+        mode = (PLUGIN / 'references' / 'readiness-review.md').read_text()
         self.assertIn('no diff', mode)
         self.assertIn('not review.md', mode)
 

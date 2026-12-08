@@ -36,13 +36,9 @@ Three runs per change: red and green on the new test only (the task's `Test:` co
 
 Cannot see how to test it: write the wished-for API and the assertion first. Ask the user only when the expected behavior is theirs to decide, listing the approaches tried.
 
-## Implementation already written
+## Edge cases
 
-Keep it. Write the test from the requirement and show it failing against the pre-change behavior: in an isolated copy or worktree, or by temporarily reversing only your own known patch (keep a recoverable copy including untracked files; restore it after). Never recover with a blanket delete, reset or checkout. With interleaved edits or unclear provenance use an isolated reproduction; if red cannot be established safely, report that, and never present a passing-only test as a red-green cycle.
-
-## Mocks
-
-Assert real behavior, never that a mock was called; mock only the slow or external layer, with data that mirrors the real schema. Mock setup that outweighs the test means an integration test fits better.
+Implementation already written before the test, or mocks that outweigh the test: `${CLAUDE_PLUGIN_ROOT}/references/tdd-edge-cases.md`. In short: write the test from the requirement and show it failing against the pre-change behavior; assert real behavior, never that a mock was called.
 
 ## Done when
 
