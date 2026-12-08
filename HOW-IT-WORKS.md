@@ -61,7 +61,7 @@ Setup for the last row, once per repository: `aidlc config init` (pins the verif
 | Hook | Fires on | Effect |
 |---|---|---|
 | `hooks/rules-loader.py` | session start, resume, clear, compact | loads `rules/*.md` into the session (a plugin has no rules component) |
-| `hooks/spec-guard.py` | Edit / Write | an approved spec.md or plan.md is not edited in place: back through `advance --back`, then approve again |
+| `hooks/spec-guard.py` | Edit / Write | an approved spec.md or plan.md is not edited in place: ask the user, `advance --back`, then approve again (ticking a box and the ship Learn amendment pass) |
 | `hooks/tdd-gate.py` | Edit / Write | first production edit needs a failing test run first (asks once) |
 | `hooks/contract-gate.py` | Edit / Write / Bash | external API contract must pass check-contract.py (advisory) |
 | `hooks/security-gate.py` | git commit / push (any spelling) | blocked while gitleaks finds a secret |

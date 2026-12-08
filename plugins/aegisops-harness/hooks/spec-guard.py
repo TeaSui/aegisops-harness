@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """PreToolUse hook (Edit|Write|MultiEdit): spec.md and plan.md are not edited in place once approved.
 
-`spec.md` is editable while the spec is `proposed`; `plan.md` while it is `proposed` or `accepted`. Later, a change goes
-through the gate: `aidlc advance <spec> proposed|accepted --back --reason "..."`, edit, approve again (rules/
-spec-integrity.md). A guard rail for the default path: it reads the README the session can also write, and it does not
+`spec.md` is editable while the spec is `proposed` (or `reviewed`, see below); `plan.md` while it is `proposed`,
+`accepted` or `reviewed`. Later, a change goes through the gate: ask the user, then `aidlc advance <spec> proposed|accepted
+--back --reason "..."`, edit, approve again (rules/spec-integrity.md). Two things pass at any stage: ticking an acceptance
+box (`- [ ]` to `- [x]`, review step 6), and the ship stage's Learn amendment at `reviewed`, which `aidlc approve` records
+again (skills/ship). An unknown status fails open (the engine reports it). A guard rail for the default path: it reads the README the session can also write, and it does not
 see a shell redirect. Off with AEGISOPS_HARNESS_SPEC_GUARD=off. Fails open on anything it cannot read.
 """
 import json
@@ -13,7 +15,9 @@ import re
 import sys
 
 TARGET = re.compile(r'(?:^|/)docs/specs/([^/]+)/(spec|plan)\.md$')
-EDITABLE = {'spec': ('proposed',), 'plan': ('proposed', 'accepted')}
+STAGES = ('proposed', 'accepted', 'planned', 'building', 'verified', 'reviewed', 'shipped')
+EDITABLE = {'spec': ('proposed', 'reviewed'), 'plan': ('proposed', 'accepted', 'reviewed')}
+BOX = re.compile(r'^(\s*[-*+]\s+\[)[ xX](\])', re.M)
 BACK = {'spec': 'proposed', 'plan': 'accepted'}
 
 
@@ -25,6 +29,22 @@ def status(readme):
     block = re.match(r'\A---\n(.*?)\n---', text, re.S)
     found = re.search(r'(?m)^status:\s*(\S+)', block.group(1)) if block else None
     return found.group(1).strip('\'"').lower() if found else 'proposed'
+
+
+def box_toggle_only(tool, tin, path):
+    """True when the edit changes nothing but acceptance-box characters."""
+    flat = lambda text: BOX.sub(r'\1?\2', text)
+    if tool == 'Write':
+        try:
+            old = pathlib.Path(path).read_text(encoding='utf-8')
+        except OSError:
+            return False
+        new = str(tin.get('content', ''))
+        return old != new and flat(old) == flat(new)
+    edits = tin.get('edits') if tool == 'MultiEdit' else [tin]
+    edits = [e for e in edits or [] if isinstance(e, dict)]
+    pairs = [(str(e.get('old_string') or ''), str(e.get('new_string') or '')) for e in edits]
+    return bool(pairs) and all(old and old != new and flat(old) == flat(new) for old, new in pairs)
 
 
 def main():
@@ -39,11 +59,13 @@ def main():
         return 0
     slug, kind = match.groups()
     current = status(pathlib.Path(path).parent / 'README.md')
-    if current is None or current in EDITABLE[kind]:
+    if current is None or current not in STAGES or current in EDITABLE[kind]:
+        return 0
+    if kind == 'spec' and box_toggle_only(payload.get('tool_name'), payload.get('tool_input') or {}, path):
         return 0
     sys.stderr.write(
-        f'spec-guard: {kind}.md of {slug} is approved ({current}); an approval covers the text it approved. To change it: '
-        f'python3 "${{CLAUDE_PLUGIN_ROOT}}/scripts/aidlc.py" advance {slug} {BACK[kind]} --back --reason "<why>", edit, '
+        f'spec-guard: {kind}.md of {slug} is approved ({current}); an approval covers the text it approved. To change it, '
+        f'ask the user, then run python3 "${{CLAUDE_PLUGIN_ROOT}}/scripts/aidlc.py" advance {slug} {BACK[kind]} --back --reason "<why>", edit, '
         f'approve again (rules/spec-integrity.md). Off with AEGISOPS_HARNESS_SPEC_GUARD=off.\n')
     return 2
 

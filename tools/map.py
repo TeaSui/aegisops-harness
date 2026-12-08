@@ -43,7 +43,7 @@ SUPPORT = (
 # Hook script → what it does to the session (one line each; the script's docstring has the detail).
 GATES = (
     ('rules-loader.py', 'session start, resume, clear, compact', 'loads `rules/*.md` into the session (a plugin has no rules component)'),
-    ('spec-guard.py', 'Edit / Write', 'an approved spec.md or plan.md is not edited in place: back through `advance --back`, then approve again'),
+    ('spec-guard.py', 'Edit / Write', 'an approved spec.md or plan.md is not edited in place: ask the user, `advance --back`, then approve again (ticking a box and the ship Learn amendment pass)'),
     ('tdd-gate.py', 'Edit / Write', 'first production edit needs a failing test run first (asks once)'),
     ('contract-gate.py', 'Edit / Write / Bash', 'external API contract must pass check-contract.py (advisory)'),
     ('security-gate.py', 'git commit / push (any spelling)', 'blocked while gitleaks finds a secret'),

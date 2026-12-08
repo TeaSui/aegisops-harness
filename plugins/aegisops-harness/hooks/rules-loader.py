@@ -31,7 +31,8 @@ def main():
             continue
     if not parts:
         return 0
-    context = 'AegisOps-Harness rules (always on, from the plugin):\n\n' + '\n\n'.join(parts)
+    context = ('AegisOps-Harness rules, for work under this plugin (`aidlc`, `docs/specs/`, its stages); ignore them elsewhere:\n\n'
+               + '\n\n'.join(parts))
     print(json.dumps({'hookSpecificOutput': {'hookEventName': 'SessionStart', 'additionalContext': context}}))
     return 0
 
