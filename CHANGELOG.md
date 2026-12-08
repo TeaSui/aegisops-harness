@@ -7,6 +7,9 @@
 - **`CLAUDE.md` imports it.** Claude Code loads `CLAUDE.md` at startup, not `AGENTS.md`, so the skills create a `CLAUDE.md` holding only `@AGENTS.md`, or add that one line to an existing one and say so; nothing else in it changes. The index stays readable by the other agents that read `AGENTS.md`.
 - `learn` step 5 names the refresh as the next session's first read.
 
+### Added (rule)
+- **`rules/execution.md`: never patch around wrong code, rewrite it.** Outdated or wrong code the task must touch is rewritten as well as possible, inside the spec's scope, with the behaviour that must stay pinned by a test first; no flag, special case, wrapper, shim or dead code beside it. The rules' budget is 4.5 KB (was 4 KB).
+
 ### Removed
 - **`verify.unit` and `config init --unit`.** One pinned command, `verify.cmd`, runs the full suite (every kind of test the repository has) once at verify. Red and green run the task's `Test:`, narrowed to its own tests. `verify.unit` in an old `.aidlc.json` is ignored with a warning; the stack presets no longer write it.
 - `aidlc verify` prints each `Verify: test` criterion with its passing tests and the run's totals.

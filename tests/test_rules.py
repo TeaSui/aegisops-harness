@@ -103,7 +103,7 @@ class RulesCopyTest(Base):
         self.assertIn('aegisops-evidence.md', payload['updated'])
 
     def test_the_rules_are_few_and_short_because_every_session_of_the_project_reads_them(self):
-        self.assertLessEqual(sum(p.stat().st_size for p in PLUGIN_RULES), 4096)
+        self.assertLessEqual(sum(p.stat().st_size for p in PLUGIN_RULES), 4608)
 
     def test_init_of_a_spec_warns_when_the_plugin_rules_are_missing_or_stale(self):
         self.cli('rules', 'init')
