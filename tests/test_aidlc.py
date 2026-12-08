@@ -822,7 +822,7 @@ class LearnedGateTest(Base):
         for bad in ('<answer>', 'n/a', 'None.', 'TBD', 'nothing'):
             self.spec_file('learn.md', LEARN.replace('- Checks: none wrong.', f'- Checks: {bad}'))
             self.assertTrue(any('"Checks:" answer' in m for m in self.fails(aidlc.check(self.spec, 'learned'))), bad)
-        self.spec_file('learn.md', LEARN.replace('- Checks: none wrong.', '- Checks: none wrong, the done-checks held.'))
+        self.spec_file('learn.md', LEARN.replace('- Checks: none wrong.', '- Checks: use Vec<T> here, the done-checks held.'))
         self.assertPasses(aidlc.check(self.spec, 'learned'))
 
     def test_it_does_not_ask_the_provider_for_ci_after_the_merge(self):

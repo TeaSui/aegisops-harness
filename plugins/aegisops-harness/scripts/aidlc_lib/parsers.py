@@ -496,7 +496,7 @@ def learn_findings(answers, label):
     for item in LEARN_ITEMS:
         if item not in answers:
             findings.append(fail(f'{label}: the "{item.title()}:" answer is missing (`- {item.title()}: <answer>`)'))
-        elif not re.search(r'\w', answers[item]) or re.search(r'<[^>]*>', answers[item]) \
+        elif not re.search(r'\w', answers[item]) or re.fullmatch(r'<[^>]*>\W*', answers[item].strip()) \
                 or re.fullmatch(r'(?:n/?a|none|nothing|no|yes|tbd|todo)\W*', answers[item].strip(), re.I):
             findings.append(fail(f'{label}: the "{item.title()}:" answer is empty or a placeholder (a shrug is not an answer: '
                                  'say "none" and why)'))
