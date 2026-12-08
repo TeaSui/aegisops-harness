@@ -10,6 +10,15 @@ The plugin loses what the book does not ask for and what no real service has pro
 - `aidlc next` lists the ready tasks in order (`ready: [ids]` in JSON) instead of conflict-free parallel batches, and two tasks that share `Files:` are no longer a plan error. `Files:` stays as information, and the split warning (more than 3 files across layers) stays. Why: the build runs one task at a time (`rules/execution.md`); the batching served a parallelism the plugin did not use.
 - `spec` has five steps: the contract-files step is gone, the approval stop is step 5 (`aidlc` says "steps 3 and 5").
 
+### The six stages of the book (ch. 6)
+The lifecycle is now the book's loop, Specify, Plan, Execute, Verify, Integrate, Learn; before, it had `review` and `ship` stages the book does not have.
+- **Skills:** `spec` → `specify`, `build` → `execute`, `ship` → `integrate`; `review` is folded into `verify` (the book's Verify holds both layers of ch. 8: the deterministic gates, then the fresh-context review); `learn` is new. `/aegisops-harness:aidlc`, `fix` and the docs skills keep their names.
+- **Statuses:** `proposed → specified → planned → executing → verified → integrated → learned`. `accepted` is `specified`, `building` is `executing`, `reviewed` is gone (`advance verified` now also needs `review.md`: four checklist items, no open blocker, `Verdict: APPROVE`), `shipped` is `integrated`, and `learned` is new. An old README with `accepted`, `building`, `reviewed` or `shipped` needs its `status:` set by hand.
+- **Files:** `ship.md` is `integrate.md` (GO, checks, rollback, post-release verification; no Learn section). `learn.md` holds the five answers (`Spec:`, `Plan:`, `Checks:`, `Rules:`, `Next:`); `advance learned` needs them after the merge and does not re-run the earlier gates (the PR's CI is gone), and it warns when `docs_promoted:` is not set.
+- **Learn is a stage** (the book: "the phase most teams skip"): after the merge it amends the spec through approval (the spec guard lets that edit through at `integrated`), writes the lesson to `.claude/rules/`, queues the next scope, and calls `upgrade-service-docs`.
+- **Integrate** now says the book's human review: a person reads the PR with the spec; what they reject goes back to Specify, Plan or Execute.
+- `hooks/ship-gate.py` is `hooks/integrate-gate.py` and `AEGISOPS_HARNESS_SHIP_GATE` is `AEGISOPS_HARNESS_INTEGRATE_GATE`; `aidlc ci --require` is `verified` or `none` (default `verified`, the old `reviewed`), and so is the `require` input of the `aidlc-gate` action.
+
 ### Compatibility
 - A `.aidlc.json` with an `api` block still reads; `aidlc` warns that the block was removed and is ignored.
 

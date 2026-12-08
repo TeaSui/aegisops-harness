@@ -8,9 +8,9 @@ inputs:
     required: false
     default: ""
   require:
-    description: Stage a spec bound to the branch must have reached (reviewed, verified or none).
+    description: Stage a spec bound to the branch must have reached (verified or none).
     required: false
-    default: reviewed
+    default: verified
   timeout:
     description: Seconds each run of the verify command may take.
     required: false

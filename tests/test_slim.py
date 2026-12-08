@@ -40,7 +40,7 @@ class RemovedStaysRemovedTest(unittest.TestCase):
         self.assertNotIn('api', config)
 
     def test_next_has_no_batches_and_the_skills_do_not_promise_them(self):
-        self.assertNotIn('batch', (PLUGIN / 'skills' / 'build' / 'SKILL.md').read_text().lower())
+        self.assertNotIn('batch', (PLUGIN / 'skills' / 'execute' / 'SKILL.md').read_text().lower())
         self.assertNotIn('parallel batch', (PLUGIN / 'skills' / 'plan' / 'SKILL.md').read_text().lower())
 
 

@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """PreToolUse hook (Edit|Write|MultiEdit): spec.md and plan.md are not edited in place once approved.
 
-`spec.md` is editable while the spec is `proposed` (or `reviewed`, see below); `plan.md` while it is `proposed`,
-`accepted` or `reviewed`. Later, a change goes through the gate: ask the user, then `aidlc advance <spec> proposed|accepted
+`spec.md` is editable while the spec is `proposed` (or `integrated`, see below); `plan.md` while it is `proposed`,
+`specified` or `integrated`. Later, a change goes through the gate: ask the user, then `aidlc advance <spec> proposed|specified
 --back --reason "..."`, edit, approve again (rules/spec-integrity.md). Two things pass at any stage: ticking an acceptance
-box (`- [ ]` to `- [x]`, review step 6), and the ship stage's Learn amendment at `reviewed`, which `aidlc approve` records
-again (skills/ship). An unknown status fails open (the engine reports it). A guard rail for the default path: it reads the README the session can also write, and it does not
+box (`- [ ]` to `- [x]`, verify step 6), and the Learn amendment at `integrated`, which `aidlc approve` records
+again (skills/learn). An unknown status fails open (the engine reports it). A guard rail for the default path: it reads the README the session can also write, and it does not
 see a shell redirect. Off with AEGISOPS_HARNESS_SPEC_GUARD=off. Fails open on anything it cannot read.
 """
 import json
@@ -15,10 +15,10 @@ import re
 import sys
 
 TARGET = re.compile(r'(?:^|/)docs/specs/([^/]+)/(spec|plan)\.md$')
-STAGES = ('proposed', 'accepted', 'planned', 'building', 'verified', 'reviewed', 'shipped')
-EDITABLE = {'spec': ('proposed', 'reviewed'), 'plan': ('proposed', 'accepted', 'reviewed')}
+STAGES = ('proposed', 'specified', 'planned', 'executing', 'verified', 'integrated', 'learned')
+EDITABLE = {'spec': ('proposed', 'integrated'), 'plan': ('proposed', 'specified', 'integrated')}
 BOX = re.compile(r'^(\s*[-*+]\s+\[)[ xX](\])', re.M)
-BACK = {'spec': 'proposed', 'plan': 'accepted'}
+BACK = {'spec': 'proposed', 'plan': 'specified'}
 
 
 def status(readme):

@@ -79,22 +79,22 @@ class SpecGuardTest(unittest.TestCase):
     def test_the_spec_is_editable_only_while_proposed(self):
         folder = self.spec('proposed')
         self.assertEqual(self.edit(folder / 'spec.md').returncode, 0)
-        for status in ('accepted', 'planned', 'building', 'verified', 'shipped'):
+        for status in ('specified', 'planned', 'executing', 'verified', 'learned'):
             (folder / 'README.md').write_text(f'---\nstatus: {status}\n---\n')
             blocked = self.edit(folder / 'spec.md')
             self.assertEqual(blocked.returncode, 2, status)
             self.assertIn('advance refunds proposed --back', blocked.stderr)
 
     def test_the_plan_is_editable_until_it_is_approved_and_planned(self):
-        folder = self.spec('accepted')
+        folder = self.spec('specified')
         self.assertEqual(self.edit(folder / 'plan.md').returncode, 0)
         (folder / 'README.md').write_text('---\nstatus: planned\n---\n')
         blocked = self.edit(folder / 'plan.md', 'MultiEdit')
         self.assertEqual(blocked.returncode, 2)
-        self.assertIn('advance refunds accepted --back', blocked.stderr)
+        self.assertIn('advance refunds specified --back', blocked.stderr)
 
     def test_other_files_other_tools_and_unknown_specs_pass(self):
-        folder = self.spec('building')
+        folder = self.spec('executing')
         for name in ('tasks.md', 'PROGRESS.md', 'review.md', 'README.md'):
             self.assertEqual(self.edit(folder / name).returncode, 0, name)
         self.assertEqual(run(GUARD, {'tool_name': 'Read', 'tool_input': {'file_path': str(folder / 'spec.md')}}).returncode, 0)
@@ -120,22 +120,22 @@ class SpecGuardTest(unittest.TestCase):
             'file_path': str(spec), 'content': spec.read_text().replace('- [ ] RFD-1: a', '- [x] RFD-1: z')}})
         self.assertEqual(rewrite.returncode, 2)
 
-    def test_the_ship_stage_may_amend_the_spec_it_then_has_approved_again(self):
-        """ship Learn: a yes amends spec.md or plan.md in the PR, then `aidlc approve` records it again."""
-        folder = self.spec('reviewed')
+    def test_learn_may_amend_the_spec_it_then_has_approved_again(self):
+        """Learn: a yes amends spec.md or plan.md, then `aidlc approve` records it again."""
+        folder = self.spec('integrated')
         self.assertEqual(self.edit(folder / 'spec.md').returncode, 0)
         self.assertEqual(self.edit(folder / 'plan.md').returncode, 0)
-        (folder / 'README.md').write_text('---\nstatus: shipped\n---\n')
+        (folder / 'README.md').write_text('---\nstatus: learned\n---\n')
         self.assertEqual(self.edit(folder / 'spec.md').returncode, 2)
 
     def test_an_unknown_status_fails_open_and_the_message_asks_the_user_first(self):
         folder = self.spec('Accepted?')
         self.assertEqual(self.edit(folder / 'spec.md').returncode, 0)
-        (folder / 'README.md').write_text('---\nstatus: building\n---\n')
+        (folder / 'README.md').write_text('---\nstatus: executing\n---\n')
         self.assertIn('ask the user', self.edit(folder / 'spec.md').stderr)
 
     def test_off_switch_and_bad_input(self):
-        folder = self.spec('building')
+        folder = self.spec('executing')
         self.assertEqual(self.edit(folder / 'spec.md', env={'AEGISOPS_HARNESS_SPEC_GUARD': 'off'}).returncode, 0)
         bad = subprocess.run([sys.executable, str(GUARD)], input='nope', capture_output=True, text=True)
         self.assertEqual(bad.returncode, 0)

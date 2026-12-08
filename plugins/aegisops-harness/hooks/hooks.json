@@ -1,5 +1,5 @@
 {
-  "description": "AegisOps-Harness: the plugin's rules loaded at session start, and the gates: TDD (a failing test before production code), secret scan on commit and push, spec guard (an approved spec or plan is not edited in place), ship gate (no merge before the shipped gate; the approve guard).",
+  "description": "AegisOps-Harness: the plugin's rules loaded at session start, and the gates: TDD (a failing test before production code), secret scan on commit and push, spec guard (an approved spec or plan is not edited in place), integrate gate (no merge before the integrated gate; the approve guard).",
   "hooks": {
     "SessionStart": [
       {
@@ -23,7 +23,7 @@
           },
           {
             "type": "command",
-            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/ship-gate.py\"",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/integrate-gate.py\"",
             "timeout": 60
           },
           {
@@ -53,7 +53,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/ship-gate.py\"",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/integrate-gate.py\"",
             "timeout": 60
           }
         ]
@@ -63,7 +63,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/ship-gate.py\"",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/integrate-gate.py\"",
             "timeout": 60
           }
         ]

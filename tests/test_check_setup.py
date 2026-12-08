@@ -185,8 +185,8 @@ class PluginIntegrityTest(unittest.TestCase):
     def test_dangling_skill_reference_fails(self):
         rule = self.root / 'references' / 'security-review' / 'checklist.md'
         rule.write_text(rule.read_text() + '\nThen run /aegisops-harness:no-such-skill.\n')
-        (self.root / 'hooks' / 'ship-gate.py').write_text(
-            (self.root / 'hooks' / 'ship-gate.py').read_text() + '\n# see aegisops-harness:missing-command\n')
+        (self.root / 'hooks' / 'integrate-gate.py').write_text(
+            (self.root / 'hooks' / 'integrate-gate.py').read_text() + '\n# see aegisops-harness:missing-command\n')
         errors = ' '.join(self.check()['errors'])
         self.assertIn('aegisops-harness:missing-command', errors)
         self.assertIn('no-such-skill', errors)

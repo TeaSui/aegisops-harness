@@ -38,7 +38,9 @@ CODE_EXT = tuple(_tdd.CODE_EXT) + ('.feature', '.sql', '.proto', '.graphql')  # 
 TEST_PATH = _tdd.TEST_PATH
 RUST_TEST = _tdd.RUST_TEST
 SPEC_README = re.compile(r'(^|/)docs/specs/([^/]+)/README\.md$')
-STAGES = ('proposed', 'accepted', 'planned', 'building', 'verified', 'reviewed', 'shipped')
+# The book's loop (ch. 6): Specify, Plan, Execute, Verify, Integrate, Learn. A status is where the spec stands:
+# `proposed` while it is being specified, then the state each phase reaches; `executing` while the tasks are built.
+STAGES = ('proposed', 'specified', 'planned', 'executing', 'verified', 'integrated', 'learned')
 # Files that are not code: docs, specs, changelogs, licences (a change to them is not an uncommitted code change).
 NOT_CODE = re.compile(r'^docs/|(^|/)docs/specs/|\.md$|(^|/)(CHANGELOG|LICENSE)[^/]*$', re.I)
 KEY = re.compile(r'^[A-Z]{2,6}$')
@@ -59,7 +61,7 @@ TICKET_FIELD = re.compile(r'^[*_]*(blocked[ -]by|covers|status|test|files)[*_]*\
 NOT_APPLICABLE = re.compile(r'^not-applicable\b' + DASH + r'(.*)$', re.I)
 PLAIN_FINDING = re.compile(r'^\s*[-*+]\s+(?!\[[ xX]\])[*_`]*([A-Z]+\d+)\b')
 FINDING = re.compile(r'^([A-Z]+\d+)\b\s*(?:\(([^)]*)\))?\s*:?\s*(.*)$')
-REVIEW_ITEMS = ('acceptance', 'standards', 'tests', 'security')  # the reviewer's checklist (skills/review)
+REVIEW_ITEMS = ('acceptance', 'standards', 'tests', 'security')  # the reviewer's checklist (skills/verify)
 CHECK_LINE = re.compile(r'^\s*[-*+]\s+[*_`]*(\w+)[*_`]*\s*:\s*[*_`]*(pass|fail|n\.?a\.?)\b[*_`]*\s*' + DASH + r'(.*)$', re.I)
 REVIEW_VERDICT = re.compile(r'^\s*(?:[-*+]\s+)?[*_]*verdict[*_]*\s*:[*_]*\s*[*_`]*(APPROVE|REQUEST_CHANGES)\b', re.I)
 MAX_ROUNDS = 2

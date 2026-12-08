@@ -280,7 +280,7 @@ def _advance(spec, target, args):
                          'use --back --reason to move backwards)')
     findings = [] if spec.key else [fail(f'{spec.label("README.md")}: no valid key: — add "key: <2-6 capitals>" '
                                          '(unique per repository) before advancing')]
-    findings += _check(spec, target)
+    findings += _check(spec, target, ticking=target == 'verified')
     if target == 'verified' and not failed(findings):  # stateless: the suite runs now, nothing stored is trusted
         config, refused = pinned_config(spec, args)
         if refused:
@@ -292,7 +292,7 @@ def _advance(spec, target, args):
     if failed(findings):
         return finding_result(findings, payload)
     updates = {'status': target, 'updated': today()}
-    if target == 'building':
+    if target == 'executing':
         updates['branch'] = spec.repo.branch()
     set_frontmatter(spec.dir / 'README.md', updates)
     if target == 'verified':
@@ -330,12 +330,12 @@ def _move_back(spec, current, target, reason, payload):
     if current not in STAGES or target not in STAGES or STAGES.index(target) >= STAGES.index(current):
         raise UsageError(f'--back moves to an earlier stage than {current}')
     updates = {'status': target, 'updated': today()}
-    if STAGES.index(target) <= STAGES.index('accepted'):
+    if STAGES.index(target) <= STAGES.index('specified'):
         updates['plan_approved_by'] = ''  # the plan is reworked: it needs its own approval again
     if target == 'proposed':
         updates['approved_by'] = ''  # a spec sent back to proposed needs a fresh approval
     set_frontmatter(spec.dir / 'README.md', updates)
-    if STAGES.index(target) <= STAGES.index('building'):
+    if STAGES.index(target) <= STAGES.index('executing'):
         _set_boxes(spec, False)
     payload.update(advanced=True, reason=reason)
     return 0, payload, [f'OK {payload["spec"]}: {current} → {target} (back: {reason})']
@@ -382,7 +382,7 @@ def _tick(plan, task_id):
 
 
 def cmd_approve(args):
-    """Record who approved the spec (or, with --plan, the plan) in the README. A person's act: hooks/ship-gate.py
+    """Record who approved the spec (or, with --plan, the plan) in the README. A person's act: hooks/integrate-gate.py
     refuses it to the model unless the user typed it or the request delegated the decisions."""
     spec = spec_arg(args)
     name = 'plan.md' if args.plan else 'spec.md'
@@ -412,8 +412,8 @@ def _claims(spec, config):
     return lines + _waivers(config)
 
 
-CI_GATE = {'accepted': 'accepted', 'planned': 'planned', 'building': 'planned', 'verified': 'verified',
-           'reviewed': 'reviewed', 'shipped': 'reviewed'}  # `shipped` itself waits for this check's result
+CI_GATE = {'specified': 'specified', 'planned': 'planned', 'executing': 'planned', 'verified': 'verified',
+           'integrated': 'verified', 'learned': 'verified'}  # `integrated` itself waits for this check's result
 
 
 def cmd_ci(args):
@@ -557,7 +557,7 @@ Spec: `spec.md`. Plan: `plan.md`, tasks: `tasks.md`. Handoff for a fresh session
 """
 SPEC_SKELETON = """# SPEC: {slug}
 
-<!-- Template: skills/spec/SKILL.md. Criterion n is requirement {key}-n; tests reference it as {key}-n.
+<!-- Template: skills/specify/SKILL.md. Criterion n is requirement {key}-n; tests reference it as {key}-n.
      One to three pages. No technology choices, file paths or code except what an interface fixes. -->
 
 ## Goal

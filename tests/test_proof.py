@@ -64,20 +64,26 @@ def junit(*cases):
 class ConfigCase(Base):
     """A repository whose default branch (main) already carries the config: the onboarded state."""
 
+    def advance_verified(self):
+        """`advance verified` needs the review's closing file: the book's Verify phase has both layers."""
+        if not (self.spec / 'review.md').exists():
+            self.spec_file('review.md', REVIEW)
+        return self.cli('advance', 'refunds', 'verified')
+
     def config_on_main(self, cmd='true', junit='none — fixture has no JUnit writer', **top):
-        """Commit .aidlc.json on main. Call before building() leaves main."""
+        """Commit .aidlc.json on main. Call before executing() leaves main."""
         self.assertEqual(self.git('rev-parse', '--abbrev-ref', 'HEAD'), 'main')
         self.pin(cmd, junit, **top)
         self.commit('config')
 
     def ready(self, test_text=REAL_TEST, commit=True, spec=None, tasks=None):
-        """A branch at `building` with production code and a test, every ticket done (the config is main's)."""
-        self.accepted_ready(status='planned')
+        """A branch at `executing` with production code and a test, every ticket done (the config is main's)."""
+        self.specified_ready(status='planned')
         self.spec_file('spec.md', spec or SPEC)
         self.spec_file('plan.md', PLAN)
         self.spec_file('tasks.md', tasks or TASKS)
         self.git('checkout', '-q', '-b', 'feat/refunds')
-        self.assertEqual(self.cli('advance', 'refunds', 'building')[0], 0)
+        self.assertEqual(self.cli('advance', 'refunds', 'executing')[0], 0)
         self.write('src/refunds/model.py', MODEL)
         self.write('tests/test_refunds.py', test_text)
         if commit:
@@ -109,7 +115,7 @@ class PinnedVerifyTest(ConfigCase):
         self.assertEqual(code, 2, out + err)
         self.assertIn('unrecognized arguments', err)
         self.assertEqual(self.cli('verify', 'refunds')[0], 1)        # the pinned command runs, and it is red
-        code, out, _ = self.cli('advance', 'refunds', 'verified')
+        code, out, _ = self.advance_verified()
         self.assertEqual(code, 1, out)
         self.assertIn('exited 1', out)
 
@@ -298,10 +304,10 @@ class TickCriteriaTest(ConfigCase):
 
     def test_tick_9_verified_can_be_re_run_at_verified_to_re_prove_and_re_tick(self):
         self.run_ready(self.ok_report())
-        self.assertEqual(self.cli('advance', 'refunds', 'verified')[0], 0)
+        self.assertEqual(self.advance_verified()[0], 0)
         ticked = self.spec_bytes()
         (self.spec / 'spec.md').write_bytes(ticked.replace(b'- [x] RFD-1:', b'- [ ] RFD-1:'))
-        code, out, err = self.cli('advance', 'refunds', 'verified')  # already at verified: re-run, not an error
+        code, out, err = self.advance_verified()  # already at verified: re-run, not an error
         self.assertEqual(code, 0, out + err)
         self.assertEqual(self.spec_bytes(), ticked)
         self.assertIn('verified → verified', out)
@@ -309,7 +315,7 @@ class TickCriteriaTest(ConfigCase):
     def test_tick_1_only_the_proven_test_criteria_change_byte_for_byte(self):
         self.run_ready(self.ok_report())
         before = self.spec_bytes()
-        code, out, err = self.cli('advance', 'refunds', 'verified')
+        code, out, err = self.advance_verified()
         self.assertEqual(code, 0, out + err)
         want = (before.replace(b'- [ ] RFD-1:', b'- [x] RFD-1:').replace(b'- [ ] RFD-3:', b'- [x] RFD-3:'))
         self.assertEqual(self.spec_bytes(), want)
@@ -321,7 +327,7 @@ class TickCriteriaTest(ConfigCase):
     def test_tick_2_a_failed_advance_changes_nothing(self):
         self.run_ready(junit(('RFD-1 refunds', 'pass'), ('RFD-3 settings', 'fail')))
         before = self.spec_bytes()
-        code, out, _ = self.cli('advance', 'refunds', 'verified')
+        code, out, _ = self.advance_verified()
         self.assertEqual(code, 1, out)
         self.assertEqual(self.spec_bytes(), before)
 
@@ -337,31 +343,31 @@ class TickCriteriaTest(ConfigCase):
         self.ready(test_text=TICK_TEXT, spec=TICK_SPEC, tasks=THREE_TASKS)
         self.spec_file('spec.md', TICK_SPEC)
         before = self.spec_bytes()
-        code, out, err = self.cli('advance', 'refunds', 'verified')
+        code, out, err = self.advance_verified()
         self.assertEqual(code, 0, out + err)
         self.assertEqual(self.spec_bytes(), before.replace(b'- [ ] RFD-1:', b'- [x] RFD-1:')
                          .replace(b'- [ ] RFD-3:', b'- [x] RFD-3:'))
 
-    def test_tick_5_back_to_building_unticks_every_criterion(self):
+    def test_tick_5_back_to_executing_unticks_every_criterion(self):
         self.run_ready(self.ok_report())
         original = self.spec_bytes()
-        self.assertEqual(self.cli('advance', 'refunds', 'verified')[0], 0)
+        self.assertEqual(self.advance_verified()[0], 0)
         self.assertNotEqual(self.spec_bytes(), original)
-        code, out, err = self.cli('advance', 'refunds', 'building', '--back', '--reason', 'rework')
+        code, out, err = self.cli('advance', 'refunds', 'executing', '--back', '--reason', 'rework')
         self.assertEqual(code, 0, out + err)
         self.assertEqual(self.spec_bytes(), original)
 
-    def test_tick_6_reviewed_gate_fails_an_unticked_test_criterion_and_warns_for_check_and_manual(self):
+    def test_tick_6_verified_gate_fails_an_unticked_test_criterion_and_warns_for_check_and_manual(self):
         self.run_ready(self.ok_report())
-        self.assertEqual(self.cli('advance', 'refunds', 'verified')[0], 0)
+        self.assertEqual(self.advance_verified()[0], 0)
         self.spec_file('review.md', REVIEW)
-        findings = aidlc.check(self.spec, 'reviewed')
+        findings = aidlc.check(self.spec, 'verified')
         self.assertEqual([m for level, m in findings if level == 'FAIL'], [])
         warns = [m for level, m in findings if level == 'WARN']
         self.assertTrue(any('RFD-2' in m for m in warns), warns)
         self.assertFalse(any('RFD-4' in m for m in warns), warns)
         self.spec_file('spec.md', self.spec_bytes().decode().replace('- [x] RFD-1:', '- [ ] RFD-1:'))
-        fails = [m for level, m in aidlc.check(self.spec, 'reviewed') if level == 'FAIL']
+        fails = [m for level, m in aidlc.check(self.spec, 'verified') if level == 'FAIL']
         self.assertTrue(any('RFD-1' in m and 'aidlc advance' in m and 'verified' in m for m in fails), fails)
 
     def test_tick_7_a_numbered_list_has_no_boxes_and_is_left_alone(self):
@@ -369,11 +375,11 @@ class TickCriteriaTest(ConfigCase):
         self.config_on_main('true')
         self.ready(test_text=TICK_TEXT, spec=numbered)
         self.spec_file('spec.md', numbered)
-        code, out, err = self.cli('advance', 'refunds', 'verified')
+        code, out, err = self.advance_verified()
         self.assertEqual(code, 0, out + err)
         self.assertEqual(self.spec_bytes(), numbered.encode())
         self.spec_file('review.md', REVIEW)
-        findings = aidlc.check(self.spec, 'reviewed')
+        findings = aidlc.check(self.spec, 'verified')
         self.assertEqual([m for level, m in findings if level == 'FAIL'], [])
         self.assertFalse([m for level, m in findings if 'not ticked' in m or 'RFD-2' in m])
 
@@ -382,8 +388,8 @@ class TickCriteriaTest(ConfigCase):
         self.config_on_main('true')
         self.ready(test_text=TICK_TEXT, spec=numbered)
         self.spec_file('spec.md', numbered)
-        self.assertEqual(self.cli('advance', 'refunds', 'verified')[0], 0)
-        code, out, err = self.cli('advance', 'refunds', 'building', '--back', '--reason', 'rework')
+        self.assertEqual(self.advance_verified()[0], 0)
+        code, out, err = self.cli('advance', 'refunds', 'executing', '--back', '--reason', 'rework')
         self.assertEqual(code, 0, out + err)
         self.assertEqual(self.spec_bytes(), numbered.encode())
         self.assertNotIn(b'[x]', self.spec_bytes())
@@ -446,14 +452,11 @@ class CiCommandTest(ConfigCase):
     """`aidlc ci` recomputes the proof on the head with the base's config; it never reads a stored log and never
     writes to the spec folder."""
 
-    def reviewed(self, test_text=REAL_TEST):
-        """A branch taken to `reviewed` the honest way, everything committed."""
+    def verified(self, test_text=REAL_TEST):
+        """A branch taken to `verified` the honest way (suite, then the review's file), everything committed."""
         self.config_on_main(UNITTEST, 'none — plain unittest writes no JUnit')
         self.ready(test_text)
-        code, out, err = self.cli('advance', 'refunds', 'verified')
-        self.assertEqual(code, 0, out + err)
-        self.spec_file('review.md', REVIEW)
-        code, out, err = self.cli('advance', 'refunds', 'reviewed')
+        code, out, err = self.advance_verified()
         self.assertEqual(code, 0, out + err)
         self.commit('spec files')
 
@@ -465,16 +468,16 @@ class CiCommandTest(ConfigCase):
         return files, self.git('status', '--porcelain')
 
     def test_an_honest_branch_passes_and_nothing_is_written(self):
-        self.reviewed()
+        self.verified()
         before = self.snapshot()
         code, out, err = self.ci()
         self.assertEqual(code, 0, out + err)
         self.assertEqual(self.snapshot(), before)
-        self.assertIn('gate reviewed passes', out)
+        self.assertIn('gate verified passes', out)
 
     def test_a_typed_review_over_red_tests_fails(self):
         # Everything the files say is green and approved; the suite is red. CI runs the suite.
-        self.reviewed()
+        self.verified()
         self.write('src/refunds/model.py', 'def refund(amount):\n    return 0\n')
         self.commit('break the refund')
         code, out, _ = self.ci()
@@ -482,7 +485,7 @@ class CiCommandTest(ConfigCase):
         self.assertIn('the pinned command exited 1', out)
 
     def test_the_base_config_is_used_not_the_heads(self):
-        self.reviewed()
+        self.verified()
         self.write('src/refunds/model.py', 'def refund(amount):\n    return 0\n')
         self.pin('true')                                              # the head swaps the exam
         self.commit('swap the test command and break the refund')
@@ -495,8 +498,8 @@ class CiCommandTest(ConfigCase):
         self.ready()
         folder = self.repo / 'docs' / 'specs' / 'x'
         folder.mkdir()
-        (folder / 'README.md').write_text('---\nstatus: reviewed\nkey: ZZ\nbranch: feat/refunds\n---\n# x\n')
-        (folder / 'ship.md').write_text(SHIP)
+        (folder / 'README.md').write_text('---\nstatus: verified\nkey: ZZ\nbranch: feat/refunds\n---\n# x\n')
+        (folder / 'integrate.md').write_text(SHIP)
         (folder / 'review.md').write_text(REVIEW)
         self.commit('typed files')
         code, out, _ = self.ci('--require', 'none')
@@ -516,21 +519,21 @@ class CiCommandTest(ConfigCase):
 
     def test_a_spec_below_the_required_stage_fails(self):
         self.config_on_main(UNITTEST, 'none — plain unittest writes no JUnit')
-        self.ready()                                                  # stage: building, suite green
+        self.ready()                                                  # stage: executing, suite green
         code, out, _ = self.ci()
         self.assertEqual(code, 1, out)
-        self.assertIn('needs it at reviewed', out)
+        self.assertIn('needs it at verified', out)
         code, out, err = self.ci('--require', 'none')
         self.assertEqual(code, 0, out + err)
 
     def test_the_base_must_be_a_commit_here(self):
-        self.reviewed()
+        self.verified()
         code, out, err = self.cli('ci', '--base', 'origin/nope', '--branch', 'feat/refunds')
         self.assertEqual(code, 2, out + err)
         self.assertIn('fetch', err)
 
     def test_a_detached_checkout_works_with_the_branch_named(self):
-        self.reviewed()
+        self.verified()
         self.git('checkout', '-q', '--detach')
         code, out, err = self.ci()
         self.assertEqual(code, 0, out + err)
@@ -554,7 +557,7 @@ class CiCommandTest(ConfigCase):
         self.assertIn('.aidlc.json', out)
 
     def test_the_summary_lists_what_ci_cannot_check(self):
-        self.reviewed()
+        self.verified()
         summary = self.base / 'summary.md'
         self.assertEqual(self.ci('--summary', str(summary))[0], 0)
         text = summary.read_text()
@@ -563,11 +566,11 @@ class CiCommandTest(ConfigCase):
             self.assertIn(needle, text)
 
     def test_onboarding_is_said_out_loud(self):
-        self.accepted_ready(status='planned')                         # main has no config
+        self.specified_ready(status='planned')                         # main has no config
         self.spec_file('plan.md', PLAN)
         self.spec_file('tasks.md', TASKS)
         self.git('checkout', '-q', '-b', 'feat/refunds')
-        self.assertEqual(self.cli('advance', 'refunds', 'building')[0], 0)
+        self.assertEqual(self.cli('advance', 'refunds', 'executing')[0], 0)
         self.pin(UNITTEST)
         self.write('src/refunds/model.py', MODEL)
         self.write('tests/test_refunds.py', REAL_TEST)

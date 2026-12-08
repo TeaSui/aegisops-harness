@@ -5,7 +5,7 @@ Owns where project docs live, who writes each file and the doc lifecycle; on con
 ## 1. Separate by lifecycle
 
 - Living reference, rewritten to match verified code: `docs/*.md`, fixed set (§2, §3).
-- Change spec, edited while active, frozen once shipped and promoted: `docs/specs/<feature>/`.
+- Change spec, edited while active, frozen once learned and promoted: `docs/specs/<feature>/`.
 - Decision record, immutable (superseded, never rewritten): `docs/adr/NNNN-<decision>.md`.
 - Workflow state, disposable: `plan.md`, `tasks.md`, `PROGRESS.md`, `docs/plans/`.
 
@@ -56,7 +56,7 @@ Same owners as §2.
 
 `<feature>`: stable kebab-case slug for **one change** (`auth-login`, later `auth-login-mfa`); no numbers, dates or `-v2`. Reuse the folder only while active; afterwards a new slug links back. Create with `aidlc init`.
 
-The integrating (main) session writes every file. `aidlc advance` edits README `status`/`updated`/`branch`; `Status: done` in `tasks.md` only via `aidlc task-done`. Formats: the `spec`, `plan`, `review` and `ship` skills.
+The integrating (main) session writes every file. `aidlc advance` edits README `status`/`updated`/`branch`; `Status: done` in `tasks.md` only via `aidlc task-done`. Formats: the `specify`, `plan`, `verify`, `integrate` and `learn` skills.
 
 | File | Content | When |
 |---|---|---|
@@ -64,7 +64,7 @@ The integrating (main) session writes every file. `aidlc advance` edits README `
 | `spec.md` | Goal, Context, Constraints (incl. `### Security`), Acceptance Criteria (criterion n = `<KEY>-n`), Non-Goals | every spec; a pasted one is saved verbatim |
 | `plan.md` / `tasks.md` | approach, trade-offs, files, sequencing / atomic tasks with a done check each (skill `plan`) | every spec |
 | `PROGRESS.md` | Decided / Surprises / Done / Next: the handoff between sessions | every spec |
-| `review.md` / `ship.md` | checklist and findings / GO-NO-GO, version, checks, rollback, post-release verification, Learn (skill `ship`) | before `reviewed` / `shipped` |
+| `review.md` / `integrate.md` / `learn.md` | checklist and findings / GO-NO-GO, version, checks, rollback, post-release verification / the five Learn answers (skills `verify`, `integrate`, `learn`) | before `verified` / `integrated` / `learned` |
 
 README frontmatter is the only lifecycle metadata in the folder:
 
@@ -72,7 +72,7 @@ README frontmatter is the only lifecycle metadata in the folder:
 ---
 status: proposed        # a stage; set only by `aidlc advance`
 key: RFD                # 2-6 capital letters, unique per repository; acceptance criterion n is RFD-n
-branch: feat/<slug>     # written by `aidlc advance building`
+branch: feat/<slug>     # written by `aidlc advance executing`
 security: required      # or: not-applicable — <reason> (no trust boundary)
 scope: <service> | system
 affects: [<service-or-module>, ...]
@@ -80,7 +80,7 @@ approved_by: <name> (<date>)        # written by `aidlc approve`: a person's app
 plan_approved_by: <name> (<date>)   # written by `aidlc approve --plan`
 source_revision: [<repo>@<sha>, ...] # set on promotion; one per affected repo
 docs_promoted: YYYY-MM-DD           # set by upgrade-service-docs once the living docs were updated
-superseded_by: <slug>                # set on the old spec when a new one replaces it; its status stays shipped
+superseded_by: <slug>                # set on the old spec when a new one replaces it; its status stays learned
 breaking: approved                  # optional: breaking change explicitly approved
 updated: YYYY-MM-DD
 ---
@@ -90,10 +90,10 @@ updated: YYYY-MM-DD
 
 Only `aidlc advance` changes `status:`; never edit it by hand.
 1. **Propose.** `aidlc init`; the main session writes the spec.
-2. **Accept.** Only explicit user/team approval of the spec text, recorded by `aidlc approve` (an edit afterwards needs a new one); the plan has its own (`--plan`). Implementers use `accepted`+ specs (`proposed` only if the dispatch says so).
+2. **Accept.** Only explicit user/team approval of the spec text, recorded by `aidlc approve` (an edit afterwards needs a new one); the plan has its own (`--plan`). Implementers use `specified`+ specs (`proposed` only if the dispatch says so).
 3. **Decide.** A decision that outlives the change → ADR, linked from the spec. A smaller build-time decision → `Decided` in `PROGRESS.md`.
 4. **Implement.** Implementers apply the accepted interface change to the authoritative contract source (§6.4). They never rewrite spec files; contradictions found in code → `DONE_WITH_CONCERNS`.
-5. **Promote.** After merge, `/aegisops-harness:upgrade-service-docs <service> <feature>` folds verified behaviour into living files, appends active security rules to the living register as `<feature>/SEC-1`, writes `## Traceability`, sets `source_revision` (must contain the change: `git merge-base --is-ancestor`) and `docs_promoted`. The spec stays `shipped` (there is no later stage) and `PROGRESS.md` Done records the promotion. Never rewrite intent to match what shipped. Not merged yet → keep status, report it.
+5. **Promote.** After merge, `/aegisops-harness:upgrade-service-docs <service> <feature>` folds verified behaviour into living files, appends active security rules to the living register as `<feature>/SEC-1`, writes `## Traceability`, sets `source_revision` (must contain the change: `git merge-base --is-ancestor`) and `docs_promoted`. The spec is at `integrated` until `aidlc advance <f> learned` and `PROGRESS.md` Done records the promotion. Never rewrite intent to match what merged. Not merged yet → keep status, report it.
 6. **Supersede.** New slug; old README gets `superseded_by`; its rules are retired in the register.
 
 ## 6. Resolution rules

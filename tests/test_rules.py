@@ -63,7 +63,7 @@ class RulesAreReadTest(unittest.TestCase):
         self.assertNotIn('`REVIEW.md`, `CLAUDE.md`', text)
 
     def test_stage_skills_name_the_rules_folder(self):
-        for stage in ('spec', 'plan', 'build'):
+        for stage in ('specify', 'plan', 'execute'):
             self.assertIn('.claude/rules/', read('skills', stage, 'SKILL.md'), stage)
 
     def test_readme_and_usage_document_the_command(self):
@@ -78,7 +78,7 @@ class NoContractsInSpecTest(Base):
 
     def test_skills_and_docs_do_not_put_contracts_in_the_spec(self):
         root = PLUGIN.parent.parent
-        for path in (PLUGIN / 'skills' / 'spec' / 'SKILL.md', root / 'README.md', root / 'HOW-IT-WORKS.md',
+        for path in (PLUGIN / 'skills' / 'specify' / 'SKILL.md', root / 'README.md', root / 'HOW-IT-WORKS.md',
                      PLUGIN / 'references' / 'documentation-layout.md'):
             self.assertNotIn('Contracts, Acceptance', path.read_text(), path.name)
             self.assertNotIn('## Contracts', path.read_text(), path.name)

@@ -253,8 +253,12 @@ class Spec:
         return self._parse('review.md', parse_review)
 
     @cached_property
-    def ship(self):
-        return self._parse('ship.md', parse_ship)
+    def integrate(self):
+        return self._parse('integrate.md', parse_integrate)
+
+    @cached_property
+    def learn(self):
+        return self._parse('learn.md', parse_learn)
 
     @property
     def service(self):

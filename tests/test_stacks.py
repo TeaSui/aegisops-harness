@@ -129,7 +129,7 @@ class TddGateRustTest(unittest.TestCase):
 
 class SkillsTeachPerLanguageNamingTest(unittest.TestCase):
     def test_build_names_the_criterion_in_each_language(self):
-        text = (PLUGIN / 'skills' / 'build' / 'SKILL.md').read_text()
+        text = (PLUGIN / 'skills' / 'execute' / 'SKILL.md').read_text()
         for needle in ('t.Run("RFD-1', 'fn test_rfd_1_', 'test_rfd_1_', '@DisplayName("RFD-1', "it('RFD-1"):
             self.assertIn(needle, text, needle)
 

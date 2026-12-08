@@ -1,4 +1,4 @@
-"""Parsers for spec.md, plan.md, tasks.md, review.md, ship.md, .aidlc.json."""
+"""Parsers for spec.md, plan.md, tasks.md, review.md, integrate.md, learn.md, .aidlc.json."""
 import os
 import shlex
 import urllib.parse
@@ -68,7 +68,7 @@ def parse_spec(text, label, key):
 
 
 def spec_findings(text, label, criteria):
-    """The accepted gate on spec.md: every section of the template present and filled, at least one criterion."""
+    """The specified gate on spec.md: every section of the template present and filled, at least one criterion."""
     lines, findings = strip_noise(text), []
     ranges = section_ranges(lines)
     for name in SPEC_SECTIONS:
@@ -448,31 +448,56 @@ def review_findings(review, label):
     return findings
 
 
-def parse_ship(text, label):
+def parse_integrate(text, label):
     meta, start = parse_frontmatter(text)
     raw, lines = strip_noise(text, fences=False), strip_noise(text)
-    ship = {'decision': (meta or {}).get('decision', ''),
-            'frontmatter': meta is not None, 'sections': {}, 'ci': None, 'ci_line': None}
+    found = {'decision': (meta or {}).get('decision', ''),
+             'frontmatter': meta is not None, 'sections': {}, 'ci': None, 'ci_line': None}
     for name, (head, end) in section_ranges(lines, start).items():
-        ship['sections'][name] = any(x.strip() for x in raw[head + 1:end])
+        found['sections'][name] = any(x.strip() for x in raw[head + 1:end])
         if name == 'checks':
             for i in range(head + 1, end):
                 match = re.match(r'^\s*(?:[-*+]\s+)?[*_]*CI[*_]*\s*:\s*(.*)$', raw[i])
-                if match and ship['ci'] is None:
-                    ship['ci'], ship['ci_line'] = match.group(1).strip(), i + 1
-    return ship, []
+                if match and found['ci'] is None:
+                    found['ci'], found['ci_line'] = match.group(1).strip(), i + 1
+    return found, []
 
 
-def ship_findings(ship, label):
-    """Structure checks of ship.md (CI is checked by the gate)."""
+def integrate_findings(found, label):
+    """Structure checks of integrate.md (CI is checked by the gate)."""
     findings = []
-    if not ship['frontmatter']:
+    if not found['frontmatter']:
         findings.append(fail(f'{label}:1: no frontmatter (decision: GO)'))
-    if ship['decision'] != 'GO':
-        findings.append(fail(f'{label}: decision is {ship["decision"] or "missing"!s}, not GO'))
-    for title in ('Rollback', 'Post-release verification', 'Learn'):
-        if not ship['sections'].get(title.lower()):
+    if found['decision'] != 'GO':
+        findings.append(fail(f'{label}: decision is {found["decision"] or "missing"!s}, not GO'))
+    for title in ('Rollback', 'Post-release verification'):
+        if not found['sections'].get(title.lower()):
             findings.append(fail(f'{label}: "## {title}" is missing or empty'))
+    return findings
+
+
+LEARN_ITEMS = ('spec', 'plan', 'checks', 'rules', 'next')  # the five answers of learn.md (skills/learn)
+LEARN_LINE = re.compile(r'^\s*(?:[-*+]\s+)?[*_]*(spec|plan|checks|rules|next)[*_]*\s*:\s*[*_]*(.*?)\s*$', re.I)
+
+
+def parse_learn(text, label):
+    """({item: answer}, findings): learn.md answers five questions, each one line `Spec: ...`, `Plan: ...`, `Checks: ...`,
+    `Rules: ...`, `Next: ...` (the book's Learn phase: what changed in the spec, what a rule should hold, what is next)."""
+    answers = {}
+    for line in strip_noise(text):
+        match = LEARN_LINE.match(line)
+        if match:
+            answers.setdefault(match.group(1).lower(), match.group(2).strip())
+    return answers, []
+
+
+def learn_findings(answers, label):
+    findings = []
+    for item in LEARN_ITEMS:
+        if item not in answers:
+            findings.append(fail(f'{label}: the "{item.title()}:" answer is missing (`- {item.title()}: <answer>`)'))
+        elif not re.search(r'\w', answers[item]):
+            findings.append(fail(f'{label}: the "{item.title()}:" answer is empty (say "nothing" and why, if so)'))
     return findings
 
 

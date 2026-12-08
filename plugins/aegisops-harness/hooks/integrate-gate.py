@@ -1,20 +1,20 @@
 #!/usr/bin/env python3
-"""PreToolUse gate: a PR merge waits until the branch's spec has passed the `shipped` gate.
+"""PreToolUse gate: a PR merge waits until the branch's spec has passed the `integrated` gate.
 
 A merge is read from the command (hooks/invocations.py): `gh pr merge`, `gh api -X PUT …/pulls/N/merge`,
 `scripts/pr.py merge`, a curl call to GitHub's or Bitbucket's merge endpoint; and from the tool: a GitHub MCP
 `merge_pull_request` or `enable_pr_auto_merge` (hooks.json routes them here), which is how a cloud session merges.
 A direct push to the default branch is not a PR merge and is not seen: that is branch protection's job.
 
-A full-workflow change is bound to its branch by `aidlc advance <spec> building` (README `branch:`). The gate:
+A full-workflow change is bound to its branch by `aidlc advance <spec> executing` (README `branch:`). The gate:
 - evaluates the spec as it is on the branch being merged: the current checkout when that branch is checked out,
   otherwise a temporary detached worktree of the PR head (or the branch);
-- re-checks specs already at `shipped` (code may have changed since);
+- re-checks specs already at `integrated` (code may have changed since);
 - refuses a PR whose head is not the commit checked locally, and a PR named through a variable;
 - a PR number that cannot be resolved to its branch (no gh, as in a cloud session) is judged by the checked-out branch.
 Branches with no bound spec (fast path, chores) are not gated. Blocks only on real findings; an infrastructure error
 (gh unavailable, engine unreadable, branch not fetched) lets the merge through with a note. Off with
-AEGISOPS_HARNESS_SHIP_GATE=off. Spec: `aidlc check <spec>`.
+AEGISOPS_HARNESS_INTEGRATE_GATE=off. Spec: `aidlc check <spec>`.
 
 Also the approve guard: `aidlc approve <spec> [--plan]` records a person's approval, so it passes only when the user's
 latest AegisOps-Harness command in the session transcript is `/aegisops-harness:approve` for that spec (with `--plan`
@@ -43,7 +43,7 @@ PLUGIN_ROOT = HERE.parent
 # -- approve guard -----------------------------------------------------------------------------------------------
 COMMAND = re.compile(r'<command-name>/?aegisops-harness:([\w-]+)</command-name>')
 ARGS = re.compile(r'<command-args>(.*?)</command-args>', re.S)
-WORK = ('aidlc', 'spec', 'plan', 'build', 'verify', 'review', 'ship', 'fix')
+WORK = ('aidlc', 'specify', 'plan', 'execute', 'verify', 'integrate', 'learn', 'fix')
 DELEGATED = re.compile(r"\b(?:do not|don't|dont|never) ask\b|\bnot available for questions\b|\bwithout asking\b"
                        r"|\bno questions\b|\bend[ -]to[ -]end\b|^\s*Status:\s*ready-for-agent\s*$", re.I | re.M)
 VALUE_OPTIONS = ('--by', '--repo')
@@ -263,7 +263,7 @@ def problems_in(aidlc, root, branch):
     for path in aidlc.specs_for_branch(str(root), branch):
         stage = aidlc.stage(path)
         rel = pathlib.Path(path).resolve().relative_to(pathlib.Path(root).resolve()).as_posix()
-        failures = [m for level, m in aidlc.check(path, 'shipped') if level == 'FAIL']
+        failures = [m for level, m in aidlc.check(path, 'integrated') if level == 'FAIL']
         if failures:
             problems.append((rel, stage, failures))
     return problems
@@ -271,7 +271,7 @@ def problems_in(aidlc, root, branch):
 
 def in_worktree(top, ref, fn):
     """Run fn(path) on a temporary detached checkout of `ref`, so the gate sees the branch being merged."""
-    tmp = tempfile.mkdtemp(prefix='AegisOps-Harness-ship-gate-')
+    tmp = tempfile.mkdtemp(prefix='AegisOps-Harness-integrate-gate-')
     try:
         if run(['git', 'worktree', 'add', '--detach', '--quiet', tmp, ref], top, timeout=120) is None:
             raise RuntimeError(f'could not check out {ref}')
@@ -333,7 +333,7 @@ def main():
             refusal = approve_refusal(arguments, payload.get('transcript_path'), payload.get('session_id') or '')
             if refusal:
                 return deny([refusal])
-    if os.environ.get('AEGISOPS_HARNESS_SHIP_GATE', '').lower() == 'off':
+    if os.environ.get('AEGISOPS_HARNESS_INTEGRATE_GATE', '').lower() == 'off':
         return 0
     merging, target = merge_of(payload)
     if not merging:
@@ -343,11 +343,11 @@ def main():
     if not top:
         return 0
     if target == '*':
-        return deny(['ship-gate: this command merges more than one pull request, and the gate checks one at a time. '
+        return deny(['integrate-gate: this command merges more than one pull request, and the gate checks one at a time. '
                      'Run one merge per command.'])
     if target == '$':
-        return deny(['ship-gate: the merge command names its PR through a variable or command substitution, so the gate '
-                     'cannot check which change ships. Run it with a literal PR number or branch.'])
+        return deny(['integrate-gate: the merge command names its PR through a variable or command substitution, so the gate '
+                     'cannot check which change integrates. Run it with a literal PR number or branch.'])
     current = run(['git', 'rev-parse', '--abbrev-ref', 'HEAD'], top)
     oid, unresolved = None, False
     if target is None:
@@ -367,30 +367,30 @@ def main():
         if branch == current:
             head = run(['git', 'rev-parse', 'HEAD'], top)
             if oid and head and not head.startswith(oid) and aidlc.specs_for_branch(top, branch):  # Bitbucket: short hash
-                return deny([f'ship-gate: the PR head ({oid[:12]}) is not the commit checked here ({head[:12]}); '
-                             'push or pull so the reviewed and shipped code is what merges, then retry.'])
+                return deny([f'integrate-gate: the PR head ({oid[:12]}) is not the commit checked here ({head[:12]}); '
+                             'push or pull so the verified code is what merges, then retry.'])
             problems = problems_in(aidlc, top, branch)
         else:
             ref = oid if oid and run(['git', 'cat-file', '-e', oid + '^{commit}'], top) is not None else branch
             if run(['git', 'rev-parse', '--verify', '--quiet', ref + '^{commit}'], top) is None:
-                sys.stderr.write(f'ship-gate: {branch} is not available locally; fetch it to let the gate check it.\n')
+                sys.stderr.write(f'integrate-gate: {branch} is not available locally; fetch it to let the gate check it.\n')
                 return 0
             problems = in_worktree(top, ref, lambda path: problems_in(aidlc, path, branch))
     except Exception as error:  # never block a merge on the gate's own failure
-        sys.stderr.write(f'ship-gate: skipped ({type(error).__name__}); run `aidlc check <spec> --to shipped` yourself.\n')
+        sys.stderr.write(f'integrate-gate: skipped ({type(error).__name__}); run `aidlc check <spec> --to integrated` yourself.\n')
         return 0
     if not problems:
         return 0
     cli = f'python3 "{PLUGIN_ROOT}/scripts/aidlc.py"'
-    lines = [f'ship-gate: branch {branch} carries a spec that has not passed the `shipped` gate:']
+    lines = [f'integrate-gate: branch {branch} carries a spec that has not passed the `integrated` gate:']
     if unresolved:
-        lines.insert(0, f'ship-gate: pull request {target} could not be resolved to its branch (no gh here, or not '
+        lines.insert(0, f'integrate-gate: pull request {target} could not be resolved to its branch (no gh here, or not '
                         f'signed in); judged by the checked-out branch {branch}.')
     for rel, stage, findings in problems:
         lines.append(f'  {rel} (stage {stage}):')
         lines.extend(f'    - {finding}' for finding in findings[:8])
-    lines.append(f'Finish the ship stage (/aegisops-harness:ship): write ship.md (GO, rollback, post-release '
-                 f'verification), then `{cli} advance <spec> shipped`, then merge.')
+    lines.append(f'Finish the integrate stage (/aegisops-harness:integrate): write integrate.md (GO, rollback, post-release '
+                 f'verification), then `{cli} advance <spec> integrated`, then merge.')
     return deny(lines)
 
 

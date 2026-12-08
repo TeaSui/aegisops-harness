@@ -1,21 +1,21 @@
 ---
 name: upgrade-service-docs
-description: After the merge, promote a shipped spec into the living docs and write its traceability table. `ship` runs it last; by hand after a merge or when docs went stale.
+description: Fold a merged spec's verified behaviour into the living service docs with its traceability table; `learn` calls it, or run it by hand when docs went stale.
 argument-hint: "[service-name] [feature-slug or short description]"
 disable-model-invocation: true
 ---
 
-Promote a merged change into the living docs and record it on its spec: the step after `shipped`, which has no stage of its own. Source code is the only source of truth for living docs; specs are inputs, not facts.
+Promote a merged change into the living docs and record it on its spec: step 5 of `learn`. Source code is the only source of truth for living docs; specs are inputs, not facts.
 
 ## Ownership
-- **Change:** `$ARGUMENTS`. If it is missing, infer it from the current branch or the specs at `shipped` in `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/aidlc.py" status`. Ask only if several remain.
+- **Change:** `$ARGUMENTS`. If it is missing, infer it from the current branch or the specs at `integrated` in `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/aidlc.py" status`. Ask only if several remain.
 - **Layout:** read `${CLAUDE_PLUGIN_ROOT}/references/documentation-layout.md` first. It owns the trees (§2, §3), the spec folder (§4) and root resolution (§6.1).
-- **This command owns** the living files and the lifecycle fields of the spec's `README.md`. It never edits the spec's `spec.md`, `plan.md`, `tasks.md`, `review.md`, `ship.md` or ADRs; it only adds a line to `PROGRESS.md` Done.
+- **This command owns** the living files and the lifecycle fields of the spec's `README.md`. It never edits the spec's `spec.md`, `plan.md`, `tasks.md`, `review.md`, `integrate.md`, `learn.md` or ADRs; it only adds a line to `PROGRESS.md` Done.
 
 ## Steps
 1. **Resolve** the service root, the system root and the spec folder. With no spec (`/aegisops-harness:fix`), skip steps 2, 3 and 7 and compare the code changes with the living docs directly.
-2. **Confirm the ship.** The spec is at `shipped` and its commits are on the target branch (merge or squash). Run promotion on that branch, never in an implementation worktree.
-   - Spec at an earlier stage: finish that stage first (`/aegisops-harness:ship`).
+2. **Confirm the merge.** The spec is at `integrated` and its commits are on the target branch (merge or squash). Run promotion on that branch, never in an implementation worktree.
+   - Spec at an earlier stage: finish that stage first (`/aegisops-harness:integrate`).
    - Change not merged: stop with `NEEDS_CONTEXT`.
    - A spec with no `key:` (written before AIDLC): the merge is enough, and steps 3 and 7 are done by hand.
 3. **Trace.** Write README `## Traceability` by hand: one row per acceptance criterion with its id, the task(s) whose `Covers:` names it, the test from that task's `Test:`, and the result (`pass`, `fail`, `manual`, `none`, or `not run`). Take the results from `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/aidlc.py" verify <spec>` when this checkout is the merged code. Compare the actual code changes (classes, endpoints, events, tables, config) with the table and the contract delta. A criterion shown as pending or failing stays pending.
@@ -32,9 +32,9 @@ Promote a merged change into the living docs and record it on its spec: the step
 6. **Style.** Use Mermaid for diagrams and terminology from `GLOSSARY.md`. Describe current behavior only; link open specs instead of narrating intent.
 7. **Record the promotion.**
    - Set README `source_revision` to `<repo>@<sha>` for every affected repo, using a commit that contains the change, and `docs_promoted: <today>`.
-   - Add one line to `PROGRESS.md` Done (what was promoted, which commit). The stage stays `shipped`: never hand-edit `status:`.
+   - Add one line to `PROGRESS.md` Done (what was promoted, which commit). The stage is moved by `aidlc advance <f> learned`: never hand-edit `status:`.
    - If the change supersedes a spec, set the old spec's `superseded_by`.
-   - Never rewrite the spec's intent to match what shipped.
+   - Never rewrite the spec's intent to match what merged.
 8. **ADRs.**
    - Make sure `adr/` exists: create it with a `.gitkeep`, and at the system root too for a cross-service ADR.
    - Confirm that every ADR the spec links exists. Report a missing one as a gap; never write it.

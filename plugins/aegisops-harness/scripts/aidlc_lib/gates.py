@@ -1,4 +1,4 @@
-"""The gate of each stage. Every gate reads files only (README frontmatter, spec.md, plan.md, tasks.md, review.md, ship.md);
+"""The gate of each stage. Every gate reads files only (README frontmatter, spec.md, plan.md, tasks.md, review.md, integrate.md, learn.md);
 the suite is run by `aidlc verify`, `aidlc advance SPEC verified` and `aidlc ci`, never read back from a log."""
 from aidlc_lib.core import *  # noqa: F401,F403
 from aidlc_lib.parsers import *  # noqa: F401,F403
@@ -14,7 +14,7 @@ def _signed(spec, field, command):
     return []
 
 
-def gate_accepted(spec):
+def gate_specified(spec):
     readme, findings = spec.label('README.md'), []
     key = spec.meta.get('key', '')
     if not KEY.match(key):
@@ -45,7 +45,7 @@ def _security(spec):
 def gate_planned(spec):
     reqs = spec.requirements[0]
     tasks, problems = spec.tasks
-    findings = earlier(gate_accepted(spec)) + problems + _plan_doc(spec)
+    findings = earlier(gate_specified(spec)) + problems + _plan_doc(spec)
     findings += _signed(spec, 'plan_approved_by', f'aidlc approve {spec.slug} --plan')
     if tasks is None:
         return unique(findings + (spec.missing('tasks.md') if not problems else []))
@@ -68,7 +68,7 @@ def _plan_doc(spec):
     return plan_doc_findings(text, spec.label('plan.md'))
 
 
-def gate_building(spec):
+def gate_executing(spec):
     findings, branch = [], spec.repo.branch()
     if not branch:
         findings.append(fail('not on a branch (detached HEAD or no git repository): check out a feature branch'))
@@ -80,8 +80,9 @@ def gate_building(spec):
     return findings
 
 
-def gate_verified(spec):
-    """What the files show: every task done with its criteria ticked, every `Verify: test` criterion named by a test.
+def gate_verified(spec, ticking=False):
+    """The book's Verify phase, both layers (ch. 8): the files show every task done with its criteria ticked, every
+    `Verify: test` criterion named by a test, the pinned config valid; review.md is the one reviewer's closed checklist.
     That the suite is green is not read from here: `advance verified`, `verify` and `ci` run it."""
     findings = earlier(gate_planned(spec))
     for task in spec.tasks[0] or []:
@@ -99,37 +100,37 @@ def gate_verified(spec):
         findings.append(fail(NO_CONFIG.format(name=CONFIG_NAME)))
     else:
         findings += config['findings']
-    return unique(findings)
+    review, problems = spec.review
+    if review is None:
+        findings += problems or spec.missing('review.md')
+    else:
+        findings += problems + review_findings(review, spec.label('review.md'))
+    return unique(findings + _ticked_findings(spec, ticking))
 
 
 def _tested(spec):
     return [r['id'] for r in spec.requirements[0] or [] if r['verify'] == 'test']
 
 
-def gate_reviewed(spec):
-    before = earlier(gate_verified(spec))
-    before = before + _ticked_findings(spec)
-    review, findings = spec.review
-    if review is None:
-        return unique(before + (findings or spec.missing('review.md')))
-    return unique(before + findings + review_findings(review, spec.label('review.md')))
-
-
-def _ticked_findings(spec):
-    """The engine ticks `Verify: test` criteria at `advance verified`; check|manual ones are ticked by the main session
-    after the review. A numbered-list criterion has no box and is never reported."""
+def _ticked_findings(spec, ticking=False):
+    """The engine ticks `Verify: test` criteria as `advance verified` passes (so they are unticked while that gate is
+    evaluated for `advance verified`, which re-ticks them, and required once the stage is reached); check|manual ones are ticked by the main session after the
+    review. A numbered-list criterion has no box and is never reported."""
     findings, open_ = [], []
+    reached = not ticking and spec.stage in STAGES and STAGES.index(spec.stage) >= STAGES.index('verified')
     for req in spec.requirements[0] or []:
         if req.get('ticked') is not False:
             continue
         if req['verify'] == 'test':
+            if not reached:
+                continue
             findings.append(fail(f'{spec.label("spec.md")}:{req["line"]}: {req["id"]} (Verify: test) is not ticked: '
                                  f're-run `aidlc advance {spec.dir.name} verified` (the engine ticks it; do not edit the box)'))
         elif req['verify'] in ('check', 'manual'):
             open_.append(f'{req["id"]} ({req["verify"]})')
     if open_:
         findings.append(warn(f'{spec.label("spec.md")}: criteria not ticked yet: {", ".join(open_)}; tick each one you '
-                             'confirmed before `aidlc advance ... reviewed`'))
+                             'confirmed before `aidlc advance ... verified`'))
     return findings
 
 
@@ -140,25 +141,42 @@ def _stage_at_least(spec, stage):
     return [fail(f'{spec.label("README.md")}: stage is {current}; this gate needs stage {stage}')]
 
 
-def gate_shipped(spec):
-    findings = _stage_at_least(spec, 'reviewed') + earlier(gate_reviewed(spec))
-    ship, problems = spec.ship
+def gate_integrated(spec):
+    """The book's Integrate phase: the PR is ready to merge. `advance integrated` comes before the merge, which waits
+    for it (hooks/integrate-gate.py)."""
+    findings = _stage_at_least(spec, 'verified') + earlier(gate_verified(spec))
+    found, problems = spec.integrate
     findings += problems
-    if ship is None:
-        return unique(findings + (spec.missing('ship.md') if not problems else []))
-    label = spec.label('ship.md')
+    if found is None:
+        return unique(findings + (spec.missing('integrate.md') if not problems else []))
+    label = spec.label('integrate.md')
     findings += _open_owner_decisions(spec)
-    return unique(findings + ship_findings(ship, label) + _ci_findings(spec, ship, label))
+    return unique(findings + integrate_findings(found, label) + _ci_findings(spec, found, label))
+
+
+def gate_learned(spec):
+    """The book's Learn phase, after the merge: five answers in learn.md. The earlier gates are not re-run: the PR is
+    merged and its CI is gone."""
+    findings = _stage_at_least(spec, 'integrated')
+    answers, problems = spec.learn
+    findings += problems
+    if answers is None:
+        return unique(findings + (spec.missing('learn.md') if not problems else []))
+    findings += learn_findings(answers, spec.label('learn.md'))
+    if not spec.meta.get('docs_promoted'):
+        findings.append(warn(f'{spec.label("README.md")}: docs_promoted is not set: run '
+                             '/aegisops-harness:upgrade-service-docs, or the service has no living docs'))
+    return unique(findings)
 
 
 def _open_owner_decisions(spec):
-    """A review finding closed `deferred:` is the owner's call: shipping waits until its line says `resolved:`."""
+    """A review finding closed `deferred:` is the owner's call: integrating waits until its line says `resolved:`."""
     review, _ = spec.review
     if review is None:
         return []
     label = spec.label('review.md')
     return [fail(f'{label}:{item["line"]}: owner decision open for {item["id"] or "a finding"}: the line needs '
-                 f'"resolved: <who decided what>" before this ships')
+                 f'"resolved: <who decided what>" before this integrates')
             for item in review['findings']
             if not item['open'] and re.search(r'\bdeferred\s*:', item['text'], re.I)
             and not re.search(r'\bresolved\s*:', item['text'], re.I)]
@@ -191,8 +209,8 @@ def gh_checks(root, branch):
     return rows or None
 
 
-def _ci_findings(spec, ship, label):
-    """CI is green according to the provider. A sentence in ship.md is taken at its word only when the repository
+def _ci_findings(spec, found, label):
+    """CI is green according to the provider. A sentence in integrate.md is taken at its word only when the repository
     config waives CI, which is a person's decision on the default branch."""
     branch = spec.meta.get('branch') or spec.repo.branch()
     checks = gh_checks(spec.repo.root, branch)
@@ -202,19 +220,19 @@ def _ci_findings(spec, ship, label):
     config = spec.config or {}
     if not config.get('ci_waiver'):
         return [fail(f'no CI result for {branch}: `pr.py checks` returned nothing (gh missing or not signed in, no PR '
-                     f'yet, or no CI on this repository). The shipped gate needs a result from CI, not a line in '
+                     f'yet, or no CI on this repository). The integrated gate needs a result from CI, not a line in '
                      f'{label}; a repository without CI says so in {CONFIG_NAME}: "ci": "none — <reason>"')]
     waived = warn(f'CI is waived in {config["label"]} ({config["ci_waiver"]}): the "CI:" line of {label} is taken at '
                   'its word')
-    if ship['ci'] is None:
+    if found['ci'] is None:
         return [waived, fail(f'{label}: no "CI:" line in ## Checks')]
-    if not says_green(ship['ci']):
-        return [waived, fail(f'{label}:{ship["ci_line"]}: CI is not green: {ship["ci"]}')]
+    if not says_green(found['ci']):
+        return [waived, fail(f'{label}:{found["ci_line"]}: CI is not green: {found["ci"]}')]
     return [waived]
 
 
-GATES = {'accepted': gate_accepted, 'planned': gate_planned, 'building': gate_building, 'verified': gate_verified,
-         'reviewed': gate_reviewed, 'shipped': gate_shipped}
+GATES = {'specified': gate_specified, 'planned': gate_planned, 'executing': gate_executing, 'verified': gate_verified,
+         'integrated': gate_integrated, 'learned': gate_learned}
 
 
 def next_stage(current):
@@ -223,7 +241,7 @@ def next_stage(current):
     return None
 
 
-def _check(spec, target=None):
+def _check(spec, target=None, ticking=False):
     findings = list(spec.readme[2])
     target = target or next_stage(spec.stage)
     label = spec.repo.rel(spec.dir)
@@ -235,7 +253,7 @@ def _check(spec, target=None):
     if target not in GATES:
         return findings + [fail(f'no gate for stage {target!r} (gates: {", ".join(GATES)})')]
     try:
-        findings += GATES[target](spec)
+        findings += GATES[target](spec, ticking=True) if ticking else GATES[target](spec)
     except Exception as err:  # a gate bug must be a finding, never a traceback
         findings.append(fail(f'{label}: gate {target} could not run ({err.__class__.__name__}: {err})'))
     if not failed(findings):
