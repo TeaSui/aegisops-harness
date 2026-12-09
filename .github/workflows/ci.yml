@@ -37,6 +37,9 @@ jobs:
       - name: Description lint
         run: python3 evals/descriptions/run.py
 
+      - name: Evaluation replay
+        run: python3 evals/behavior/run.py --variant plugin --trials 1 --environment ci --replay evals/behavior/replay.json --output reports/eval-replay
+
   # The plugin's own lifecycle gate on its own pull requests (docs/specs/). The action is the one target repositories
   # use; here it is taken from the head, because this repository is where it is developed.
   lifecycle-gate:

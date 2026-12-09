@@ -118,6 +118,10 @@ Once per repository, by a person:
 
 Trust model: prompts advise, and hooks guard the default path (a session that forgets, not one that forges). Only `aidlc ci` as a required check on a protected branch, with CODEOWNERS on `.aidlc.json`, `docs/specs/` and the scripts, enforces; the approve guard stops the model recording a human approval, but not a hand edit of the README.
 
+## Evaluate AI features and the harness
+
+A project can add a versioned evaluation policy to its pinned Verify configuration. CI grades new observations against that policy for each commit. See the [application evaluation reference](plugins/aegisops-harness/references/evaluation.md) for scoring, comparisons, judge calibration and incident intake. Run the [maintainer benchmark](evals/README.md) to compare Claude Code with and without AegisOps on the same cases.
+
 ## 📏 Rules, skills, hooks, agents: what goes where
 
 Claude Code has no `rules/` component for a plugin (only a project's own `.claude/rules/`, which it loads into every session by itself). So the plugin's rules are files in `plugins/aegisops-harness/rules/`, and `aidlc rules init` copies them into the project's `.claude/rules/` as `aegisops-<name>.md`; `aidlc rules sync` refreshes the copies after a plugin update, and `aidlc init` warns when they are missing or stale. Each piece of the plugin lives where its job is:
