@@ -6,7 +6,7 @@ argument-hint: "[spec slug]"
 
 # Stage 3: execute
 
-`aidlc` = `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/aidlc.py"`, `<f>` = spec folder or slug. Resuming: read `PROGRESS.md` and `tasks.md`; never redo a task whose done checks are all ticked.
+`aidlc` = `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/aidlc.py"`, `<f>` = spec folder or slug. Resuming: read `tasks.md` and `git log`; never redo a task whose done checks are all ticked.
 
 1. `aidlc status`: the spec is `planned` (else run the missing stage). Work on a feature branch (`git switch -c feat/<slug>`), then `aidlc advance <f> executing`.
 2. **Show the work.** One `TaskCreate` per task of `tasks.md` (`T<n>: <title>`); `TaskUpdate` to `in_progress` when you start it, `completed` when all its done checks are ticked. Run long commands in the foreground with the Bash timeout raised (up to 600000 ms); `Monitor` only past 10 minutes, after saying what you wait for.
@@ -18,7 +18,7 @@ argument-hint: "[spec slug]"
    - Commit after each task. Never tick the spec's acceptance criteria: the engine does at `advance ... verified`.
 4. **Subagents** only for read-heavy or independent work (a wide search, a lookup). You read what they return and check the diff; never delegate the decision of what to build.
 5. **Stop and ask** in the cases of the `stop-and-ask` rule (show the diff, wait). A failure you cannot explain: reproduce it and trace it to its source before changing code.
-6. **Never edit spec.md or plan.md in place.** A blocker you cannot resolve: stop and report what you tried. A spec that is itself wrong (a criterion that cannot hold, a constraint the code contradicts): with the user's agreement follow `${CLAUDE_PLUGIN_ROOT}/references/amend-spec.md` (`aidlc advance <f> proposed --back --reason "<why>"`, amend, approve, re-plan). A routine choice no criterion fixes: decide, and write choice and reason under Decided in PROGRESS.md. Unexpected code, an assumption you work under, or anything non-obvious: one or two lines under `## Surprises`, with the task (`T2: …`).
+6. **Never edit spec.md or plan.md in place.** A blocker you cannot resolve: stop and report what you tried. A spec that is itself wrong (a criterion that cannot hold, a constraint the code contradicts): with the user's agreement follow `${CLAUDE_PLUGIN_ROOT}/references/amend-spec.md` (`aidlc advance <f> proposed --back --reason "<why>"`, amend, approve, re-plan). A routine choice no criterion fixes, an assumption you work under, or unexpected code: decide, and put the choice and its reason in that task's commit message (one or two lines); the PR body and `learn.md` draw on them.
 7. **Commit** with a plain `git add <paths>`. When git ignores `docs/` (a global `docs/*`), `git add -f docs/specs/<slug>` for the spec folder only; never `-f` on code paths, it pulls in ignored files such as bytecode.
 
-Done: every done check of every task ticked, code committed, PROGRESS.md updated. Next: `/aegisops-harness:verify`.
+Done: every done check of every task ticked, code committed. Next: `/aegisops-harness:verify`.

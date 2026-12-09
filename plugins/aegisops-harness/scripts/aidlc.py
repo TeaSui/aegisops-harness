@@ -22,7 +22,7 @@ SPEC is a folder path (contains '/') or a slug found under any docs/specs/ folde
 --repo may be any folder of the repository (normalized to the git top level). advance, verify and ci accept
 --timeout SECONDS (default 1800). JSON: `exit` is always the CLI exit code; `command_exit` is the run command's.
 State is plain files: README frontmatter (status, approved_by, plan_approved_by, branch), spec.md, plan.md, tasks.md,
-review.md, integrate.md, learn.md, PROGRESS.md. Nothing is stored about a past run.
+review.md, integrate.md, learn.md. Nothing is stored about a past run.
 
 Python API for the hooks (load with importlib.util.spec_from_file_location):
   stage(path) -> str                           README status: (default proposed)

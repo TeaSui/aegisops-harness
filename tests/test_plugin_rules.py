@@ -91,7 +91,7 @@ class SpecGuardTest(unittest.TestCase):
 
     def test_other_files_other_tools_and_unknown_specs_pass(self):
         folder = self.spec('executing')
-        for name in ('tasks.md', 'PROGRESS.md', 'review.md', 'README.md'):
+        for name in ('tasks.md', 'review.md', 'README.md'):
             self.assertEqual(self.edit(folder / name).returncode, 0, name)
         self.assertEqual(run(GUARD, {'tool_name': 'Read', 'tool_input': {'file_path': str(folder / 'spec.md')}}).returncode, 0)
         self.assertEqual(self.edit(self.root / 'docs' / 'specs' / 'ghost' / 'spec.md').returncode, 0)  # no README

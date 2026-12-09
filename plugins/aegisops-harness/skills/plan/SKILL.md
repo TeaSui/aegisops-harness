@@ -21,7 +21,7 @@ description: "Stage 2: write plan.md (approach, trade-offs) and tasks.md for a s
 
    For each later stage, ask what it would have to ask, and ask it now. Then `Approve plan <f> as written?`, apply their choices, `aidlc approve <f> --plan` (their `Approve` answer or typed `/aegisops-harness:approve <f> --plan` lets it through). Delegated input: `aidlc approve <f> --plan --delegated`. Then `aidlc advance <f> planned` and go on to execute.
 
-Update PROGRESS.md. Next: `/aegisops-harness:execute`.
+Next: `/aegisops-harness:execute`.
 
 ## Format
 

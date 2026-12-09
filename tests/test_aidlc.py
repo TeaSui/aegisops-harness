@@ -928,14 +928,11 @@ class ApproveTest(Base):
 
 
 class InitTest(Base):
-    def test_init_writes_the_skeletons_with_a_progress_file(self):
+    def test_init_writes_the_skeletons_and_no_progress_file(self):
         code, out, _ = self.cli('init', 'payouts', '--key', 'PAY')
         self.assertEqual(code, 0, out)
         folder = self.repo / 'docs' / 'specs' / 'payouts'
-        self.assertEqual(sorted(p.name for p in folder.iterdir()), ['PROGRESS.md', 'README.md', 'plan.md', 'spec.md', 'tasks.md'])
-        progress = (folder / 'PROGRESS.md').read_text()
-        for heading in ('## Decided', '## Surprises', '## Done', '## Next'):
-            self.assertIn(heading, progress)
+        self.assertEqual(sorted(p.name for p in folder.iterdir()), ['README.md', 'plan.md', 'spec.md', 'tasks.md'])
         for heading, name in (('## Goal', 'spec.md'), ('## Acceptance Criteria', 'spec.md'), ('## Non-Goals', 'spec.md'),
                               ('## Trade-offs', 'plan.md')):
             self.assertIn(heading, (folder / name).read_text())

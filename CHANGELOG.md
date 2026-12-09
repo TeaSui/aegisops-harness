@@ -1,5 +1,10 @@
 # Changelog
 
+## 9.2.0 — 2026-12-09
+
+### Removed
+- **`PROGRESS.md`.** Nothing enforced it (no gate read it), it sat as the last line of each stage skill and was skipped, and it was not in the book. Its Done and Next are what `aidlc status`, `tasks.md` and `git log` already show; a routine build choice, an assumption or a surprise now goes in the task's commit message, and the PR body and `learn.md` draw on them. `aidlc init` no longer writes it, a resumed run reads `aidlc status`, `tasks.md` and `git log`, and an old spec's `PROGRESS.md` is ignored.
+
 ## 9.1.0 — 2026-12-09
 
 ### Added

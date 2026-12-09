@@ -85,17 +85,17 @@ class DirectSkillsTest(unittest.TestCase):
     def test_8_4_2_the_plan_reads_how_the_code_handles_the_concern_first(self):
         self.assertIn('how the existing code handles', (PLUGIN / 'skills' / 'plan' / 'SKILL.md').read_text())
 
-    def test_8_4_2_build_keeps_spec_and_plan_and_records_surprises(self):
+    def test_8_4_2_build_keeps_spec_and_plan_and_records_choices_in_the_commit(self):
         text = (PLUGIN / 'skills' / 'execute' / 'SKILL.md').read_text()
         self.assertIn('Never edit spec.md or plan.md', text)
         self.assertIn('stop and report what you tried', text)
-        self.assertIn('## Surprises', text)
+        self.assertIn("task's commit message", text)
 
 
     def test_8_4_2_the_skills_agree_on_where_the_spec_questions_are_asked(self):
         spec = (PLUGIN / 'skills' / 'specify' / 'SKILL.md').read_text()
         aidlc = (PLUGIN / 'skills' / 'aidlc' / 'SKILL.md').read_text()
-        step6 = spec[spec.index('5. **Approval stop'):spec.index('Write PROGRESS.md')]
+        step6 = spec[spec.index('5. **Approval stop'):spec.index('Next: `/aegisops-harness:plan`')]
         self.assertNotIn('AskUserQuestion', step6.split('Then `Approve spec')[0])
         self.assertIn('`specify` steps 3 and 5', aidlc)
         self.assertNotIn('`specify` step 5,', aidlc)
@@ -106,10 +106,9 @@ class DirectSkillsTest(unittest.TestCase):
         self.assertIn('skips the rounds', step3)
         self.assertIn('becomes an `Assumption:`', step3)
 
-    def test_8_4_2_the_docs_that_list_the_progress_headings_name_surprises(self):
-        for doc in (PLUGIN / 'references' / 'documentation-layout.md', PLUGIN / 'skills' / 'specify' / 'SKILL.md',
-                    ROOT / 'HOW-IT-WORKS.md'):
-            self.assertIn('urprises', doc.read_text(), doc.name)
+    def test_8_4_2_no_doc_or_skill_names_a_progress_file(self):
+        for doc in list(PLUGIN.rglob('*.md')) + [ROOT / 'README.md', ROOT / 'HOW-IT-WORKS.md']:
+            self.assertNotIn('PROGRESS.md', doc.read_text(), doc.name)
 
 
 class EvidenceAndCourseCorrectionTest(unittest.TestCase):

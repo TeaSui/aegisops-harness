@@ -529,7 +529,7 @@ updated: {today}
 ---
 # {slug}
 
-Spec: `spec.md`. Plan: `plan.md`, tasks: `tasks.md`. Handoff for a fresh session: `PROGRESS.md`.
+Spec: `spec.md`. Plan: `plan.md`, tasks: `tasks.md`.
 """
 SPEC_SKELETON = """# SPEC: {slug}
 
@@ -579,18 +579,6 @@ Test: <a test or command>      (narrowed to the task's tests; red and green run 
 Files: <glob>, <glob>          (optional: what the task touches; the gate warns past 3 files across layers)
 -->
 """
-PROGRESS_SKELETON = """# Progress — {slug}
-
-A fresh session resumes from this file and the spec folder, not from the conversation.
-
-## Decided
-
-## Surprises
-
-## Done
-
-## Next
-"""
 
 
 def cmd_init(args):
@@ -611,7 +599,7 @@ def cmd_init(args):
     values = {'key': args.key, 'slug': target.name, 'today': today()}
     written = []
     for name, skeleton in (('README.md', README_SKELETON), ('spec.md', SPEC_SKELETON),
-                           ('plan.md', PLAN_SKELETON), ('tasks.md', TASKS_SKELETON), ('PROGRESS.md', PROGRESS_SKELETON)):
+                           ('plan.md', PLAN_SKELETON), ('tasks.md', TASKS_SKELETON)):
         if not (target / name).exists():
             (target / name).write_text(skeleton.format(**values), encoding='utf-8')
             written.append(name)

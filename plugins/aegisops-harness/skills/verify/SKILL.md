@@ -22,7 +22,7 @@ argument-hint: "[spec slug]"
 8. **`aidlc advance <f> verified`.** It checks the files and `review.md` (four checklist items, no open blocker, `Verdict: APPROVE`, at most 2 rounds), runs the pinned suite once more (nothing stored is trusted) and needs a passing JUnit test per `Verify: test` criterion; then it ticks those criteria. `--back` to `executing` or earlier unticks them all. Fix what the gate lists. Leave `review.md` and README uncommitted for `/aegisops-harness:integrate`.
 9. Run long commands in the foreground with the Bash timeout raised (up to 600000 ms); a background run or `Monitor` only past 10 minutes, after saying what you wait for.
 
-Update PROGRESS.md. Next: `/aegisops-harness:integrate`.
+Next: `/aegisops-harness:integrate`.
 
 ## 2. Without a spec (`/aegisops-harness:fix`)
 Run the full suite and read exit code and counts; the regression test was seen failing before the fix. Then dispatch `aegisops-harness:code-reviewer` once on the diff (checklist item acceptance = the bug and its regression test); filter, fix or clear each finding as above, one re-review of the fix diff at most. Open blockers go to the user.

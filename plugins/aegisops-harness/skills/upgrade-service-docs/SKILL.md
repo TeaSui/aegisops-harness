@@ -10,7 +10,7 @@ Promote a merged change into the living docs and record it on its spec: step 5 o
 ## Ownership
 - **Change:** `$ARGUMENTS`. If it is missing, infer it from the current branch or the specs at `integrated` in `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/aidlc.py" status`. Ask only if several remain.
 - **Layout:** read `${CLAUDE_PLUGIN_ROOT}/references/documentation-layout.md` first. It owns the trees (§2, §3), the spec folder (§4) and root resolution (§6.1).
-- **This command owns** the living files and the lifecycle fields of the spec's `README.md`. It never edits the spec's `spec.md`, `plan.md`, `tasks.md`, `review.md`, `integrate.md`, `learn.md` or ADRs; it only adds a line to `PROGRESS.md` Done.
+- **This command owns** the living files and the lifecycle fields of the spec's `README.md`. It never edits the spec's `spec.md`, `plan.md`, `tasks.md`, `review.md`, `integrate.md`, `learn.md` or ADRs.
 
 ## Steps
 1. **Resolve** the service root, the system root and the spec folder. With no spec (`/aegisops-harness:fix`), skip steps 2, 3 and 7 and compare the code changes with the living docs directly.
@@ -33,7 +33,7 @@ Promote a merged change into the living docs and record it on its spec: step 5 o
 6. **Style.** Use Mermaid for diagrams and terminology from `GLOSSARY.md`. Describe current behavior only; link open specs instead of narrating intent.
 7. **Record the promotion.**
    - Set README `source_revision` to `<repo>@<sha>` for every affected repo, using a commit that contains the change, and `docs_promoted: <today>`.
-   - Add one line to `PROGRESS.md` Done (what was promoted, which commit). The stage is moved by `aidlc advance <f> learned`: never hand-edit `status:`.
+   - The stage is moved by `aidlc advance <f> learned`: never hand-edit `status:`.
    - If the change supersedes a spec, set the old spec's `superseded_by`.
    - Never rewrite the spec's intent to match what merged.
 8. **ADRs.**
