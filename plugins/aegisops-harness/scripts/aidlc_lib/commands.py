@@ -552,33 +552,6 @@ SPEC_SKELETON = """# SPEC: {slug}
 ## Non-Goals
 <!-- What is explicitly out of scope. -->
 """
-PLAN_SKELETON = """# PLAN: {slug}
-
-<!-- Written from spec.md and the code; approved with `aidlc approve {slug} --plan`. No implementation code. -->
-
-## Approach
-<!-- How, in a few lines. -->
-
-## Trade-offs
-<!-- Each real alternative and why not. -->
-
-## Files Affected
-<!-- Paths, new or changed. -->
-
-## Sequencing
-<!-- What first, and why. -->
-"""
-TASKS_SKELETON = """# Tasks — {slug}
-
-<!--
-## T1: <one verb, one outcome>
-Blocked by: none
-Covers: {key}-1..{key}-3
-- [ ] <done check: an objective result>
-Test: <a test or command>      (narrowed to the task's tests; red and green run it)
-Files: <glob>, <glob>          (optional: what the task touches; the gate warns past 3 files across layers)
--->
-"""
 
 
 def cmd_init(args):
@@ -598,8 +571,7 @@ def cmd_init(args):
     target.mkdir(parents=True, exist_ok=True)
     values = {'key': args.key, 'slug': target.name, 'today': today()}
     written = []
-    for name, skeleton in (('README.md', README_SKELETON), ('spec.md', SPEC_SKELETON),
-                           ('plan.md', PLAN_SKELETON), ('tasks.md', TASKS_SKELETON)):
+    for name, skeleton in (('README.md', README_SKELETON), ('spec.md', SPEC_SKELETON)):
         if not (target / name).exists():
             (target / name).write_text(skeleton.format(**values), encoding='utf-8')
             written.append(name)

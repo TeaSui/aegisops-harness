@@ -15,7 +15,7 @@ CLI: python3 scripts/aidlc.py <command> [--json] [--repo DIR]   exit 0 pass, 1 g
   config init [--stack java|node|go|rust|php|python] --cmd C --junit G [--lint T] [--secrets T] [--mutation T] [--dir D]
                                            write .aidlc.json (never overwrites)
   ci [--base REF] [--branch B] [--require verified|none]  recompute the proof on the checked-out head
-  init SPEC --key KEY                      create the spec folder with skeletons
+  init SPEC --key KEY                      create the spec folder: README.md and spec.md
   rules init|sync                          .claude/rules/: init writes the skeleton and a copy of the plugin's rules (never
                                            overwrites); sync refreshes the copies after a plugin update
 SPEC is a folder path (contains '/') or a slug found under any docs/specs/ folder (init: <repo>/docs/specs/<slug>).

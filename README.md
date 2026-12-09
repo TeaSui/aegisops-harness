@@ -137,7 +137,7 @@ A rule a hook can enforce is a hook (the spec guard); a rule only judgement can 
 
 | Agent | Used in | Model |
 |---|---|---|
-| `aegisops-harness:code-reviewer` | review: the one reviewer, with a checklist (every `pass` names its evidence); plan: its readiness check | sonnet |
+| `aegisops-harness:code-reviewer` | review: the one reviewer, with a checklist (every `pass` names its evidence); plan, on delegated input: its readiness check | sonnet |
 
 ## ✅ Validating changes
 

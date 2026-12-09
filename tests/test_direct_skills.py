@@ -116,6 +116,7 @@ class EvidenceAndCourseCorrectionTest(unittest.TestCase):
         self.assertIn('Readiness review', plan)
         self.assertLess(plan.index('Readiness review'), plan.index('**Approval stop'))
         self.assertIn('mode: readiness', plan)
+        self.assertIn('Only on delegated input', plan)
         self.assertIn('references/readiness-review.md', self.text('agents', 'code-reviewer.md'))
         mode = (PLUGIN / 'references' / 'readiness-review.md').read_text()
         for item in ('criteria', 'plan', 'tasks'):
