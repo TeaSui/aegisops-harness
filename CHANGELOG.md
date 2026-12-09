@@ -4,6 +4,7 @@
 
 ### Changed
 - **`aidlc init` writes only `README.md` and `spec.md`.** `plan.md` and `tasks.md` are written by the `plan` stage, whose skill already carries their format; an empty skeleton in the folder during `specify` added nothing.
+- **The readiness review of the plan runs only on delegated input.** Otherwise the user's own plan review at the approval stop is the book's check (ch. 6); the fresh-context reviewer (from BMAD, not the book) stands in only when nobody reads the plan.
 
 ## 9.2.0 — 2026-12-09
 
