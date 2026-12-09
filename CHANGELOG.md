@@ -1,5 +1,10 @@
 # Changelog
 
+## 9.3.0 — 2026-12-09
+
+### Changed
+- **`aidlc init` writes only `README.md` and `spec.md`.** `plan.md` and `tasks.md` are written by the `plan` stage, whose skill already carries their format; an empty skeleton in the folder during `specify` added nothing.
+
 ## 9.2.0 — 2026-12-09
 
 ### Removed

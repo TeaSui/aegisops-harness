@@ -884,14 +884,13 @@ class ApproveTest(Base):
 
 
 class InitTest(Base):
-    def test_init_writes_the_skeletons(self):
+    def test_init_writes_the_readme_and_the_spec(self):
         code, out, _ = self.cli('init', 'payouts', '--key', 'PAY')
         self.assertEqual(code, 0, out)
         folder = self.repo / 'docs' / 'specs' / 'payouts'
-        self.assertEqual(sorted(p.name for p in folder.iterdir()), ['README.md', 'plan.md', 'spec.md', 'tasks.md'])
-        for heading, name in (('## Goal', 'spec.md'), ('## Acceptance Criteria', 'spec.md'), ('## Non-Goals', 'spec.md'),
-                              ('## Trade-offs', 'plan.md')):
-            self.assertIn(heading, (folder / name).read_text())
+        self.assertEqual(sorted(p.name for p in folder.iterdir()), ['README.md', 'spec.md'])
+        for heading in ('## Goal', '## Acceptance Criteria', '## Non-Goals'):
+            self.assertIn(heading, (folder / 'spec.md').read_text())
         readme = (folder / 'README.md').read_text()
         self.assertIn('approved_by:', readme)
         self.assertIn('plan_approved_by:', readme)
