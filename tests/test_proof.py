@@ -414,15 +414,15 @@ class TickCriteriaTest(ConfigCase):
 
 
 class ThreeRunsTest(ConfigCase):
-    """One suite run, the pinned command, at verify; the revert check is gone (8.3.0)."""
+    """One suite run, the pinned command, at verify."""
 
-    def bare_config(self, **verify):
-        data = {'schema': 1, 'verify': dict({'cmd': UNITTEST, 'junit': 'none — plain unittest writes no JUnit'}, **verify),
+    def bare_config(self):
+        data = {'schema': 1, 'verify': {'cmd': UNITTEST, 'junit': 'none — plain unittest writes no JUnit'},
                 'ci': 'none — the fixture has no CI'}
         self.write('.aidlc.json', json.dumps(data))
         self.commit('config')
 
-    def test_the_suite_runs_once(self):
+    def test_verify_passes_with_the_pinned_command(self):
         self.bare_config()
         self.ready()
         code, out, err = self.cli('verify', 'refunds')

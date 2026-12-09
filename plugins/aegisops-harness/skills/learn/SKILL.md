@@ -9,7 +9,7 @@ description: "Stage 6: after the merge, five answers in learn.md and the spec am
 
 ## 1. Spec stage
 1. The spec is `integrated` and its PR merged. Work on the target branch, never in an implementation worktree.
-2. **Write `learn.md`**: five one-line answers, each starting with its label.
+2. **Write `learn.md`**: five one-line answers, each starting with its label. Read the task commit messages (`git log`) for what the build decided or surprised you with.
    - `Spec:` was it accurate? What changed during the build (an amendment is step 3).
    - `Plan:` did it miss a trade-off?
    - `Checks:` were any done checks wrong?

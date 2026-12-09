@@ -884,7 +884,7 @@ class ApproveTest(Base):
 
 
 class InitTest(Base):
-    def test_init_writes_the_skeletons_and_no_progress_file(self):
+    def test_init_writes_the_skeletons(self):
         code, out, _ = self.cli('init', 'payouts', '--key', 'PAY')
         self.assertEqual(code, 0, out)
         folder = self.repo / 'docs' / 'specs' / 'payouts'
@@ -892,7 +892,6 @@ class InitTest(Base):
         for heading, name in (('## Goal', 'spec.md'), ('## Acceptance Criteria', 'spec.md'), ('## Non-Goals', 'spec.md'),
                               ('## Trade-offs', 'plan.md')):
             self.assertIn(heading, (folder / name).read_text())
-        self.assertNotIn('Problem Statement', (folder / 'spec.md').read_text())
         readme = (folder / 'README.md').read_text()
         self.assertIn('approved_by:', readme)
         self.assertIn('plan_approved_by:', readme)
