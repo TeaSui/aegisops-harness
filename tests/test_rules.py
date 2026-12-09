@@ -131,10 +131,6 @@ class RulesAreReadTest(unittest.TestCase):
 
 
 class NoContractsInSpecTest(Base):
-    def test_the_spec_skeleton_has_no_contracts_section(self):
-        self.cli('init', 'refunds', '--key', 'RFD')
-        self.assertNotIn('## Contracts', (self.spec / 'spec.md').read_text())
-
     def test_skills_and_docs_do_not_put_contracts_in_the_spec(self):
         root = PLUGIN.parent.parent
         for path in (PLUGIN / 'skills' / 'specify' / 'SKILL.md', root / 'README.md', root / 'HOW-IT-WORKS.md',

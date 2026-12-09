@@ -1,5 +1,11 @@
 # Changelog
 
+## 9.2.0 — 2026-12-09
+
+### Removed
+- **Messages and tests about what no longer exists.** The warnings for an old `Status:` line, `verify.unit`, `verify.revert_check` and the `api` block, the hint that maps the old statuses to the new ones, the `tickets.md` hint and the old-template error are gone: a key, line or file the engine no longer knows is ignored in silence, a status it does not know is "not an AIDLC stage". About thirty tests that asserted something is absent (a removed command, file, hook or word) are gone with them.
+- **`PROGRESS.md`.** Nothing enforced it (no gate read it), it sat as the last line of each stage skill and was skipped, and it was not in the book. Its Done and Next are what `aidlc status`, `tasks.md` and `git log` already show; a routine build choice, an assumption or a surprise now goes in the task's commit message, and the PR body and `learn.md` draw on them. `aidlc init` no longer writes it, a resumed run reads `aidlc status`, `tasks.md` and `git log`, and an old spec's `PROGRESS.md` is ignored.
+
 ## 9.1.0 — 2026-12-09
 
 ### Added

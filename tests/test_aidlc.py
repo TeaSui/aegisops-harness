@@ -330,11 +330,7 @@ class DocContractTest(Base):
         self.assertIn('docs_promoted', upgrade)
         self.assertIn('upgrade-service-docs', (root / 'skills' / 'learn' / 'SKILL.md').read_text())
 
-    def test_the_shared_reference_is_gone_and_each_stage_carries_its_own_format(self):
-        self.assertFalse((PLUGIN / 'references' / 'aidlc.md').exists())
-        for path in PLUGIN.rglob('*'):
-            if path.is_file() and '__pycache__' not in path.parts:
-                self.assertNotIn('references/aidlc.md', path.read_text(errors='ignore'), str(path))
+    def test_each_stage_carries_its_own_format(self):
         own = {'specify': '## Acceptance Criteria', 'plan': '## Trade-offs', 'verify': 'Verdict: APPROVE',
                'learn': '## Learn', 'integrate': '## Post-release verification'}
         for stage, needle in own.items():
@@ -380,15 +376,6 @@ class AcceptedGateTest(Base):
         criteria, _ = aidlc.parse_spec(numbered, 'spec.md', 'RFD')
         self.assertEqual([c['id'] for c in criteria], ['RFD-1', 'RFD-2'])
         self.assertEqual(criteria[1]['verify'], 'check')
-
-    def test_the_old_template_is_refused_with_a_message_that_says_what_to_write(self):
-        """8.3.0: the Problem Statement / User Stories template is no longer read."""
-        old = '# Refunds\n\n## Problem Statement\nx\n\n## User Stories\n1. As support, I want refunds.\n\n## Out of Scope\nx\n'
-        self.specified_ready()
-        self.spec_file('spec.md', old)
-        findings = aidlc.check(self.spec, 'specified')
-        self.assertFails(findings, 'no "## Goal" section')
-        self.assertFails(findings, 'old Problem Statement / User Stories template is no longer read')
 
     def test_security_decisions_or_a_reasoned_waiver(self):
         no_security = SPEC.replace('### Security\n', '### Notes\n')
@@ -457,15 +444,6 @@ class PlannedGateTest(Base):
         self.spec_file('plan.md', PLAN)
         self.assertPasses(aidlc.check(self.spec, 'planned'))
 
-    def test_tickets_md_is_no_longer_read(self):
-        """8.3.0: tasks.md only; a leftover tickets.md gets a message that says what to do."""
-        self.specified_ready(status='specified')
-        self.spec_file('tickets.md', TASKS)
-        self.spec_file('plan.md', PLAN)
-        findings = aidlc.check(self.spec, 'planned')
-        self.assertFails(findings, 'tasks.md: missing')
-        self.assertFails(findings, 'tickets.md is no longer read: rename it to tasks.md')
-
     def test_a_test_that_is_the_full_suite_warns(self):
         self.pin('make test')
         text = self.ticket('T1', covers='RFD-1').replace('Files:', 'Test: make test\nFiles:') + \
@@ -501,7 +479,7 @@ class PlannedGateTest(Base):
         for needle, text in cases.items():
             self.assertFails(self.plan(text), needle)
 
-    def test_two_tasks_that_share_files_are_no_longer_a_plan_error(self):
+    def test_two_tasks_that_share_files_are_a_valid_plan(self):
         text = self.ticket('T1', covers='RFD-1', files='src/a.py') + self.ticket('T2', covers='RFD-2', files='src/**')
         self.assertPasses(self.plan(text))
 
@@ -543,19 +521,6 @@ class TaskStatusTest(Base):
         self.assertEqual([t['done'] for t in self.tasks(two)[0]], [False, False])
         none = TASKS.replace('- [ ] a full refund returns the captured amount\n', '')
         self.assertFalse(self.tasks(none)[0][0]['done'])
-
-    def test_a_status_line_is_ignored_with_a_warning(self):
-        old = TASKS_TICKED.replace('Covers: RFD-1\n', 'Covers: RFD-1\nStatus: ready-for-agent\n').replace('- [x] a full', '- [ ] a full')
-        tasks, findings = self.tasks(old)
-        self.assertFalse(tasks[0]['done'])  # "ready-for-agent" or "done" decides nothing: the boxes do
-        self.assertTrue(any(level == 'WARN' and 'ignored since 9.1.0' in m for level, m in findings), findings)
-        done = TASKS_TICKED.replace('Covers: RFD-1\n', 'Covers: RFD-1\nStatus: done\n').replace('- [x] a full', '- [ ] a full')
-        self.assertFalse(self.tasks(done)[0][0]['done'])
-
-    def test_the_command_is_gone_and_the_skeleton_has_no_status(self):
-        self.assertEqual(self.cli('task-done', 'refunds', 'T1')[0], 2)
-        self.cli('init', 'payouts', '--key', 'PAY')
-        self.assertNotIn('Status:', (self.repo / 'docs' / 'specs' / 'payouts' / 'tasks.md').read_text())
 
     def test_an_unticked_check_blocks_verified_and_a_task_with_no_check_fails(self):
         self.tasks_done()
@@ -778,13 +743,6 @@ class IntegratedGateTest(Base):
         self.spec_file('integrate.md', SHIP.replace('CI: green', 'CI: red'))
         self.assertFails(aidlc.check(self.spec, 'integrated'), 'CI is not green')
 
-    def test_integrate_md_has_no_version_and_no_changelog_check(self):
-        """8.3.0: the book does not teach a version line or a changelog gate; a leftover `version:` is ignored."""
-        self.integrated_ready()
-        self.write('CHANGELOG.md', '# Changelog\n## 1.0.0\n')
-        self.spec_file('integrate.md', SHIP.replace('decision: GO\n', 'decision: GO\nversion: 1.2.0\n'))
-        self.assertPasses(aidlc.check(self.spec, 'integrated'))
-
 class IntegratedNeedsTickedBoxesTest(Base):
     def test_an_unticked_test_criterion_blocks_integrated_even_with_review_md(self):
         self.integrated_ready()
@@ -889,10 +847,8 @@ class AdvanceTest(Base):
         self.assertNotIn('approved_by: Tea', (self.spec / 'README.md').read_text())
         self.assertEqual(self.cli('advance', 'refunds', 'specified')[0], 1)  # it needs a new approval
 
-    def test_abandoned_and_superseded_are_gone(self):
+    def test_a_status_outside_the_loop_fails(self):
         self.specified_ready()
-        for side in ('abandoned', 'superseded'):
-            self.assertEqual(self.cli('advance', 'refunds', side, '--reason', 'x')[0], 2, side)
         self.readme(status='abandoned')
         self.assertFails(aidlc.check(self.spec, 'specified'), 'status: abandoned is not an AIDLC stage')
 
@@ -928,18 +884,14 @@ class ApproveTest(Base):
 
 
 class InitTest(Base):
-    def test_init_writes_the_skeletons_with_a_progress_file(self):
+    def test_init_writes_the_skeletons(self):
         code, out, _ = self.cli('init', 'payouts', '--key', 'PAY')
         self.assertEqual(code, 0, out)
         folder = self.repo / 'docs' / 'specs' / 'payouts'
-        self.assertEqual(sorted(p.name for p in folder.iterdir()), ['PROGRESS.md', 'README.md', 'plan.md', 'spec.md', 'tasks.md'])
-        progress = (folder / 'PROGRESS.md').read_text()
-        for heading in ('## Decided', '## Surprises', '## Done', '## Next'):
-            self.assertIn(heading, progress)
+        self.assertEqual(sorted(p.name for p in folder.iterdir()), ['README.md', 'plan.md', 'spec.md', 'tasks.md'])
         for heading, name in (('## Goal', 'spec.md'), ('## Acceptance Criteria', 'spec.md'), ('## Non-Goals', 'spec.md'),
                               ('## Trade-offs', 'plan.md')):
             self.assertIn(heading, (folder / name).read_text())
-        self.assertNotIn('Problem Statement', (folder / 'spec.md').read_text())
         readme = (folder / 'README.md').read_text()
         self.assertIn('approved_by:', readme)
         self.assertIn('plan_approved_by:', readme)
@@ -1044,11 +996,6 @@ class RobustnessTest(Base):
             self.assertIn(code, (0, 1, 2), argv)
             self.assertEqual((payload['command'], payload['exit']), (argv[0], code), argv)
         self.assertIn('error', self.cli_json('check', 'nope')[1])
-
-    def test_the_removed_commands_are_gone(self):
-        for name in ('ruling', 'stamp', 'attest', 'trace', 'lint'):
-            self.assertEqual(self.cli(name, 'refunds')[0], 2, name)
-
 
 if __name__ == '__main__':
     unittest.main()

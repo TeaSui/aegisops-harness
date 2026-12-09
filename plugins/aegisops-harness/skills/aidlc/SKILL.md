@@ -6,7 +6,7 @@ argument-hint: "[feature request | pasted spec | spec slug]"
 
 # /aegisops-harness:aidlc
 
-`aidlc` = `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/aidlc.py"`; run every command yourself. Input: `$ARGUMENTS`. State is the spec folder; a resumed run starts from its `PROGRESS.md`.
+`aidlc` = `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/aidlc.py"`; run every command yourself. Input: `$ARGUMENTS`. State is the spec folder; a resumed run reads `aidlc status`, `tasks.md` and `git log`.
 
 - **Empty:** `aidlc status` (one row per spec: stage, first blocker, next command) and stop.
 - **A slug** `aidlc status` knows: resume at its stage. **Anything else:** a new feature, start at `specify`.
@@ -31,13 +31,11 @@ Invoke each stage's skill with the Skill tool, follow it to its end, then go str
 3. **Stop-and-ask:** the cases of the `stop-and-ask` rule, with the diff.
 4. **Merge and deploy** need the user's words ("merge", "release", "deploy"). Otherwise stop with the PR open and `integrated`; once merged, `/aegisops-harness:aidlc <slug>` runs `learn`.
 
-A failing gate is not a stop: fix what it names and rerun. Open questions are asked in the two stages above; what stays unanswered is an `Assumption:` line in spec.md Context; routine choices go under Decided in PROGRESS.md.
+A failing gate is not a stop: fix what it names and rerun. Open questions are asked in the two stages above; what stays unanswered is an `Assumption:` line in spec.md Context; routine build choices go in the task's commit message.
 
-## States and PROGRESS.md
+## States
 
 The book's six phases as statuses: `proposed → specified → planned → executing → verified → integrated → learned`. `aidlc status` shows them; `aidlc check <f> --to <stage>` names what a gate lacks. Only `aidlc advance` moves README `status:`. `advance <f> <stage> --back --reason "…"` goes back (to `specified` or earlier it clears `plan_approved_by`, to `proposed` also `approved_by`).
-
-PROGRESS.md is the handoff for a fresh session; update it at the end of each stage: `## Decided` (routine choices no criterion fixes, each with its reason), `## Surprises` (unexpected code, assumptions, non-obvious findings, one line each with its task), `## Done`, `## Next`.
 
 ## Report
 Stage reached, PR link, assumptions and decisions, open risks, the Learn answers, next command.

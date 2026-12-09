@@ -80,9 +80,6 @@ def spec_findings(text, label, criteria):
             findings.append(fail(f'{label}:{start + 1}: "## {name.title()}" is empty'))
     if 'acceptance criteria' in ranges and not criteria:
         findings.append(fail(f'{label}: "## Acceptance Criteria" has no acceptance criterion ("- [ ] <KEY>-1: …")'))
-    if 'user stories' in ranges or 'problem statement' in ranges:
-        findings.append(fail(f'{label}: the old Problem Statement / User Stories template is no longer read: write '
-                             'Goal, Context, Constraints, Acceptance Criteria and Non-Goals (skill spec)'))
     return findings
 
 
@@ -112,7 +109,7 @@ def plan_doc_findings(text, label):
 def parse_tasks(text, label):
     """(tasks, findings) for tasks.md: `## T<n>: <title>` sections with `Blocked by:`, `Covers:`, done checks (the book's
     "Done when" checkboxes) and optional `Test:`, `Files:`. A task is done when it has a done check and every one is
-    ticked: the boxes are the status (a `Status:` line, from before 9.1.0, is ignored with a warning)."""
+    ticked: the boxes are the status."""
     tickets, findings, current = [], [], None
     for n, line in enumerate(strip_noise(text), 1):
         heading = HEADING.match(line)
@@ -123,7 +120,7 @@ def parse_tasks(text, label):
                 token = (title.split() or [''])[0].rstrip(':.')
                 if TASK_ID.match(token):
                     current = {'id': token, 'title': title[len(token):].strip(' :.—-'), 'line': n, 'fields': {},
-                               'criteria': [], 'status_line': None}
+                               'criteria': []}
                     tickets.append(current)
                 elif re.match(r'^T\S*\d', token):
                     findings.append(fail(f'{label}:{n}: task ID {token!r} must be T<n>'))
@@ -139,15 +136,9 @@ def parse_tasks(text, label):
             name = {'blocked by': 'depends', 'blocked-by': 'depends'}.get(
                 field.group(1).lower(), field.group(1).lower())
             current['fields'].setdefault(name, field.group(2).strip())
-            if name == 'status' and current['status_line'] is None:
-                current['status_line'] = n
     result = []
     for raw in tickets:
         criteria = raw.pop('criteria')
-        status_line = raw.pop('status_line')
-        if status_line:
-            findings.append(warn(f'{label}:{status_line}: {raw["id"]} has a "Status:" line: it is ignored since 9.1.0, a '
-                                 'task is done when every one of its done checks is ticked (delete the line)'))
         raw['done'] = bool(criteria) and all(c['done'] for c in criteria)
         ticket = _task(raw)
         ticket.update(criteria=criteria)
@@ -300,15 +291,7 @@ def parse_config(text, label):
             junit_waiver = waiver.group(1).strip()
         else:
             glob = junit.strip()
-    if 'revert_check' in verify:
-        findings.append(warn(f'{label}: "verify.revert_check" was removed in 8.3.0 and is ignored: delete it '
-                             '(for tests that prove nothing, run a mutation-testing tool in the pinned command)'))
-    if 'api' in data:
-        findings.append(warn(f'{label}: the "api" block was removed in 9.0.0 with api-sync and is ignored: delete it'))
     guardrails = _guardrails(verify.get('guardrails'), cmd, label, findings)
-    if 'unit' in verify:
-        findings.append(warn(f'{label}: "verify.unit" was removed in 9.1.0 and is ignored: delete it '
-                             '(one pinned command runs the full suite, once, at verify)'))
     return {'cmd': cmd.strip(), 'junit': glob, 'junit_waiver': junit_waiver,
             'guardrails': guardrails, 'ci_waiver': _switch(data.get('ci'), '"ci"', label, findings)}, findings
 

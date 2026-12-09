@@ -73,7 +73,6 @@ Setup for the last row, once per repository: `aidlc config init` (pins the verif
 | `docs/specs/<feature>/plan.md`, `tasks.md` | when planning | approach, trade-offs; the tasks and their order |
 | the pull request | yes | the change, the threats checked, the review |
 | `README.md`, `review.md`, `integrate.md`, `learn.md` in the spec folder | no | state and what the gates check |
-| `docs/specs/<feature>/PROGRESS.md` | when resuming | decided / surprises / done / next |
 | `.aidlc.json` at the repository root | once, by a person | the verify command every gate trusts; read from the default branch |
 
 ## Words
@@ -91,6 +90,5 @@ Setup for the last row, once per repository: `aidlc config init` (pins the verif
 | Stateless proof | nothing is stored about a past run; `advance verified` and `aidlc ci` run the suite now. |
 | Task | one agent session in tasks.md, with Blocked by, Covers and done checks; plan.md holds approach and trade-offs. |
 | Learn | five answers in learn.md after the merge, the spec amended, the lesson written to a rule; an escaped defect becomes a regression test. |
-| PROGRESS.md | decided / surprises / done / next: where a fresh session resumes. |
 
 Exact rules: each stage skill carries its own format; `aidlc check <spec>` names what a gate lacks; the hooks say why they block.

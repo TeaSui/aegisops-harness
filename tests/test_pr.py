@@ -211,10 +211,6 @@ class BitbucketTest(Base):
         code, _, err = self.cli('create', '--title', 'T', '--body', 'b')
         self.assertEqual((code, err), (0, ''))
 
-    def test_comments_reply_and_default_branch_commands_are_gone(self):
-        """8.3.0: no skill reads or answers PR comments by script, and nothing asks for the default branch."""
-        for argv in (('comments',), ('reply', '1', '5', '--body', 'x'), ('default-branch',)):
-            self.assertEqual(self.cli(*argv)[0], 2, argv)
     def test_aidlc_ci_gate_reads_bitbucket_statuses(self):
         self.cli('create', '--title', 'T', '--body', 'b')
         FakeBitbucket.state['statuses'] = [{'key': 'b', 'name': 'build', 'state': 'FAILED'}]

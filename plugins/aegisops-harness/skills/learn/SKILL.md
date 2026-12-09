@@ -9,7 +9,7 @@ description: "Stage 6: after the merge, five answers in learn.md and the spec am
 
 ## 1. Spec stage
 1. The spec is `integrated` and its PR merged. Work on the target branch, never in an implementation worktree.
-2. **Write `learn.md`**: five one-line answers, each starting with its label.
+2. **Write `learn.md`**: five one-line answers, each starting with its label. Read the task commit messages (`git log`) for what the build decided or surprised you with.
    - `Spec:` was it accurate? What changed during the build (an amendment is step 3).
    - `Plan:` did it miss a trade-off?
    - `Checks:` were any done checks wrong?
@@ -20,7 +20,7 @@ description: "Stage 6: after the merge, five answers in learn.md and the spec am
 3. **A yes to `Spec:` or `Plan:` amends `spec.md` or `plan.md`** (the implementation showed what they missed). Ask `Approve spec <slug> as amended?` (or `Approve plan …`), then `aidlc approve <f>` (`--plan` for the plan) records it again, with no stage change. The `spec-guard` hook lets this edit through at `integrated`.
 4. **Rules.** A lesson that should bind the next feature goes into `.claude/rules/conventions.md` or `incidents.md` of the repository (`aidlc rules init` makes them), in the rule's shape: what to do, why, what instead. Ask first: the rules are the team's.
 5. **Promote the docs:** `/aegisops-harness:upgrade-service-docs <service> <feature>` folds the verified behavior into the living docs, refreshes the `AGENTS.md` index (the next session's first read) and records `docs_promoted:` on the spec. A service with no living docs says so in `Next:`.
-6. `aidlc advance <f> learned` (`aidlc check <f> --to learned` says why not). Commit `learn.md` and the amendments. Update PROGRESS.md.
+6. `aidlc advance <f> learned` (`aidlc check <f> --to learned` says why not). Commit `learn.md` and the amendments.
 
 ## 2. Without a spec (`/aegisops-harness:fix`)
 The regression test is the lesson. A rule worth capturing goes to `.claude/rules/` as in step 4.

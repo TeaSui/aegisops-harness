@@ -24,11 +24,11 @@ argument-hint: "[feature request | pasted spec]"
 4. **Security.** On a trust boundary write `### Security` under Constraints: assets, threats, and numbered testable controls (`SEC-1`, `SEC-2`, …) that say what must be true. The reviewer walks `references/security-review/checklist.md` against them. A choice you cannot settle from the files is a question in step 3.
 5. **Approval stop**, alone or inside `/aegisops-harness:aidlc`. A change the user asks for here is one more round. Then ask `Approve spec <feature> as written?`, apply their choices, and run `aidlc approve <feature>` (their `Approve` answer or typed `/aegisops-harness:approve <feature>` lets it through; nothing else records it). Delegated input: `aidlc approve <feature> --delegated`. Then `aidlc advance <feature> specified` and fix what the gate lists. Editing an approved spec goes back through approval.
 
-Write PROGRESS.md (Decided / Surprises / Done / Next). Next: `/aegisops-harness:plan`.
+Next: `/aegisops-harness:plan`.
 
 ## Format
 
-Spec folder: `README.md` (state), `spec.md`, `plan.md`, `tasks.md`, `PROGRESS.md`, `review.md`, `integrate.md`, `learn.md`; `risks.md`, `rollback.md`, `adr.md` are optional. README frontmatter:
+Spec folder: `README.md` (state), `spec.md`, `plan.md`, `tasks.md`, `review.md`, `integrate.md`, `learn.md`; `risks.md`, `rollback.md`, `adr.md` are optional. README frontmatter:
 
 ```yaml
 ---
@@ -66,4 +66,4 @@ SEC-1: a refund carries an idempotency key. SEC-2: amount <= captured.
 - Partial refunds.
 ```
 
-Criteria are checkboxes `- [ ] KEY-n: …` or a numbered list (item n is KEY-n, the book's shape), each testable alone, naming its test or check; one may end `(Verify: check|manual|none — <reason>)`, default `test`. Leave every box `[ ]`: the engine ticks the `Verify: test` criteria at `advance ... verified`, never by hand before then. Numbered criteria are never ticked; their proof is the JUnit test per `Verify: test` criterion plus the task's `Covers:` and checkbox. PROGRESS.md: `## Decided` (routine choices with their reason), `## Surprises`, `## Done`, `## Next`.
+Criteria are checkboxes `- [ ] KEY-n: …` or a numbered list (item n is KEY-n, the book's shape), each testable alone, naming its test or check; one may end `(Verify: check|manual|none — <reason>)`, default `test`. Leave every box `[ ]`: the engine ticks the `Verify: test` criteria at `advance ... verified`, never by hand before then. Numbered criteria are never ticked; their proof is the JUnit test per `Verify: test` criterion plus the task's `Covers:` and checkbox.

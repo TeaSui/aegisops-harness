@@ -51,12 +51,6 @@ class NoLoaderTest(unittest.TestCase):
     Code loads on its own (a plugin has no rules component), so the hook, its 4 KB in every repository and the
     "ignore them elsewhere" header are gone."""
 
-    def test_no_session_start_hook_and_no_loader(self):
-        self.assertFalse((PLUGIN / 'hooks' / 'rules-loader.py').exists())
-        hooks = json.loads((PLUGIN / 'hooks' / 'hooks.json').read_text())['hooks']
-        self.assertNotIn('SessionStart', hooks)
-
-
 class SpecGuardTest(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
@@ -91,7 +85,7 @@ class SpecGuardTest(unittest.TestCase):
 
     def test_other_files_other_tools_and_unknown_specs_pass(self):
         folder = self.spec('executing')
-        for name in ('tasks.md', 'PROGRESS.md', 'review.md', 'README.md'):
+        for name in ('tasks.md', 'review.md', 'README.md'):
             self.assertEqual(self.edit(folder / name).returncode, 0, name)
         self.assertEqual(run(GUARD, {'tool_name': 'Read', 'tool_input': {'file_path': str(folder / 'spec.md')}}).returncode, 0)
         self.assertEqual(self.edit(self.root / 'docs' / 'specs' / 'ghost' / 'spec.md').returncode, 0)  # no README
