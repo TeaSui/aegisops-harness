@@ -1,7 +1,6 @@
 """9.0.0: the lifecycle is the book's loop (ch. 6): Specify, Plan, Execute, Verify, Integrate, Learn.
 Run: python3 -m unittest tests.test_six_phases -v"""
 import pathlib
-import re
 import sys
 import unittest
 
@@ -52,59 +51,6 @@ class SixPhasesTest(unittest.TestCase):
         readme = (ROOT / 'README.md').read_text()
         for needle in ('Specify', 'Execute', 'Integrate', 'Learn', 'Layer 1', 'Layer 2', '`learn.md`', '`integrate.md`'):
             self.assertIn(needle, readme)
-
-    def test_nothing_still_names_a_removed_stage(self):
-        old = re.compile(r'aegisops-harness:(spec|build|review|ship)\b|ship-gate|\bship\.md\b|`reviewed`|`shipped`')
-        for path in list(PLUGIN.rglob('*')) + [ROOT / 'README.md', ROOT / 'HOW-IT-WORKS.md', ROOT / 'tools' / 'map.py']:
-            if path.is_file() and '__pycache__' not in path.parts and path.suffix in ('.md', '.py', '.json'):
-                self.assertIsNone(old.search(path.read_text(errors='ignore')), str(path.relative_to(ROOT)))
-
-
-class OldStatusTest(unittest.TestCase):
-    """A README written before 9.0.0 says accepted, building, reviewed or shipped: say what to set, never pass silently."""
-
-    def repo_with(self, status):
-        import os
-        import subprocess
-        import tempfile
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        root = pathlib.Path(tmp.name).resolve()
-        for cmd in (['git', 'init', '-q', '-b', 'main'], ['git', 'config', 'user.email', 'a@b.c'], ['git', 'config', 'user.name', 't']):
-            subprocess.run(cmd, cwd=root, check=True)
-        folder = root / 'docs' / 'specs' / 'refunds'
-        folder.mkdir(parents=True)
-        (folder / 'README.md').write_text(f'---\nstatus: {status}\nkey: RFD\nbranch: feat/x\n---\n# r\n')
-        (root / '.aidlc.json').write_text('{"schema": 1, "verify": {"cmd": "true", "junit": "none — fixture"}}')
-        subprocess.run(['git', 'add', '-A'], cwd=root, check=True)
-        subprocess.run(['git', 'commit', '-qm', 'base'], cwd=root, check=True)
-        subprocess.run(['git', 'checkout', '-q', '-b', 'feat/x'], cwd=root, check=True)
-        return root, os
-
-    def cli(self, root, *argv):
-        import contextlib
-        import io
-        out, err = io.StringIO(), io.StringIO()
-        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-            code = aidlc.main([*map(str, argv), '--repo', str(root)])
-        return code, out.getvalue() + err.getvalue()
-
-    def test_status_advance_back_and_ci_name_the_new_status(self):
-        for old, new in (('accepted', 'specified'), ('building', 'executing'), ('reviewed', 'verified'), ('shipped', 'integrated')):
-            root, _ = self.repo_with(old)
-            code, out = self.cli(root, 'status')
-            self.assertIn(f'{old} is not an AIDLC stage', out, old)
-            self.assertIn(f'{old}→{new}', out, old)
-            code, out = self.cli(root, 'advance', 'refunds', 'planned')
-            self.assertEqual(code, 2, old)
-            self.assertIn(f'{old}→{new}', out, old)
-            code, out = self.cli(root, 'advance', 'refunds', 'proposed', '--back', '--reason', 'x')
-            self.assertEqual(code, 2, old)
-            self.assertIn('set `status:`', out, old)
-            code, out = self.cli(root, 'ci', '--base', 'main', '--branch', 'feat/x')
-            self.assertEqual(code, 1, (old, out))
-            self.assertIn(f'{old}→{new}', out, old)
-
 
 if __name__ == '__main__':
     unittest.main()

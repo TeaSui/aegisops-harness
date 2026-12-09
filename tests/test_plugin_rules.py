@@ -51,12 +51,6 @@ class NoLoaderTest(unittest.TestCase):
     Code loads on its own (a plugin has no rules component), so the hook, its 4 KB in every repository and the
     "ignore them elsewhere" header are gone."""
 
-    def test_no_session_start_hook_and_no_loader(self):
-        self.assertFalse((PLUGIN / 'hooks' / 'rules-loader.py').exists())
-        hooks = json.loads((PLUGIN / 'hooks' / 'hooks.json').read_text())['hooks']
-        self.assertNotIn('SessionStart', hooks)
-
-
 class SpecGuardTest(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()

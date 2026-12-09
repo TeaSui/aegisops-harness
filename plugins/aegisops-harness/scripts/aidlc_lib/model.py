@@ -243,10 +243,7 @@ class Spec:
 
     @cached_property
     def tasks(self):
-        tasks, findings = self._parse('tasks.md', parse_tasks)
-        if tasks is None and not (self.dir / 'tasks.md').is_file() and (self.dir / 'tickets.md').is_file():
-            findings = findings + [fail(f'{self.label("tasks.md")}: missing; tickets.md is no longer read: rename it to tasks.md')]
-        return tasks, findings
+        return self._parse('tasks.md', parse_tasks)
 
     @cached_property
     def review(self):

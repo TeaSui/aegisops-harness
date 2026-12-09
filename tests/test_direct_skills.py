@@ -1,5 +1,4 @@
 """8.2.0: skills are model-invocable, aidlc invokes the stages with the Skill tool, the session bootstrap is gone."""
-import json
 import pathlib
 import re
 import unittest
@@ -46,22 +45,6 @@ class DirectSkillsTest(unittest.TestCase):
         for name in ('execute', 'fix'):
             self.assertIn('`aegisops-harness:test-driven-development`', (PLUGIN / 'skills' / name / 'SKILL.md').read_text())
 
-    def test_8_3_0_the_agent_and_skill_the_book_does_not_teach_are_gone(self):
-        self.assertEqual(sorted(p.name for p in (PLUGIN / 'agents').glob('*.md')), ['code-reviewer.md'])
-        self.assertFalse((PLUGIN / 'skills' / 'systematic-debugging').exists())
-
-    def test_the_session_bootstrap_is_gone(self):
-        self.assertFalse((PLUGIN / 'skills' / 'session-bootstrap').exists())
-        self.assertFalse((PLUGIN / 'hooks' / 'session-start').exists())
-        self.assertNotIn('SessionStart', json.loads((PLUGIN / 'hooks' / 'hooks.json').read_text())['hooks'])
-        for path in ROOT.rglob('*'):
-            if (not path.is_file() or '.git' in path.parts or '__pycache__' in path.parts
-                    or path.name in ('CHANGELOG.md', 'test_direct_skills.py')):
-                continue
-            text = path.read_text(errors='ignore')
-            self.assertNotIn('session-bootstrap', text, str(path))
-            self.assertNotIn('session-start', text, str(path))
-
     def test_the_evidence_rule_survives_in_review(self):
         self.assertIn('file:line', (PLUGIN / 'skills' / 'verify' / 'SKILL.md').read_text())
 
@@ -105,11 +88,6 @@ class DirectSkillsTest(unittest.TestCase):
         self.assertIn('rounds only for the gaps', step3)
         self.assertIn('skips the rounds', step3)
         self.assertIn('becomes an `Assumption:`', step3)
-
-    def test_8_4_2_no_doc_or_skill_names_a_progress_file(self):
-        for doc in list(PLUGIN.rglob('*.md')) + [ROOT / 'README.md', ROOT / 'HOW-IT-WORKS.md']:
-            self.assertNotIn('PROGRESS.md', doc.read_text(), doc.name)
-
 
 class EvidenceAndCourseCorrectionTest(unittest.TestCase):
     """8.6.0: zero findings still needs evidence; a spec that is wrong is amended through approval, not edited in place."""

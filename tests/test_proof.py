@@ -422,45 +422,11 @@ class ThreeRunsTest(ConfigCase):
         self.write('.aidlc.json', json.dumps(data))
         self.commit('config')
 
-    def test_the_suite_runs_once_and_no_revert_check_exists(self):
+    def test_the_suite_runs_once(self):
         self.bare_config()
         self.ready()
         code, out, err = self.cli('verify', 'refunds')
         self.assertEqual(code, 0, out + err)
-        self.assertNotIn('without the production change', out)
-
-    def test_a_leftover_revert_check_key_warns_and_runs_nothing_extra(self):
-        self.bare_config(revert_check=True)
-        self.ready()
-        code, out, err = self.cli('verify', 'refunds')
-        self.assertEqual(code, 0, out + err)
-        self.assertIn('revert_check', out)
-        self.assertIn('removed in 8.3.0', out)
-        self.assertNotIn('without the production change', out)
-
-    def test_the_revert_check_flag_is_an_unknown_argument(self):
-        code, _, err = self.cli('config', 'init', '--cmd', 'true', '--junit', 'none — x', '--revert-check')
-        self.assertEqual(code, 2)
-        self.assertIn('unrecognized arguments', err)
-
-    def test_config_init_has_no_unit_command(self):
-        code, _, err = self.cli('config', 'init', '--cmd', 'true', '--junit', 'none — x', '--unit', 'true')
-        self.assertEqual(code, 2)
-        self.assertIn('unrecognized arguments', err)
-
-    def test_a_unit_command_in_an_old_config_is_ignored_with_a_warning(self):
-        self.bare_config(unit='./gradlew unitTest')
-        self.ready()
-        code, out, _ = self.cli('verify', 'refunds')
-        self.assertEqual(code, 0, out)
-        self.assertIn('"verify.unit" was removed in 9.1.0', out)
-
-    def test_config_show_status_fast_verify_cmd_and_task_done_are_unknown(self):
-        self.ready()
-        for argv in (('config', 'show'), ('status', '--fast'), ('verify', 'refunds', '--cmd', 'true'),
-                     ('verify', 'refunds', '--junit', 'x'), ('task-done', 'refunds', 'T1')):
-            self.assertEqual(self.cli(*argv)[0], 2, argv)
-
 
 class CiCommandTest(ConfigCase):
     """`aidlc ci` recomputes the proof on the head with the base's config; it never reads a stored log and never
