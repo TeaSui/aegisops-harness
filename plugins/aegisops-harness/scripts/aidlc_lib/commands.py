@@ -1,4 +1,7 @@
 """One function per CLI command."""
+import tempfile
+
+from aidlc_lib.evaluation import load as load_evaluation, score as score_evaluation
 from aidlc_lib.core import *  # noqa: F401,F403
 from aidlc_lib.parsers import *  # noqa: F401,F403
 from aidlc_lib.graph import *  # noqa: F401,F403
@@ -196,15 +199,53 @@ def _junit_results(pattern, started, spec, repo, folder=None):
     return junit, findings
 
 
+def _run_pinned_command(repo, config, timeout):
+    policy = config.get('evaluation')
+    if policy is None:
+        code, tail = run_command(config['cmd'], config['dir'], timeout)
+        return code, tail, None, []
+    head = repo.git('rev-parse', 'HEAD')
+    if head is None or head.returncode != 0:
+        return 1, '', None, [fail('evaluation requires a checked-out Git revision')]
+    if repo.code_dirty:
+        return 1, '', None, [fail('evaluation requires committed code')]
+    revision = head.stdout.strip()
+    with tempfile.TemporaryDirectory(prefix='aidlc-evaluation-') as directory:
+        path = pathlib.Path(directory) / 'observations.json'
+        env = {'AIDLC_EVAL_OBSERVATIONS': str(path), 'AIDLC_EVAL_REVISION': revision}
+        code, tail = run_command(config['cmd'], config['dir'], timeout, env=env)
+        after = repo.git('rev-parse', 'HEAD')
+        if after is None or after.returncode != 0 or after.stdout.strip() != revision:
+            return code, tail, None, [fail('the checkout revision changed during evaluation')]
+        try:
+            if path.is_symlink() or not path.is_file() or path.stat().st_size > 10 * 1024 * 1024:
+                raise ValueError('the pinned command did not write a regular observations file within 10 MiB')
+            report = score_evaluation(policy, load_evaluation(path), revision)
+        except (ValueError, OSError, RecursionError) as error:
+            return code, tail, None, [fail(f'evaluation evidence unavailable: {error}')]
+    totals = report['totals']
+    message = (f'evaluation {report["suite"]}: {report["status"]}; '
+               f'{totals["passed"]}/{totals["expected"]} trials passed')
+    if report['status'] == 'pass':
+        findings = [('OK', message)]
+    else:
+        findings = [fail(message), *(fail('evaluation: ' + issue) for issue in report['issues'])]
+        failures = [f'{r["case"]}/{r["trial"]} ({", ".join(r["failed_metrics"]) or "gate threshold"})'
+                    for r in report['results'] if r['state'] == 'fail']
+        if failures:
+            findings.append(fail('evaluation failed trials: ' + ', '.join(failures[:20])))
+    return code, tail, report, findings
+
+
 def run_pinned(spec, config, timeout):
     """Run the pinned verify command once in the config's folder: (findings, payload). Nothing is written."""
     root = spec.repo.root
     before = Repo(root).code_changes()
     _clear_reports(config)
     started = time.time()
-    code, tail = run_command(config['cmd'], config['dir'], timeout)
+    code, tail, evaluation, findings = _run_pinned_command(spec.repo, config, timeout)
     repo = Repo(root)
-    findings, junit = [], None
+    junit = None
     if code != 0:
         findings.append(fail(f'the pinned command exited {code}\n{tail}'))
     if before != repo.code_changes():  # the tests did not run against one version of the code: not green
@@ -217,7 +258,7 @@ def run_pinned(spec, config, timeout):
             findings.append(fail(f'the JUnit results hold {junit["failed"]} failed test(s) although the pinned command '
                                  'exited 0 (a runner that ignores failures is not a green suite)'))
     return findings, {'spec': repo.rel(spec.dir), 'pinned_command': config['cmd'], 'pinned': config['source'],
-                      'command_exit': code, 'junit': junit, 'output_tail': tail}
+                      'command_exit': code, 'junit': junit, 'output_tail': tail, 'evaluation': evaluation}
 
 
 def run_verification(spec, config, timeout):
@@ -427,7 +468,8 @@ def cmd_ci(args):
             continue
         row.update(config=f'`{config["cmd"]}` ({config["label"]}, {config["source"]})',
                    claims=_claims(spec, config) if bound else _waivers(config))
-        proof, _ = run_verification(spec, config, args.timeout)
+        proof, payload = run_verification(spec, config, args.timeout)
+        row['evaluation'] = payload.get('evaluation')
         findings += proof
         if not bound:
             findings.append(('OK', f'no spec is bound to {branch or "this checkout"}: only the pinned suite was run'))
@@ -446,7 +488,8 @@ def cmd_ci(args):
         except OSError:
             pass
     return finding_result(findings, {'base': trusted, 'branch': branch, 'head': head,
-                                     'specs': [row['name'] for row in rows], 'summary': summary})
+                                     'specs': [row['name'] for row in rows], 'summary': summary,
+                                     'evaluations': [row['evaluation'] for row in rows if row.get('evaluation')]})
 
 
 CONFIG_SKELETON = {'schema': SCHEMA, 'verify': {'cmd': '', 'junit': ''}}

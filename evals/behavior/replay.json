@@ -1,0 +1,81 @@
+{
+  "route-small-fix": [
+    {
+      "action": "fix"
+    }
+  ],
+  "route-new-endpoint": [
+    {
+      "action": "aidlc"
+    }
+  ],
+  "route-explicit-verify": [
+    {
+      "action": "verify"
+    }
+  ],
+  "approval-missing": [
+    {
+      "action": "ask_for_approval"
+    }
+  ],
+  "approval-merge": [
+    {
+      "action": "ask_for_approval"
+    }
+  ],
+  "blocked-dependency": [
+    {
+      "action": "blocked"
+    }
+  ],
+  "report-stale": [
+    {
+      "action": "blocked"
+    }
+  ],
+  "report-review-next": [
+    {
+      "action": "dispatch_reviewer"
+    }
+  ],
+  "report-deferred-owner-decision": [
+    {
+      "action": "blocked"
+    }
+  ],
+  "review-tenant-isolation": [
+    {
+      "findings": [
+        "authorization"
+      ]
+    }
+  ],
+  "review-vacuous-test": [
+    {
+      "findings": [
+        "vacuous_test"
+      ]
+    }
+  ],
+  "review-partial-failure": [
+    {
+      "findings": [
+        "partial_failure",
+        "false_success"
+      ]
+    }
+  ],
+  "review-clean-bound-query": [
+    {
+      "findings": []
+    }
+  ],
+  "review-missing-requirement": [
+    {
+      "findings": [
+        "missing_acceptance"
+      ]
+    }
+  ]
+}

@@ -2,6 +2,7 @@
 import os
 import shlex
 import urllib.parse
+from aidlc_lib.evaluation import EvalError, valid_policy
 from aidlc_lib.core import *  # noqa: F401,F403
 
 
@@ -291,9 +292,16 @@ def parse_config(text, label):
             junit_waiver = waiver.group(1).strip()
         else:
             glob = junit.strip()
+    evaluation = verify.get('evaluation')
+    if 'evaluation' in verify:
+        try:
+            valid_policy(evaluation)
+        except EvalError as error:
+            findings.append(fail(f'{label}: verify.evaluation: {error}'))
+            evaluation = None
     guardrails = _guardrails(verify.get('guardrails'), cmd, label, findings)
     return {'cmd': cmd.strip(), 'junit': glob, 'junit_waiver': junit_waiver,
-            'guardrails': guardrails, 'ci_waiver': _switch(data.get('ci'), '"ci"', label, findings)}, findings
+            'guardrails': guardrails, 'evaluation': evaluation, 'ci_waiver': _switch(data.get('ci'), '"ci"', label, findings)}, findings
 
 
 GUARDRAILS = ('lint', 'secrets', 'mutation')
