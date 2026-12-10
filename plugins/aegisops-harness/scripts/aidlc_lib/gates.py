@@ -31,11 +31,15 @@ def gate_specified(spec):
 
 
 def undeclared_layers(spec, config):
-    """A `Verify: test` criterion naming a layer `verify.layers` does not declare (nothing to check without a config)."""
-    declared = config.get('layers') if config else None
-    return [] if declared is None else [
-        fail(f'{req["id"]} names layer {layer}, which verify.layers does not declare')
-        for req in spec.requirements[0] or [] if req['verify'] == 'test' for layer in req['layers'] if layer not in declared]
+    """A `Verify: test` criterion naming a layer `verify.layers` does not declare. A spec that names layers reads the
+    config, so a config with failures fails with them. Nothing to check without a config."""
+    named = [(req['id'], layer) for req in spec.requirements[0] or [] if req['verify'] == 'test' for layer in req['layers']]
+    if not named or not config:
+        return []
+    if failed(config['findings']):
+        return [f for f in config['findings'] if f[0] == 'FAIL']
+    return [fail(f'{rid} names layer {layer}, which verify.layers does not declare')
+            for rid, layer in named if layer not in config['layers']]
 
 
 def _security(spec):

@@ -666,13 +666,28 @@ class TestLayersTest(ConfigCase):
         self.assertEqual(code, 1, out)
         self.assertIn('RFD-1 names layer feature, which verify.layers does not declare', out)
 
-    def test_a_malformed_config_does_not_stop_the_specified_gate(self):
-        self.write('.aidlc.json', '{not json')
+    def check_specified(self, config, spec):
+        self.write('.aidlc.json', config)
         self.commit('config')
         self.specified_ready()
-        self.spec_file('spec.md', LAYERED_SPEC)
-        code, out, _ = self.cli('check', 'refunds', '--to', 'specified')
+        self.spec_file('spec.md', spec)
+        return self.cli('check', 'refunds', '--to', 'specified')
+
+    def test_a_malformed_config_fails_the_specified_gate_of_a_spec_that_names_layers(self):
+        code, out, _ = self.check_specified('{not json', LAYERED_SPEC)
+        self.assertEqual(code, 1, out)
+        self.assertIn('not valid JSON', out)
+
+    def test_a_malformed_config_is_not_read_by_a_spec_without_layers(self):
+        code, out, _ = self.check_specified('{not json', SPEC)
         self.assertEqual(code, 0, out)
+
+    def test_a_broken_layer_pattern_is_named_at_the_specified_gate(self):
+        config = json.dumps({'schema': 1, 'verify': {'cmd': 'true', 'junit': 'x/*.xml',
+                                                     'layers': {'unit': 'u', 'feature': '('}}})
+        code, out, _ = self.check_specified(config, LAYERED_SPEC)
+        self.assertEqual(code, 1, out)
+        self.assertIn('verify.layers.feature', out)
 
     def test_a_layer_list_that_is_not_names_joined_by_plus_fails_the_spec(self):
         spec = SPEC.replace('shows the payer is paid back.', 'shows the payer is paid back. (Verify: test unit+)')
