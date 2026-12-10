@@ -580,10 +580,6 @@ class CiPackagingTest(Base):
         self.assertNotIn('ci', config)
 
 
-if __name__ == '__main__':
-    unittest.main()
-
-
 LAYERS = {'unit': r'\.unit\.', 'feature': r'\.feature\.'}
 LAYERED_SPEC = SPEC.replace('shows the payer is paid back.', 'shows the payer is paid back. (Verify: test unit+feature)')
 
@@ -635,6 +631,27 @@ class TestLayersTest(ConfigCase):
         self.assertEqual(code, 1, out)
         self.assertIn('RFD-1 names layer feature, which verify.layers does not declare', out)
 
+    def test_waived_junit_cannot_prove_a_layer(self):
+        self.write('.aidlc.json', json.dumps({'schema': 1, 'verify': {'cmd': 'true', 'junit': 'none — fixture', 'layers': LAYERS},
+                                              'ci': 'none — fixture'}))
+        self.commit('config')
+        self.ready(spec=LAYERED_SPEC, test_text='# RFD-1\n')
+        code, out, _ = self.cli('verify', 'refunds')
+        self.assertEqual(code, 1, out)
+        self.assertIn('RFD-1 names layers, which cannot be proved without JUnit', out)
+
+    def test_a_failed_test_in_a_named_layer_fails(self):
+        code, out, _ = self.run_layers(layered(('app.unit.RefundTest', 'RFD-1 refunds', 'pass'),
+                                               ('app.feature.Refund', 'RFD-1 refunds', 'fail')))
+        self.assertEqual(code, 1, out)
+        self.assertIn('requirement tests failed: RFD-1', out)
+
+    def test_two_layers_that_differ_only_in_case_fail_the_config(self):
+        code, out, _ = self.run_layers(layered(('app.unit.RefundTest', 'RFD-1 refunds', 'pass')),
+                                       layers={'unit': 'a', 'Unit': 'b'})
+        self.assertEqual(code, 1, out)
+        self.assertIn('verify.layers.Unit', out)
+
     def test_a_layer_pattern_that_is_not_a_regex_fails_the_config(self):
         code, out, _ = self.run_layers(layered(('app.unit.RefundTest', 'RFD-1 refunds', 'pass')), layers={'unit': '('})
         self.assertEqual(code, 1, out)
@@ -648,3 +665,7 @@ class TestLayersTest(ConfigCase):
         code, out, _ = self.cli('check', 'refunds', '--to', 'specified')
         self.assertEqual(code, 1, out)
         self.assertIn('is not a layer list', out)
+
+
+if __name__ == '__main__':
+    unittest.main()

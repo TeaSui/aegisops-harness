@@ -239,23 +239,26 @@ def run_verification(spec, config, timeout):
     if isinstance(junit, dict) and not junit.get('unreadable'):
         findings += [fail(f'{rid} has no passing test in the JUnit results (skipped or absent)')
                      for rid in _tested(spec) if rid not in junit['req_pass'] and rid not in junit['req_fail']]
-        findings += _layer_findings(spec, config, junit)
     elif config.get('junit_waiver') and _tested(spec):
         findings.append(warn(f'traceability is static (test files name the story IDs; no test is known to have run for '
                              f'them). JUnit is waived in {config["label"]}: {config["junit_waiver"]}'))
-    return findings, payload
+    return findings + _layer_findings(spec, config, junit), payload
 
 
 def _layer_findings(spec, config, junit):
     """Each layer a `Verify: test` criterion names needs a passing test of that layer."""
     findings = []
+    proven = isinstance(junit, dict) and not junit.get('unreadable')
     for req in spec.requirements[0] or []:
         if req['verify'] != 'test':
+            continue
+        if req['layers'] and config.get('junit_waiver'):
+            findings.append(fail(f'{req["id"]} names layers, which cannot be proved without JUnit (waived: {config["junit_waiver"]})'))
             continue
         for layer in req['layers']:
             if layer not in config['layers']:
                 findings.append(fail(f'{req["id"]} names layer {layer}, which verify.layers does not declare'))
-            elif req['id'] in junit['req_pass'] and not junit['req_layers'].get(req['id'], {}).get(layer):
+            elif proven and req['id'] in junit['req_pass'] and not junit['req_layers'].get(req['id'], {}).get(layer):
                 findings.append(fail(f'{req["id"]} has no passing test in layer {layer}'))
     return findings
 

@@ -264,7 +264,7 @@ def parse_config(text, label):
                   "guardrails": {"lint": T, "secrets": T, "mutation": T}},   T: a tool in cmd | "none — <reason>"
        "ci": "required" | "none — <reason>"}                      optional, default required
 
-    config: cmd, junit (glob or None), junit_waiver, ci_waiver. Waivers hold the reason."""
+    config: cmd, junit (glob or None), junit_waiver, layers, ci_waiver. Waivers hold the reason."""
     try:
         data = json.loads(text)
     except ValueError as err:
@@ -315,6 +315,8 @@ def _layers(value, label, findings):
             if not LAYER_LIST.match(name) or '+' in name or not isinstance(pattern, str) or not pattern:
                 raise ValueError('a layer name is a word and its pattern a regex')
             re.compile(pattern)
+            if name.lower() in layers:
+                raise ValueError('declared twice (names are case-insensitive)')
         except (ValueError, re.error) as err:
             findings.append(fail(f'{label}: "verify.layers.{name}": {err}'))
             continue
