@@ -1,5 +1,10 @@
 # Changelog
 
+## 9.4.0 — 2026-12-10
+
+### Added
+- **A criterion names the kinds of test that prove it.** `(Verify: test unit+feature)` needs a passing test of each named layer, found by the story ID; no layer named keeps "any passing test". `.aidlc.json` declares the layers in `verify.layers`, each a name and a regex matched against the test's report path and class name. A layer the config does not declare fails, and `aidlc verify` shows the passing tests per layer. This is how a Java service with JUnit and Cucumber requires both for a feature: no language is special in the plugin, the repository declares its own layers and `specify` proposes them.
+
 ## 9.3.0 — 2026-12-09
 
 ### Changed

@@ -52,6 +52,7 @@ HEADING = re.compile(r'^(#{1,6})\s+(.*?)\s*$')
 CHECKBOX = re.compile(r'^([-*+])\s+\[([ xX])\]\s+(.*)$')
 DASH = r'\s*(?:—|–|--|-|:)?\s*'
 VERIFY = re.compile(r'^(test|check|manual|none)\b' + DASH + r'(.*)$', re.I)
+LAYER_LIST = re.compile(r'^[a-z][a-z0-9_-]*(?:\+[a-z][a-z0-9_-]*)*$', re.I)
 STORY_VERIFY = re.compile(r'\s*[\[(]?\bverify\s*:\s*([^\])]*?)[\])]?\s*$', re.I)
 SPEC_SECTIONS = ('goal', 'context', 'constraints', 'acceptance criteria', 'non-goals')
 PLAN_SECTIONS = ('approach', 'trade-offs', 'files affected', 'sequencing')

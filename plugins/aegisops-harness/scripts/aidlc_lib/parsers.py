@@ -11,6 +11,10 @@ def _set_verify(req, value, where):
         return [fail(f'{where}: {req["id"]} Verify: {value!r} is not test, check — <command>, manual — <reason> '
                      'or none — <reason>')]
     req['verify'], req['verify_detail'] = match.group(1).lower(), match.group(2).strip()
+    if req['verify'] == 'test' and req['verify_detail']:
+        if not LAYER_LIST.match(req['verify_detail']):
+            return [fail(f'{where}: {req["id"]} Verify: test {req["verify_detail"]!r} is not a layer list (test unit+feature)')]
+        req['layers'] = req['verify_detail'].lower().split('+')
     if req['verify'] != 'test' and not req['verify_detail']:
         return [fail(f'{where}: {req["id"]} Verify: {req["verify"]} needs "— <command, procedure or reason>"')]
     return []
@@ -53,7 +57,7 @@ def parse_spec(text, label, key):
             continue
         rid = f'{key}-{item["number"]}'
         criterion = {'id': rid, 'prefix': key, 'line': item['line'], 'title': item['text'], 'criteria': [item['text']],
-                     'verify': 'test', 'verify_detail': '', 'verify_line': None, 'ticked': item['ticked']}
+                     'verify': 'test', 'verify_detail': '', 'layers': [], 'verify_line': None, 'ticked': item['ticked']}
         tag = STORY_VERIFY.search(item['text'])
         if tag:
             criterion['title'] = criterion['criteria'][0] = item['text'][:tag.start()].rstrip()
@@ -256,6 +260,7 @@ def parse_config(text, label):
       {"schema": 1,
        "verify": {"cmd": "<the full test suite>",
                   "junit": "<glob of the reports it writes>" | "none — <reason>",
+                  "layers": {"<name>": "<regex on a test's report path or class name>"},   optional
                   "guardrails": {"lint": T, "secrets": T, "mutation": T}},   T: a tool in cmd | "none — <reason>"
        "ci": "required" | "none — <reason>"}                      optional, default required
 
@@ -292,8 +297,29 @@ def parse_config(text, label):
         else:
             glob = junit.strip()
     guardrails = _guardrails(verify.get('guardrails'), cmd, label, findings)
-    return {'cmd': cmd.strip(), 'junit': glob, 'junit_waiver': junit_waiver,
+    layers = _layers(verify.get('layers'), label, findings)
+    return {'cmd': cmd.strip(), 'junit': glob, 'junit_waiver': junit_waiver, 'layers': layers,
             'guardrails': guardrails, 'ci_waiver': _switch(data.get('ci'), '"ci"', label, findings)}, findings
+
+
+def _layers(value, label, findings):
+    """verify.layers: {layer name: regex}, a test is of that layer when the regex matches its report path or class name."""
+    if value is None:
+        return {}
+    if not isinstance(value, dict):
+        findings.append(fail(f'{label}: "verify.layers" must map a layer name to a regex'))
+        return {}
+    layers = {}
+    for name, pattern in value.items():
+        try:
+            if not LAYER_LIST.match(name) or '+' in name or not isinstance(pattern, str) or not pattern:
+                raise ValueError('a layer name is a word and its pattern a regex')
+            re.compile(pattern)
+        except (ValueError, re.error) as err:
+            findings.append(fail(f'{label}: "verify.layers.{name}": {err}'))
+            continue
+        layers[name.lower()] = pattern
+    return layers
 
 
 GUARDRAILS = ('lint', 'secrets', 'mutation')
