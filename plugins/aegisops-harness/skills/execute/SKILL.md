@@ -9,7 +9,7 @@ argument-hint: "[spec slug]"
 `aidlc` = `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/aidlc.py"`, `<f>` = spec folder or slug. Resuming: read `tasks.md` and `git log`; never redo a task whose done checks are all ticked.
 
 1. `aidlc status`: the spec is `planned` (else run the missing stage). Work on a feature branch (`git switch -c feat/<slug>`), then `aidlc advance <f> executing`.
-2. **Show the work.** One `TaskCreate` per task of `tasks.md` (`T<n>: <title>`); `TaskUpdate` to `in_progress` when you start it, `completed` when all its done checks are ticked. Run long commands in the foreground with the Bash timeout raised (up to 600000 ms); `Monitor` only past 10 minutes, after saying what you wait for.
+2. **Show the work.** One `TaskCreate` per task of `tasks.md`, named `Execute · T<n>: <title>`, added beside the stage task of `aidlc` and never in its place (run alone, there is no stage task); `TaskUpdate` to `in_progress` when you start it, `completed` when all its done checks are ticked. Run long commands in the foreground with the Bash timeout raised (up to 600000 ms); `Monitor` only past 10 minutes, after saying what you wait for.
 3. **Per task**, one at a time, in this session (`aidlc next <f>` lists what is ready):
    - Invoke `aegisops-harness:test-driven-development`.
    - Write the failing test named with the criterion ID it proves. The engine finds the ID as the token `RFD-1` in the test's text, or as an identifier `test_rfd_1_…`: Java `@DisplayName("RFD-1 …")`; JS `it('RFD-1 …')`; Go `t.Run("RFD-1 …", …)` or `TestRFD_1_…`; Rust `fn test_rfd_1_…` (inline `#[cfg(test)]` counts); PHP `test_rfd_1_…`, never `testRfd1`; Python `test_rfd_1_…`.

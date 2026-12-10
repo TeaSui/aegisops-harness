@@ -1,5 +1,10 @@
 # Changelog
 
+## 9.4.1 — 2026-12-10
+
+### Fixed
+- **The `execute` stage task no longer turns into its tasks.** `aidlc` creates one task per stage and `execute` one per task of `tasks.md`, and nothing said how the two relate, so the stage task was renamed or replaced. The stage task stays until the work is done; the others are named `Execute · T<n>: <title>` and sit beside it.
+
 ## 9.4.0 — 2026-12-10
 
 ### Added

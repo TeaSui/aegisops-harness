@@ -316,6 +316,14 @@ class DocContractTest(Base):
             for needle in needles:
                 self.assertIn(needle, text, stage)
 
+    def test_the_execute_stage_task_stays_and_its_task_tasks_carry_its_name(self):
+        """The task list is flat: the stage task is the parent in name only, so the per-task tasks say whose they are."""
+        aidlc = (PLUGIN / 'skills' / 'aidlc' / 'SKILL.md').read_text()
+        execute = (PLUGIN / 'skills' / 'execute' / 'SKILL.md').read_text()
+        self.assertIn('`Execute · T<n>: <title>`', execute)
+        self.assertIn('`Execute · T<n>`', aidlc)
+        self.assertIn('never in its place', execute)
+
     def test_the_docs_commands_are_restored_and_speak_the_lean_lifecycle(self):
         root = PLUGIN
         for name in ('generate-service-docs', 'upgrade-service-docs'):
