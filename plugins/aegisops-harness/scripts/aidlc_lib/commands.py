@@ -48,10 +48,13 @@ def _kill_tree(proc):
     proc.wait()
 
 
-def parse_junit(paths, req_ids, repo):
-    """(summary, findings): summary {passed, failed, req_pass, req_fail, unreadable}."""
+def parse_junit(paths, req_ids, repo, layers=None):
+    """(summary, findings): summary {passed, failed, req_pass, req_fail, req_layers, unreadable}. `layers` maps a layer
+    name to a regex; a test is of that layer when it matches the report's path or the test's class name."""
+    layer_patterns = {name: re.compile(pattern) for name, pattern in (layers or {}).items()}
     patterns = {rid: id_pattern(rid) for rid in req_ids}
     summary = {'passed': 0, 'failed': 0, 'cases': 0, 'req_pass': set(), 'req_fail': set(), 'req_tests': {},
+               'req_layers': {},
                'unreadable': False}
     findings = []
     for path in paths:
@@ -76,6 +79,11 @@ def parse_junit(paths, req_ids, repo):
                     summary['req_fail' if bad else 'req_pass'].add(rid)
                     if not bad:
                         summary['req_tests'][rid] = summary['req_tests'].get(rid, 0) + 1
+                        where = f'{repo.rel(path)} {case.get("classname", "")}'
+                        for layer, layer_pattern in layer_patterns.items():
+                            if layer_pattern.search(where):
+                                counts = summary['req_layers'].setdefault(rid, {})
+                                counts[layer] = counts.get(layer, 0) + 1
     summary['req_pass'] = sorted(summary['req_pass'] - summary['req_fail'])
     summary['req_fail'] = sorted(summary['req_fail'])
     return summary, findings
@@ -177,7 +185,7 @@ class Unbound:
         self.repo, self.dir, self.requirements = repo, repo.root, ([], [])
 
 
-def _junit_results(pattern, started, spec, repo, folder=None):
+def _junit_results(pattern, started, spec, repo, folder=None, layers=None):
     """(summary or None, findings). Reports older than the run (1 s clock slack) are ignored."""
     paths = sorted(p for p in globlib.glob(os.path.join(str(folder or repo.root), pattern), recursive=True)
                    if os.path.isfile(p))
@@ -185,7 +193,7 @@ def _junit_results(pattern, started, spec, repo, folder=None):
     findings = [warn(f'ignored {len(paths) - len(fresh)} JUnit file(s) older than this run')] if len(fresh) < len(paths) else []
     if not fresh:
         return None, findings + [fail(f'verify.junit {pattern} matches no report written by this run')]
-    junit, problems = parse_junit(fresh, [r['id'] for r in spec.requirements[0] or []], repo)
+    junit, problems = parse_junit(fresh, [r['id'] for r in spec.requirements[0] or []], repo, layers)
     findings += problems
     if junit['unreadable']:
         return junit, findings
@@ -211,7 +219,7 @@ def run_pinned(spec, config, timeout):
         findings.append(fail('the test command changed code files during the run (reports and build output belong '
                              'in git-ignored paths); fix that and re-run'))
     if config['junit']:
-        junit, problems = _junit_results(config['junit'], started, spec, repo, config['dir'])
+        junit, problems = _junit_results(config['junit'], started, spec, repo, config['dir'], config['layers'])
         findings += problems
         if code == 0 and junit and junit.get('failed'):
             findings.append(fail(f'the JUnit results hold {junit["failed"]} failed test(s) although the pinned command '
@@ -234,7 +242,23 @@ def run_verification(spec, config, timeout):
     elif config.get('junit_waiver') and _tested(spec):
         findings.append(warn(f'traceability is static (test files name the story IDs; no test is known to have run for '
                              f'them). JUnit is waived in {config["label"]}: {config["junit_waiver"]}'))
-    return findings, payload
+    return findings + undeclared_layers(spec, config) + _layer_findings(spec, config, junit), payload
+
+
+def _layer_findings(spec, config, junit):
+    """Each layer a `Verify: test` criterion names needs a passing test of that layer."""
+    findings = []
+    proven = isinstance(junit, dict) and not junit.get('unreadable')
+    for req in spec.requirements[0] or []:
+        if req['verify'] != 'test':
+            continue
+        if req['layers'] and config.get('junit_waiver'):
+            findings.append(fail(f'{req["id"]} names layers, which cannot be proved without JUnit (waived: {config["junit_waiver"]})'))
+            continue
+        for layer in req['layers']:
+            if layer in config['layers'] and proven and req['id'] in junit['req_pass'] and not junit['req_layers'].get(req['id'], {}).get(layer):
+                findings.append(fail(f'{req["id"]} has no passing test in layer {layer}'))
+    return findings
 
 
 def cmd_verify(args):
@@ -253,9 +277,14 @@ def _criteria_table(spec, junit):
     needs no JUnit XML to see what the suite proved."""
     if not isinstance(junit, dict) or junit.get('unreadable'):
         return []
-    lines = [('OK' if junit['req_tests'].get(rid) else 'WARN', f'{rid}: {junit["req_tests"].get(rid, 0)} passing tests')
+    lines = [('OK' if junit['req_tests'].get(rid) else 'WARN',
+              f'{rid}: {junit["req_tests"].get(rid, 0)} passing tests{_by_layer(junit["req_layers"].get(rid))}')
              for rid in _tested(spec)]
     return lines + [('WARN' if junit['failed'] else 'OK', f'{junit["passed"] + junit["failed"]} tests ran, {junit["failed"]} failed')]
+
+
+def _by_layer(counts):
+    return f' ({", ".join(f"{name} {n}" for name, n in sorted(counts.items()))})' if counts else ''
 
 
 def cmd_status(args):

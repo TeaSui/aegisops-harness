@@ -24,9 +24,22 @@ def gate_specified(spec):
             if other != spec.dir and Spec(other, spec.repo).meta.get('key') == key:
                 findings.append(fail(f'{readme}: key {key} is also used by {spec.repo.rel(other)}'))
     findings += spec.requirements[1]
+    findings += undeclared_layers(spec, spec.config)
     findings += _security(spec)
     approval = _signed(spec, 'approved_by', f'aidlc approve {spec.slug}')
     return findings + approval
+
+
+def undeclared_layers(spec, config):
+    """A `Verify: test` criterion naming a layer `verify.layers` does not declare. A spec that names layers reads the
+    config, so a config with failures fails with them. Nothing to check without a config."""
+    named = [(req['id'], layer) for req in spec.requirements[0] or [] if req['verify'] == 'test' for layer in req['layers']]
+    if not named or not config:
+        return []
+    if failed(config['findings']):
+        return [f for f in config['findings'] if f[0] == 'FAIL']
+    return [fail(f'{rid} names layer {layer}, which verify.layers does not declare')
+            for rid, layer in named if layer not in config['layers']]
 
 
 def _security(spec):

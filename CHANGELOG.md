@@ -1,5 +1,10 @@
 # Changelog
 
+## 9.4.0 — 2026-12-10
+
+### Added
+- **A criterion names the kinds of test that prove it.** `(Verify: test unit+feature)` needs a passing test of each named layer; `verify.layers` in `.aidlc.json` declares each layer as a name and a regex on the test's report path and class name. `Verify: test <text>` must now be a layer list.
+
 ## 9.3.0 — 2026-12-09
 
 ### Changed

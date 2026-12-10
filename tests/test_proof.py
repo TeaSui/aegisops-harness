@@ -580,5 +580,124 @@ class CiPackagingTest(Base):
         self.assertNotIn('ci', config)
 
 
+LAYERS = {'unit': r'\.unit\.', 'feature': r'\.feature\.'}
+LAYERED_SPEC = SPEC.replace('shows the payer is paid back.', 'shows the payer is paid back. (Verify: test unit+feature)')
+
+
+def layered(*cases):
+    """A JUnit report; each case is (classname, name, 'pass' | 'fail' | 'skip')."""
+    body = ''.join('<testcase classname="%s" name="%s">%s</testcase>'
+                   % (cls, name, {'pass': '', 'fail': '<failure message="x"/>', 'skip': '<skipped/>'}[state])
+                   for cls, name, state in cases)
+    return "'<testsuite>%s</testsuite>'" % body
+
+
+class TestLayersTest(ConfigCase):
+    """A criterion names the kinds of test that prove it; `verify.layers` says how a test of each kind is recognised."""
+
+    def run_layers(self, report, layers=LAYERS, spec=LAYERED_SPEC):
+        self.write('.aidlc.json', json.dumps({'schema': 1, 'verify': {'cmd': REPORT + report, 'junit': 'ignored/*.xml',
+                                                                       'layers': layers}, 'ci': 'none — fixture'}))
+        self.commit('config')
+        self.ready(spec=spec, test_text='# RFD-1\n')
+        return self.cli('verify', 'refunds')
+
+    def test_a_criterion_needs_a_passing_test_in_each_layer_it_names(self):
+        code, out, _ = self.run_layers(layered(('app.unit.RefundTest', 'RFD-1 refunds', 'pass')))
+        self.assertEqual(code, 1, out)
+        self.assertIn('RFD-1 has no passing test in layer feature', out)
+        self.assertNotIn('RFD-1 has no passing test in layer unit', out)
+
+    def test_a_skipped_test_does_not_prove_its_layer(self):
+        code, out, _ = self.run_layers(layered(('app.unit.RefundTest', 'RFD-1 refunds', 'pass'),
+                                               ('app.feature.Refund', 'RFD-1 refunds', 'skip')))
+        self.assertEqual(code, 1, out)
+        self.assertIn('RFD-1 has no passing test in layer feature', out)
+
+    def test_every_named_layer_proven_passes_and_the_table_counts_each(self):
+        code, out, err = self.run_layers(layered(('app.unit.RefundTest', 'RFD-1 refunds', 'pass'),
+                                                 ('app.feature.Refund', 'RFD-1 refunds', 'pass'),
+                                                 ('app.feature.Refund', 'RFD-1 refunds twice', 'pass')))
+        self.assertEqual(code, 0, out + err)
+        self.assertIn('RFD-1: 3 passing tests (feature 2, unit 1)', out)
+
+    def test_a_criterion_without_layers_needs_any_passing_test(self):
+        code, out, err = self.run_layers(layered(('app.unit.RefundTest', 'RFD-1 refunds', 'pass')), spec=SPEC)
+        self.assertEqual(code, 0, out + err)
+
+    def test_a_layer_the_config_does_not_declare_fails(self):
+        code, out, _ = self.run_layers(layered(('app.unit.RefundTest', 'RFD-1 refunds', 'pass')),
+                                       layers={'unit': r'\.unit\.'})
+        self.assertEqual(code, 1, out)
+        self.assertIn('RFD-1 names layer feature, which verify.layers does not declare', out)
+
+    def test_waived_junit_cannot_prove_a_layer(self):
+        self.write('.aidlc.json', json.dumps({'schema': 1, 'verify': {'cmd': 'true', 'junit': 'none — fixture', 'layers': LAYERS},
+                                              'ci': 'none — fixture'}))
+        self.commit('config')
+        self.ready(spec=LAYERED_SPEC, test_text='# RFD-1\n')
+        code, out, _ = self.cli('verify', 'refunds')
+        self.assertEqual(code, 1, out)
+        self.assertIn('RFD-1 names layers, which cannot be proved without JUnit', out)
+
+    def test_a_failed_test_in_a_named_layer_fails(self):
+        code, out, _ = self.run_layers(layered(('app.unit.RefundTest', 'RFD-1 refunds', 'pass'),
+                                               ('app.feature.Refund', 'RFD-1 refunds', 'fail')))
+        self.assertEqual(code, 1, out)
+        self.assertIn('requirement tests failed: RFD-1', out)
+
+    def test_two_layers_that_differ_only_in_case_fail_the_config(self):
+        code, out, _ = self.run_layers(layered(('app.unit.RefundTest', 'RFD-1 refunds', 'pass')),
+                                       layers={'unit': 'a', 'Unit': 'b'})
+        self.assertEqual(code, 1, out)
+        self.assertIn('verify.layers.Unit', out)
+
+    def test_a_layer_pattern_that_is_not_a_regex_fails_the_config(self):
+        code, out, _ = self.run_layers(layered(('app.unit.RefundTest', 'RFD-1 refunds', 'pass')), layers={'unit': '('})
+        self.assertEqual(code, 1, out)
+        self.assertIn('verify.layers.unit', out)
+
+    def test_a_layer_the_config_does_not_declare_fails_the_specified_gate(self):
+        self.write('.aidlc.json', json.dumps({'schema': 1, 'verify': {'cmd': 'true', 'junit': 'x/*.xml', 'layers': {'unit': 'u'}}}))
+        self.commit('config')
+        self.specified_ready()
+        self.spec_file('spec.md', LAYERED_SPEC)
+        code, out, _ = self.cli('check', 'refunds', '--to', 'specified')
+        self.assertEqual(code, 1, out)
+        self.assertIn('RFD-1 names layer feature, which verify.layers does not declare', out)
+
+    def check_specified(self, config, spec):
+        self.write('.aidlc.json', config)
+        self.commit('config')
+        self.specified_ready()
+        self.spec_file('spec.md', spec)
+        return self.cli('check', 'refunds', '--to', 'specified')
+
+    def test_a_malformed_config_fails_the_specified_gate_of_a_spec_that_names_layers(self):
+        code, out, _ = self.check_specified('{not json', LAYERED_SPEC)
+        self.assertEqual(code, 1, out)
+        self.assertIn('not valid JSON', out)
+
+    def test_a_malformed_config_is_not_read_by_a_spec_without_layers(self):
+        code, out, _ = self.check_specified('{not json', SPEC)
+        self.assertEqual(code, 0, out)
+
+    def test_a_broken_layer_pattern_is_named_at_the_specified_gate(self):
+        config = json.dumps({'schema': 1, 'verify': {'cmd': 'true', 'junit': 'x/*.xml',
+                                                     'layers': {'unit': 'u', 'feature': '('}}})
+        code, out, _ = self.check_specified(config, LAYERED_SPEC)
+        self.assertEqual(code, 1, out)
+        self.assertIn('verify.layers.feature', out)
+
+    def test_a_layer_list_that_is_not_names_joined_by_plus_fails_the_spec(self):
+        spec = SPEC.replace('shows the payer is paid back.', 'shows the payer is paid back. (Verify: test unit+)')
+        self.write('.aidlc.json', json.dumps({'schema': 1, 'verify': {'cmd': 'true', 'junit': 'none — fixture'}}))
+        self.specified_ready()
+        self.spec_file('spec.md', spec)
+        code, out, _ = self.cli('check', 'refunds', '--to', 'specified')
+        self.assertEqual(code, 1, out)
+        self.assertIn('is not a layer list', out)
+
+
 if __name__ == '__main__':
     unittest.main()
