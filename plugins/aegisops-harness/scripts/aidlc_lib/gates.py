@@ -32,7 +32,7 @@ def gate_specified(spec):
 
 def undeclared_layers(spec, config):
     """A `Verify: test` criterion naming a layer `verify.layers` does not declare (nothing to check without a config)."""
-    declared = config['layers'] if config else None
+    declared = config.get('layers') if config else None
     return [] if declared is None else [
         fail(f'{req["id"]} names layer {layer}, which verify.layers does not declare')
         for req in spec.requirements[0] or [] if req['verify'] == 'test' for layer in req['layers'] if layer not in declared]
