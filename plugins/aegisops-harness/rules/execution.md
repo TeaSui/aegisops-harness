@@ -1,5 +1,5 @@
 # Execution
 - **Run the suite and any long command in the foreground, with the Bash timeout raised (up to 600000 ms).** Why: the user watches the output; a silent background wait looks like a hang. Past 10 minutes use `Monitor` and say what you wait for.
-- **Show progress with `TaskCreate` and `TaskUpdate`:** one task per stage, or per task of `tasks.md`. Why: the user sees where the run is.
+- **Show progress with `TaskCreate` and `TaskUpdate`:** one task per stage (`aidlc`), and `execute` adds `Execute · T<n>: <title>` per task of `tasks.md` beside the stage task, never in its place. Why: the user sees where the run is.
 - **Build one task at a time, in this session.** A subagent is for read-heavy or independent work, never for deciding what to build: its answer is data to check, not a decision.
 - **Never optimize around wrong code: rewrite it.** When the code you touch is outdated, wrong, or contradicts the business logic, rewrite that function or module within the spec's scope. No flags, special cases, wrappers, shims, dead code, branches that preserve old behavior, or comments about what used to be. Why: git history already keeps the past. Pin the behavior that must stay with a test, then write the right code. A rewrite beyond the spec is reported, not done.

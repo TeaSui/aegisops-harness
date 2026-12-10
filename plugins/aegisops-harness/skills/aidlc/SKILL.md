@@ -11,7 +11,7 @@ argument-hint: "[feature request | pasted spec | spec slug]"
 - **Empty:** `aidlc status` (one row per spec: stage, first blocker, next command) and stop.
 - **A slug** `aidlc status` knows: resume at its stage. **Anything else:** a new feature, start at `specify`.
 
-**Show progress.** At the start create one task per remaining stage with `TaskCreate` (specify, plan, execute, verify, integrate, learn). `TaskUpdate` each to `in_progress` when its stage starts, with one line saying what it does, and `completed` when its gate passes. Run long commands in the foreground with the Bash timeout raised (up to 600000 ms). Use a background run or `Monitor` only when it can exceed 10 minutes: say what you start and wait for, and say when it finishes.
+**Show progress.** At the start create one task per remaining stage with `TaskCreate` (specify, plan, execute, verify, integrate, learn). `TaskUpdate` each to `in_progress` when its stage starts, with one line saying what it does, and `completed` when its gate passes. The `execute` task is never renamed or replaced: the `Execute · T<n>` tasks that stage adds sit beside it. Run long commands in the foreground with the Bash timeout raised (up to 600000 ms). Use a background run or `Monitor` only when it can exceed 10 minutes: say what you start and wait for, and say when it finishes.
 
 Invoke each stage's skill with the Skill tool, follow it to its end, then go straight to the next row:
 
