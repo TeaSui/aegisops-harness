@@ -657,6 +657,15 @@ class TestLayersTest(ConfigCase):
         self.assertEqual(code, 1, out)
         self.assertIn('verify.layers.unit', out)
 
+    def test_a_layer_the_config_does_not_declare_fails_the_specified_gate(self):
+        self.write('.aidlc.json', json.dumps({'schema': 1, 'verify': {'cmd': 'true', 'junit': 'x/*.xml', 'layers': {'unit': 'u'}}}))
+        self.commit('config')
+        self.specified_ready()
+        self.spec_file('spec.md', LAYERED_SPEC)
+        code, out, _ = self.cli('check', 'refunds', '--to', 'specified')
+        self.assertEqual(code, 1, out)
+        self.assertIn('RFD-1 names layer feature, which verify.layers does not declare', out)
+
     def test_a_layer_list_that_is_not_names_joined_by_plus_fails_the_spec(self):
         spec = SPEC.replace('shows the payer is paid back.', 'shows the payer is paid back. (Verify: test unit+)')
         self.write('.aidlc.json', json.dumps({'schema': 1, 'verify': {'cmd': 'true', 'junit': 'none — fixture'}}))

@@ -242,7 +242,7 @@ def run_verification(spec, config, timeout):
     elif config.get('junit_waiver') and _tested(spec):
         findings.append(warn(f'traceability is static (test files name the story IDs; no test is known to have run for '
                              f'them). JUnit is waived in {config["label"]}: {config["junit_waiver"]}'))
-    return findings + _layer_findings(spec, config, junit), payload
+    return findings + undeclared_layers(spec) + _layer_findings(spec, config, junit), payload
 
 
 def _layer_findings(spec, config, junit):
@@ -256,9 +256,7 @@ def _layer_findings(spec, config, junit):
             findings.append(fail(f'{req["id"]} names layers, which cannot be proved without JUnit (waived: {config["junit_waiver"]})'))
             continue
         for layer in req['layers']:
-            if layer not in config['layers']:
-                findings.append(fail(f'{req["id"]} names layer {layer}, which verify.layers does not declare'))
-            elif proven and req['id'] in junit['req_pass'] and not junit['req_layers'].get(req['id'], {}).get(layer):
+            if layer in config['layers'] and proven and req['id'] in junit['req_pass'] and not junit['req_layers'].get(req['id'], {}).get(layer):
                 findings.append(fail(f'{req["id"]} has no passing test in layer {layer}'))
     return findings
 
