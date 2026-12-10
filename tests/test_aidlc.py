@@ -321,8 +321,12 @@ class DocContractTest(Base):
         aidlc = (PLUGIN / 'skills' / 'aidlc' / 'SKILL.md').read_text()
         execute = (PLUGIN / 'skills' / 'execute' / 'SKILL.md').read_text()
         self.assertIn('`Execute · T<n>: <title>`', execute)
-        self.assertIn('`Execute · T<n>`', aidlc)
-        self.assertIn('never in its place', execute)
+        rule = (PLUGIN / 'rules' / 'execution.md').read_text()
+        self.assertIn('never renamed or replaced', aidlc)
+        self.assertIn('there is no stage task', execute)
+        for text in (execute, rule):
+            self.assertIn('never in its place', text)
+        self.assertNotIn('one task per stage, or per task', rule)
 
     def test_the_docs_commands_are_restored_and_speak_the_lean_lifecycle(self):
         root = PLUGIN
