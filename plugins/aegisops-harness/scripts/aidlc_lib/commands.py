@@ -242,7 +242,7 @@ def run_verification(spec, config, timeout):
     elif config.get('junit_waiver') and _tested(spec):
         findings.append(warn(f'traceability is static (test files name the story IDs; no test is known to have run for '
                              f'them). JUnit is waived in {config["label"]}: {config["junit_waiver"]}'))
-    return findings + undeclared_layers(spec) + _layer_findings(spec, config, junit), payload
+    return findings + undeclared_layers(spec, config) + _layer_findings(spec, config, junit), payload
 
 
 def _layer_findings(spec, config, junit):
